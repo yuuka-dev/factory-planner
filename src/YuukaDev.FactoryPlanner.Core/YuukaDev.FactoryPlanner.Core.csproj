@@ -8,4 +8,8 @@
     <InternalsVisibleTo Include="YuukaDev.FactoryPlanner.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\YuukaDev.FactoryPlanner.DatasetFormat\YuukaDev.FactoryPlanner.DatasetFormat.csproj" />
+  </ItemGroup>
+
 </Project>

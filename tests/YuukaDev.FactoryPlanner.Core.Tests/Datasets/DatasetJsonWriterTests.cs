@@ -1,0 +1,138 @@
+namespace YuukaDev.FactoryPlanner.Core.Tests;
+
+public class DatasetJsonWriterTests
+{
+    private static DatasetDto Minimal()
+    {
+        var dto = new DatasetDto { ExportedAtUtc = "2026-01-01T00:00:00Z", GameName = "見本", GameVersion = "0.0.0" };
+        dto.Languages.Add("ja-JP");
+        return dto;
+    }
+
+    private static JsonElement Root(DatasetDto dto) => JsonDocument.Parse(DatasetJsonWriter.Write(dto)).RootElement.Clone();
+
+    private static DatasetDto WithOneRecipe(out RecipeDto recipe)
+    {
+        var dto = Minimal();
+        var building = new BuildingDto { Id = "B", Mod = "m", Icon = null, IsUnlocked = true, Workers = 3 };
+        recipe = new RecipeDto { Id = "R", IsUnlocked = true, DurationTicks = 200, DestroyReason = "General", ElectricityKw = 40m, GeneratedKw = 0m };
+        building.Recipes.Add(recipe);
+        dto.Buildings.Add(building);
+        return dto;
+    }
+
+    // 版・書き出した時刻・ゲームの名前と版が入る．既定の版は 1
+    [Fact]
+    public void Write_Minimal_HasHeader()
+    {
+        var root = Root(Minimal());
+        Assert.Equal(1, root.GetProperty("formatVersion").GetInt32());
+        Assert.Equal("2026-01-01T00:00:00Z", root.GetProperty("exportedAtUtc").GetString());
+        Assert.Equal("見本", root.GetProperty("game").GetProperty("name").GetString());
+        Assert.Equal("0.0.0", root.GetProperty("game").GetProperty("version").GetString());
+        Assert.Equal("ja-JP", root.GetProperty("languages")[0].GetString());
+        Assert.Equal(0, root.GetProperty("mods").GetArrayLength());
+        Assert.Equal(0, root.GetProperty("products").GetArrayLength());
+        Assert.Equal(0, root.GetProperty("buildings").GetArrayLength());
+    }
+
+    // 文字列は JSON の決まりどおりに逃がす（読み戻すと，元の文字列になる）
+    [Theory]
+    [InlineData("He said \"hi\"")]
+    [InlineData("a\\b")]
+    [InlineData("line1\nline2\r\n\ttab")]
+    [InlineData("\u0001\u001f")]
+    [InlineData("日本語と絵文字🙂")]
+    public void Write_EscapesStrings(string name)
+    {
+        var dto = Minimal();
+        dto.GameName = name;
+        Assert.Equal(name, Root(dto).GetProperty("game").GetProperty("name").GetString());
+    }
+
+    // 日本語は \u にせず，そのまま書く
+    [Fact]
+    public void Write_KeepsNonAsciiAsIs() => Assert.Contains("見本", DatasetJsonWriter.Write(Minimal()));
+
+    // 量: 整数は整数，端数には余分な 0 を付けない．不明は null．isRate は真のときだけ書く．名前が空のレシピには names を書かない
+    [Fact]
+    public void Write_RecipeItems()
+    {
+        var dto = WithOneRecipe(out var recipe);
+        recipe.Inputs.Add(new RecipeItemDto { Product = "P1", Quantity = 10m });
+        recipe.Inputs.Add(new RecipeItemDto { Product = "P2", Quantity = 2.50m });
+        recipe.Outputs.Add(new RecipeItemDto { Product = "P3", Quantity = null });
+        recipe.Outputs.Add(new RecipeItemDto { Product = "P4", Quantity = 500m, IsRate = true });
+
+        var r = Root(dto).GetProperty("buildings")[0].GetProperty("recipes")[0];
+        Assert.Equal("10", r.GetProperty("inputs")[0].GetProperty("quantity").GetRawText());
+        Assert.Equal("2.5", r.GetProperty("inputs")[1].GetProperty("quantity").GetRawText());
+        Assert.False(r.GetProperty("inputs")[0].TryGetProperty("isRate", out _));
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("outputs")[0].GetProperty("quantity").ValueKind);
+        Assert.True(r.GetProperty("outputs")[1].GetProperty("isRate").GetBoolean());
+        Assert.Equal("40", r.GetProperty("electricityKw").GetRawText());
+        Assert.Equal("0", r.GetProperty("generatedKw").GetRawText());
+        Assert.Equal(200, r.GetProperty("durationTicks").GetInt32());
+        Assert.Equal("General", r.GetProperty("destroyReason").GetString());
+        Assert.False(r.TryGetProperty("names", out _));
+    }
+
+    // 名前のあるレシピには names を書く
+    [Fact]
+    public void Write_RecipeWithNames_WritesNames()
+    {
+        var dto = WithOneRecipe(out var recipe);
+        recipe.Names["ja-JP"] = "レシピ";
+        Assert.Equal("レシピ", Root(dto).GetProperty("buildings")[0].GetProperty("recipes")[0].GetProperty("names").GetProperty("ja-JP").GetString());
+    }
+
+    // アイコン無しは null．建物の項目も入る
+    [Fact]
+    public void Write_NullIcon_IsJsonNull()
+    {
+        var building = Root(WithOneRecipe(out _)).GetProperty("buildings")[0];
+        Assert.Equal(JsonValueKind.Null, building.GetProperty("icon").ValueKind);
+        Assert.True(building.GetProperty("isUnlocked").GetBoolean());
+        Assert.Equal(3, building.GetProperty("workers").GetInt32());
+        Assert.Equal("m", building.GetProperty("mod").GetString());
+    }
+
+    // 数字の書き方は，PC の文化に依存しない
+    [Fact]
+    public void Write_IgnoresCurrentCulture()
+    {
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            var dto = WithOneRecipe(out var recipe);
+            recipe.Inputs.Add(new RecipeItemDto { Product = "P", Quantity = 2.5m });
+            Assert.Equal("2.5", Root(dto).GetProperty("buildings")[0].GetProperty("recipes")[0].GetProperty("inputs")[0].GetProperty("quantity").GetRawText());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+    }
+
+    // 同じ入力なら同じ文字列．名前は，足した順ではなく，言語コードの順に並ぶ
+    [Fact]
+    public void Write_IsDeterministic()
+    {
+        DatasetDto Make()
+        {
+            var dto = Minimal();
+            var product = new ProductDto { Id = "P", Kind = "loose", Mod = "m", Icon = "P.png" };
+            product.Names["ja-JP"] = "製品";
+            product.Names["en-US"] = "Product";
+            dto.Products.Add(product);
+            dto.Mods.Add(new ModDto { Id = "m", DisplayName = "M", Version = "1.0", Kind = "thirdParty" });
+            return dto;
+        }
+
+        var json = DatasetJsonWriter.Write(Make());
+        Assert.Equal(json, DatasetJsonWriter.Write(Make()));
+        Assert.True(json.IndexOf("\"Product\"", StringComparison.Ordinal) < json.IndexOf("\"製品\"", StringComparison.Ordinal));   // en-US の名前が先
+        Assert.DoesNotContain("\r", json);
+    }
+}
