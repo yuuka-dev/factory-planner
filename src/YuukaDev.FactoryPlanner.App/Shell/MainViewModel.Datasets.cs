@@ -77,6 +77,9 @@ internal sealed partial class MainViewModel
         }
     }
 
+    private DatasetOption? FindUsableByGameName(string gameName) =>
+        Datasets.FirstOrDefault(option => option.Choice.IsUsable && option.Choice.GameName == gameName);
+
     // 開いたファイルのゲーム名と同じデータを選ぶ．無ければ，いまの選択のまま知らせる
     private void SelectDatasetFor(string? gameName)
     {
@@ -85,8 +88,7 @@ internal sealed partial class MainViewModel
             return;
         }
 
-        var match = Datasets.FirstOrDefault(option => option.Choice.IsUsable && option.Choice.GameName == gameName);
-        if (match is null || !TryUse(match))
+        if (FindUsableByGameName(gameName) is not { } match || !TryUse(match))
         {
             Notice = State.HasDataset
                 ? State.Loc.Format("notice.dataset.fallback", gameName, State.Dataset.GameName)
@@ -94,22 +96,37 @@ internal sealed partial class MainViewModel
         }
     }
 
-    // 絵を忘れ，一覧を作り直して，同じデータを読み直す．無くなった・使えなくなったら，選択なし．計画と履歴は変えない
+    // 絵を忘れ，一覧を作り直して，同じデータを読み直す．計画と履歴は変えない
     private void Reload()
     {
         _icons.Clear();
         var previous = _selectedDataset?.Choice.FolderPath;
         RebuildDatasets();
 
-        var again = previous is null ? null : FindByFolder(previous);
-        if (again is null || !TryUse(again))
+        if (previous is null)
         {
+            SelectWhenNoneWasSelected();
+        }
+        else if (FindByFolder(previous) is not { } again || !TryUse(again))
+        {
+            // 選んでいたものが無くなった・使えなくなったら，選択なし
             _selectedDataset = null;
             State.SetDataset(null);
             Raise(nameof(SelectedDataset));
         }
 
         Notice = State.Loc["notice.reloaded"];
+    }
+
+    // 何も選んでいなかったときの読み直し．計画のゲーム名と同じデータを選ぶ．
+    // 無ければ，箱の無い計画だけ起動と同じ決まりで選ぶ（箱のある計画を，黙って別のデータで計算し直さない）
+    private void SelectWhenNoneWasSelected()
+    {
+        var match = string.IsNullOrEmpty(_fileGameName) ? null : FindUsableByGameName(_fileGameName);
+        if ((match is null || !TryUse(match)) && State.Plan.Nodes.IsEmpty)
+        {
+            SelectInitialDataset(_settings.LastDatasetFolder);
+        }
     }
 
     private void UseSample()

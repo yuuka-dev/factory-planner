@@ -121,7 +121,7 @@ internal sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>下の欄に出す知らせ．無ければ ""．計画が変わると空になる．</summary>
+    /// <summary>下の欄に出す知らせ．無ければ ""．計画か言語が変わると空になる．</summary>
     public string Notice
     {
         get => _notice;
@@ -259,6 +259,8 @@ internal sealed partial class MainViewModel : ObservableObject
 
         if (reason.HasFlag(RefreshReason.Language))
         {
+            // 前の言語の知らせを残さない
+            Notice = "";
             Raise(nameof(Title));
         }
     }

@@ -869,6 +869,111 @@ public sealed class MainViewModelTests : IDisposable
         Assert.False(viewModel.ShowsGuide);
     }
 
+    // 選んでいたものが無くなったときは，ほかに使えるものがあっても，選ばない．
+    [Fact]
+    public void Reload_DatasetGone_OtherUsable_StillSelectsNone()
+    {
+        var a = AddDataset("A-factory");
+        AddDataset("B-factory");
+        var viewModel = Launch();
+        Directory.Delete(a, recursive: true);
+
+        viewModel.ReloadDatasetsCommand.Execute(null);
+
+        Assert.Null(viewModel.SelectedDataset);
+        Assert.False(viewModel.State.HasDataset);
+    }
+
+    // 何も選んでいないときの読み直しは，計画に箱が無ければ，起動と同じ決まりで選ぶ．
+    [Fact]
+    public void Reload_NothingSelected_EmptyPlan_SelectsLikeStart()
+    {
+        var viewModel = Launch();
+        var a = AddDataset("A-factory");
+
+        viewModel.ReloadDatasetsCommand.Execute(null);
+
+        Assert.Equal(a, viewModel.SelectedDataset?.Choice.FolderPath);
+        Assert.True(viewModel.State.HasDataset);
+        Assert.False(viewModel.ShowsGuide);
+        Assert.Equal("データを読み直しました．", viewModel.Notice);
+    }
+
+    // 窓が前に出たときの読み直しでも，同じように選ぶ．
+    [Fact]
+    public void OnActivated_NothingSelected_EmptyPlan_SelectsLikeStart()
+    {
+        var viewModel = Launch();
+        var a = AddDataset("A-factory");
+
+        viewModel.OnActivated();
+
+        Assert.Equal(a, viewModel.SelectedDataset?.Choice.FolderPath);
+    }
+
+    // 起動と同じ決まりなので，最後に使ったものが使えれば，それを選ぶ．
+    [Fact]
+    public void Reload_NothingSelected_EmptyPlan_PrefersLastUsed()
+    {
+        var viewModel = Launch(lastDataset: Path.Combine(_paths.DatasetsRoot, "B-factory"));
+        AddDataset("A-factory");
+        var b = AddDataset("B-factory");
+
+        viewModel.ReloadDatasetsCommand.Execute(null);
+
+        Assert.Equal(b, viewModel.SelectedDataset?.Choice.FolderPath);
+    }
+
+    // 計画のゲーム名と同じデータがあれば，最後に使ったものより先に選ぶ．
+    [Fact]
+    public void Reload_NothingSelected_GameNameBeatsLastUsed()
+    {
+        var path = PlanFileWith("a.fplan", gameName: "別の工場", plan: Plan.Empty);
+        var viewModel = Launch(lastDataset: Path.Combine(_paths.DatasetsRoot, "A-factory"));
+        Assert.True(viewModel.OpenFile(path));
+        AddDataset("A-factory");
+        var b = AddDataset("B-factory", gameName: "別の工場");
+
+        viewModel.ReloadDatasetsCommand.Execute(null);
+
+        Assert.Equal(b, viewModel.SelectedDataset?.Choice.FolderPath);
+    }
+
+    // 計画のゲーム名と同じデータがあれば，箱があっても選ぶ．計画と未保存の印は変えない．
+    [Fact]
+    public void Reload_NothingSelected_PlanGameNameMatches_SelectsIt()
+    {
+        var path = PlanFileWith("a.fplan", gameName: "別の工場");
+        var viewModel = Launch();
+        Assert.True(viewModel.OpenFile(path));
+        AddDataset("A-factory");
+        var b = AddDataset("B-factory", gameName: "別の工場");
+        var plan = viewModel.State.Plan;
+
+        viewModel.ReloadDatasetsCommand.Execute(null);
+
+        Assert.Equal(b, viewModel.SelectedDataset?.Choice.FolderPath);
+        Assert.Same(plan, viewModel.State.Plan);
+        Assert.False(viewModel.State.History.IsDirty);
+    }
+
+    // 箱のある計画は，同じゲーム名のデータが無ければ，黙って別のデータで計算し直さない．
+    [Fact]
+    public void Reload_NothingSelected_PlanHasNodes_NoMatch_StaysUnselected()
+    {
+        var path = PlanFileWith("a.fplan", gameName: "どこかの工場");
+        var viewModel = Launch();
+        Assert.True(viewModel.OpenFile(path));
+        AddDataset("A-factory");
+
+        viewModel.ReloadDatasetsCommand.Execute(null);
+
+        Assert.Null(viewModel.SelectedDataset);
+        Assert.False(viewModel.State.HasDataset);
+        Assert.Single(viewModel.Datasets);
+        Assert.False(viewModel.HasNoUsableDataset);
+    }
+
     // 窓が前に出たときは，置いてあるものが変わったときだけ読み直す．
     [Fact]
     public void OnActivated_ReloadsOnlyWhenSomethingChanged()
@@ -954,16 +1059,24 @@ public sealed class MainViewModelTests : IDisposable
     {
         AddDataset("A-factory");
         var viewModel = Launch();
-        viewModel.Editor.AddMachine("SampleSmelter", "SampleSmeltOre");
-        viewModel.Editor.AddMachine("SampleCaster", "SampleCastPlate");
-        var from = viewModel.Editor.Nodes[0].Outputs.First(port => port.ProductId == "Sample_Melt");
-        var to = viewModel.Editor.Nodes[1].Outputs.First();
-
-        viewModel.Editor.Pending.StartedCommand.Execute(from);
-        viewModel.Editor.Pending.CompletedCommand.Execute(to);
+        DrawOutputToOutput(viewModel);
         Assert.Equal("出口から入口へつないでください．", viewModel.Notice);
 
         AddBox(viewModel);
+        Assert.Equal("", viewModel.Notice);
+    }
+
+    // 言語を切り替えたら，前の言語の知らせは消す．
+    [Fact]
+    public void Language_Change_ClearsNotice()
+    {
+        AddDataset("A-factory");
+        var viewModel = Launch();
+        DrawOutputToOutput(viewModel);
+        Assert.Equal("出口から入口へつないでください．", viewModel.Notice);
+
+        viewModel.SelectedLanguage = viewModel.Languages.Single(option => option.Language == UiLanguage.English);
+
         Assert.Equal("", viewModel.Notice);
     }
 
@@ -1131,6 +1244,18 @@ public sealed class MainViewModelTests : IDisposable
 
     // 炉の箱 1 つの計画
     private static Plan OneSmelter() => Plans.Machine(Plan.Empty, "SampleSmelter", "SampleSmeltOre").Plan;
+
+    // 編集面で炉と鋳型を足し，出口から出口へ線を引く（つなげない知らせが出る）．データを選んでから呼ぶ．
+    private static void DrawOutputToOutput(MainViewModel viewModel)
+    {
+        viewModel.Editor.AddMachine("SampleSmelter", "SampleSmeltOre");
+        viewModel.Editor.AddMachine("SampleCaster", "SampleCastPlate");
+        var from = viewModel.Editor.Nodes[0].Outputs.First(port => port.ProductId == "Sample_Melt");
+        var to = viewModel.Editor.Nodes[1].Outputs.First();
+
+        viewModel.Editor.Pending.StartedCommand.Execute(from);
+        viewModel.Editor.Pending.CompletedCommand.Execute(to);
+    }
 
     // 鋳型の箱を 1 つ足す（データを選んでいなくても足せる）．
     private static void AddBox(MainViewModel viewModel) =>
