@@ -12,6 +12,8 @@ public class ExportPumpTests
 
     private const string WriteFailed = "FactoryPlannerExport: 書き出しに失敗しました．前回のデータは，そのまま残っています．";
 
+    private const string ReportFailed = "FactoryPlannerExport: 報告のファイル（export-report.txt）を書けませんでした．";
+
     private static readonly DateTime ExportedAt = new(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
 
     /// <summary>絵を描けない理由．</summary>
@@ -976,7 +978,7 @@ public class ExportPumpTests
         Assert.False(File.Exists(StampFile(options)));
     }
 
-    // 報告を書けなくても，書き出しは成功とする
+    // 報告を書けなくても，書き出しは成功とする．書けなかったことは，OnFrame の中でログに書く
     [Fact]
     public void Report_CannotBeWritten_StillSucceeds()
     {
@@ -985,10 +987,26 @@ public class ExportPumpTests
         options.WriteAttempts = 1;
         Directory.CreateDirectory(Path.Combine(DatasetFolder(options), "export-report.txt"));   // 置き先がフォルダ
         var host = new FakeHost();
+        var worker = new ManualWorker();
+        var pump = new ExportPump(options, host, worker);
 
-        RunToIdle(new ExportPump(options, host, new InlineWorker()));
+        pump.OnFrame(0);
+        worker.RunAll();
+        Assert.Empty(host.Errors);   // 裏の仕事からは，ホストを呼ばない
 
-        Assert.Empty(host.Errors);
+        for (var step = 0; step < 10; step++)
+        {
+            pump.OnFrame(0);
+            worker.RunAll();
+        }
+
+        // 報告を書くたび（dataset.json の回と，アイコンの回）に 1 件
+        Assert.Equal(2, host.Errors.Count);
+        Assert.All(host.Errors, error =>
+        {
+            Assert.Equal(ReportFailed, error.Message);
+            Assert.True(error.Exception is IOException or UnauthorizedAccessException);
+        });
         Assert.Contains(IconsDone(5, 0, 0, 0), host.Infos);
         Assert.Equal(2, host.Infos.Count);
         Assert.True(File.Exists(Path.Combine(DatasetFolder(options), "dataset.json")));

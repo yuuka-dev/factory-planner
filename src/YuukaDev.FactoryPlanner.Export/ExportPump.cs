@@ -70,6 +70,7 @@ public sealed class ExportPump
 {
     private const string ReadFailedMessage = "FactoryPlannerExport: ゲームの値を読めませんでした．この回の書き出しをあきらめます．";
     private const string WriteFailedMessage = "FactoryPlannerExport: 書き出しに失敗しました．前回のデータは，そのまま残っています．";
+    private const string ReportFailedMessage = "FactoryPlannerExport: 報告のファイル（export-report.txt）を書けませんでした．";
 
     private readonly ExportPumpOptions _options;
     private readonly string _root;   // 確かめた値を持つ（あとで設定を変えられても，確かめていない場所には書かない）
@@ -227,8 +228,8 @@ public sealed class ExportPump
 
         // ここから先は例外を外へ出さない（dataset.json は書けているので，書き出しの失敗にはしない）
         var icons = withIcons ? PlanIcons(folder, assembled, summary) : null;
-        TryWriteReport(folder, summary);
-        Notify(() => OnDatasetWritten(folder, summary, icons));
+        var reportFailure = TryWriteReport(folder, summary);
+        Notify(() => OnDatasetWritten(folder, summary, icons, reportFailure));
     }
 
     // 裏の仕事: どのアイコンを描くかを決める．決められなければ null（この回はアイコンを書かない）
@@ -276,7 +277,7 @@ public sealed class ExportPump
         }
     }
 
-    private void OnDatasetWritten(string folder, ExportSummary summary, IconRun? icons)
+    private void OnDatasetWritten(string folder, ExportSummary summary, IconRun? icons, Exception? reportFailure)
     {
         _datasetWritten = true;
         _icons = icons;
@@ -285,6 +286,7 @@ public sealed class ExportPump
         LogInfo(
             $"FactoryPlannerExport: 書き出しました（建物 {dataset.Buildings.Count}，レシピ {summary.RecipeCount}，" +
             $"製品 {dataset.Products.Count}．読み取り {summary.ReadMilliseconds} ms，書き込み {summary.WriteMilliseconds} ms）: {folder}");
+        LogReportFailure(reportFailure);
     }
 
     // アイコンを 1 フレームぶん描いて裏に渡す．全部済むか途中でやめたら，締めくくりの仕事を渡す
@@ -411,12 +413,12 @@ public sealed class ExportPump
         tally.IsFinished = true;
         tally.IsAborted = aborted;
         _lastIcons = tally;
-        TryWriteReport(run.Folder, run.Summary);
+        var reportFailure = TryWriteReport(run.Folder, run.Summary);
         var result = tally.Copy();
-        Notify(() => OnIconsClosed(result));
+        Notify(() => OnIconsClosed(result, reportFailure));
     }
 
-    private void OnIconsClosed(IconTally result)
+    private void OnIconsClosed(IconTally result, Exception? reportFailure)
     {
         _icons = null;
         _state = State.Idle;
@@ -424,18 +426,30 @@ public sealed class ExportPump
         {
             LogInfo($"FactoryPlannerExport: アイコンを書きました（{result.Counts}）");
         }
+
+        LogReportFailure(reportFailure);
     }
 
-    // 裏の仕事: 報告を書く．書けなくても，書き出しは成功とする
-    private void TryWriteReport(string folder, ExportSummary summary)
+    // 裏の仕事: 報告を書く．書けなくても，書き出しは成功とする．
+    // 書けなかったときは例外を返す（ホストはメインスレッドからだけ呼ぶので，ログは知らせを受けた側で書く）
+    private Exception? TryWriteReport(string folder, ExportSummary summary)
     {
         try
         {
             WriteText(Path.Combine(folder, ExportReport.FileName), ExportReport.Compose(summary, _lastIcons));
+            return null;
         }
-        catch (Exception)
+        catch (Exception e)
         {
-            // 報告は調べるためのもの．前の報告が開かれたままのこともあるので，失敗は捨てる
+            return e;
+        }
+    }
+
+    private void LogReportFailure(Exception? failure)
+    {
+        if (failure is not null)
+        {
+            LogError(failure, ReportFailedMessage);
         }
     }
 
