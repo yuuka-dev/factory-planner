@@ -11,15 +11,23 @@ namespace YuukaDev.FactoryPlanner.App.Panels;
 /// <summary>手入力の箱の 1 行．</summary>
 internal sealed class ManualRowViewModel : ObservableObject
 {
+    // 読み込んだときの欄の文字と量．足した行と，合計が decimal を超えた行には無い．
+    private readonly (string Text, decimal Amount)? _loaded;
+
     private string _amountText;
 
-    /// <summary>製品と，打ち直せる形の量の文字から作る．</summary>
-    public ManualRowViewModel(string productId, string name, string? iconPath, string amountText)
+    /// <summary>
+    /// 製品と，打ち直せる形の量の文字から作る．箱にあった行は loadedAmount に元の量を渡す
+    /// （欄の文字がこのときと同じ間は，その量をそのまま使う）．
+    /// </summary>
+    public ManualRowViewModel(string productId, string name, string? iconPath, string amountText,
+        decimal? loadedAmount = null)
     {
         ProductId = productId;
         Name = name;
         IconPath = iconPath;
         _amountText = amountText;
+        _loaded = loadedAmount is { } amount ? (amountText, amount) : null;
     }
 
     /// <summary>製品の ID．</summary>
@@ -44,8 +52,24 @@ internal sealed class ManualRowViewModel : ObservableObject
         }
     }
 
-    /// <summary>量の文字が読めるか．</summary>
-    public bool IsValid => Amounts.TryParseAmount(AmountText, out _);
+    /// <summary>量が決まるか（欄の文字が読み込んだときのままか，読める）．</summary>
+    public bool IsValid => TryGetAmount(out _);
+
+    /// <summary>
+    /// この行の量（月あたり）．欄の文字が読み込んだときと同じ間は，読み込んだ量（丸めず，上限も見ない．
+    /// 開いた計画の中身を，黙って書き換えないため）．違う間は，欄の文字を読む．
+    /// </summary>
+    /// <returns>量が決まれば true．決まらなければ false（<paramref name="amount"/> は 0）．</returns>
+    public bool TryGetAmount(out decimal amount)
+    {
+        if (_loaded is { } loaded && loaded.Text == AmountText)
+        {
+            amount = loaded.Amount;
+            return true;
+        }
+
+        return Amounts.TryParseAmount(AmountText, out amount);
+    }
 }
 
 /// <summary>足せる製品の 1 つ．</summary>
@@ -130,36 +154,52 @@ internal sealed class ManualEditorViewModel : ObservableObject
     /// <summary>行を消す．引数は <see cref="ManualRowViewModel"/>（どちらの側の行でも）．</summary>
     public ICommand RemoveCommand { get; }
 
-    /// <summary>全部の行の量が読めるか（決定できるか）．</summary>
+    /// <summary>全部の行の量が決まるか（決定できるか）．</summary>
     public bool CanAccept => _canAccept;
 
     /// <summary>「決定」で受け取る結果．<see cref="CanAccept"/> が偽なら null．</summary>
     public ManualEdit? Result() =>
         CanAccept ? new ManualEdit(Title.Trim(), ToItems(Inputs), ToItems(Outputs)) : null;
 
-    // 読めることを確かめた行を，計画の行にする．
+    // 量が決まることを確かめた行を，計画の行にする．
     private static ImmutableList<ManualItem> ToItems(IEnumerable<ManualRowViewModel> rows) =>
         rows.Select(row =>
         {
-            Amounts.TryParseAmount(row.AmountText, out var amount);
+            row.TryGetAmount(out var amount);
             return new ManualItem(row.ProductId, amount);
         }).ToImmutableList();
 
-    // 同じ製品の行の量を足す．計画ファイルの量に上限は無いので，decimal の上限で止める（あふれると例外になる）．
-    // どちらも 0 以上．上限で止めた量は読めない量になるので，そのまま決定はできない．
-    private static decimal AddUpTo(decimal total, decimal amount) =>
-        amount > decimal.MaxValue - total ? decimal.MaxValue : total + amount;
+    // 同じ製品の行の量の合計．decimal を超えるときは null（計画ファイルの量に上限は無く，そのまま足すと例外になる）．
+    // 量は 0 以上．
+    private static decimal? Total(IEnumerable<ManualItem> items)
+    {
+        var total = 0m;
+        foreach (var item in items)
+        {
+            if (item.PerMonth > decimal.MaxValue - total)
+            {
+                return null;
+            }
+
+            total += item.PerMonth;
+        }
+
+        return total;
+    }
 
     // 箱の片側の行を読む．同じ製品の行は，量を足して 1 行にする（GroupBy は，最初に出てきた順にグループを返す）．
     private ObservableCollection<ManualRowViewModel> Load(ImmutableList<ManualItem>? items) =>
-        new((items ?? []).GroupBy(item => item.ProductId).Select(group => CreateRow(
-            group.Key,
-            Amounts.FormatAmount(group.Aggregate(0m, (total, item) => AddUpTo(total, item.PerMonth))))));
+        new((items ?? []).GroupBy(item => item.ProductId).Select(group =>
+        {
+            // 合計が超えた行は，上限の文字（読めない）を出し，元の量は持たせない（そのままでは決定できない）．
+            var total = Total(group);
+            return CreateRow(group.Key, Amounts.FormatAmount(total ?? decimal.MaxValue), total);
+        }));
 
-    private ManualRowViewModel CreateRow(string productId, string amountText)
+    private ManualRowViewModel CreateRow(string productId, string amountText, decimal? loadedAmount = null)
     {
         var row = new ManualRowViewModel(
-            productId, _state.ProductName(productId), _state.ProductIconPath(productId), amountText);
+            productId, _state.ProductName(productId), _state.ProductIconPath(productId), amountText, loadedAmount);
         row.PropertyChanged += (_, _) => UpdateCanAccept();
         return row;
     }

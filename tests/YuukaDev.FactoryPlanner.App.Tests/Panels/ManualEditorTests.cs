@@ -251,6 +251,90 @@ public sealed class ManualEditorTests
         Assert.Equal(1.2346m, Assert.Single(editor.Result()!.Inputs).PerMonth);
     }
 
+    // 触っていない行は，欄の文字が丸めて見えていても，読み込んだ量をそのまま返す．
+    [Fact]
+    public void Result_UntouchedRows_KeepExactAmounts()
+    {
+        var editor = Create(FineBox());
+
+        Assert.Equal("1.2346", editor.Outputs[0].AmountText);
+        Assert.Equal("0", editor.Inputs[0].AmountText);
+        Assert.True(editor.CanAccept);
+
+        var result = editor.Result();
+        Assert.NotNull(result);
+        Assert.Equal(1.23456m, Assert.Single(result.Outputs).PerMonth);
+        Assert.Equal(0.00001m, Assert.Single(result.Inputs).PerMonth);
+    }
+
+    // 打ち替えた行だけが打った量になり，触っていない行はそのまま．
+    [Fact]
+    public void Result_EditedRow_UsesTheTypedAmount()
+    {
+        var editor = Create(FineBox());
+
+        editor.Outputs[0].AmountText = "2.5";
+
+        var result = editor.Result()!;
+        Assert.Equal(2.5m, Assert.Single(result.Outputs).PerMonth);
+        Assert.Equal(0.00001m, Assert.Single(result.Inputs).PerMonth);
+    }
+
+    // 打ち替えたあと，読み込んだときと同じ文字に戻すと，元の量に戻る．
+    [Fact]
+    public void Result_RetypedSameText_KeepsOriginal()
+    {
+        var editor = Create(FineBox());
+
+        editor.Outputs[0].AmountText = "9";
+        editor.Outputs[0].AmountText = "1.2346";
+
+        Assert.Equal(1.23456m, Assert.Single(editor.Result()!.Outputs).PerMonth);
+    }
+
+    // 上限を超える量の行は，触らなければ有効のまま．打ち替えると上限が効き，元の文字に戻すと有効に戻る．
+    [Fact]
+    public void Untouched_AboveMax_IsStillValid()
+    {
+        var editor = Create(Node("買う", outputs: "Sample_Ore:2000000000"));
+        var row = editor.Outputs[0];
+
+        Assert.True(row.IsValid);
+        Assert.True(editor.CanAccept);
+        Assert.Equal(2000000000m, Assert.Single(editor.Result()!.Outputs).PerMonth);
+
+        row.AmountText = "2000000001";
+        Assert.False(row.IsValid);
+        Assert.False(editor.CanAccept);
+        Assert.Null(editor.Result());
+
+        row.AmountText = "2000000000";
+        Assert.True(row.IsValid);
+        Assert.True(editor.CanAccept);
+    }
+
+    // 同じ製品をまとめた行は，丸めない合計を覚える．
+    [Fact]
+    public void Result_MergedRows_KeepExactSum()
+    {
+        var editor = Create(Node("買う", inputs: "Sample_Ore:0.00001, Sample_Ore:0.00002"));
+
+        Assert.Equal(0.00003m, Assert.Single(editor.Result()!.Inputs).PerMonth);
+    }
+
+    // 何も触らずに決定した結果を当てても，計画は変わらない．
+    [Fact]
+    public void Result_Untouched_LeavesPlanUnchanged()
+    {
+        var (plan, id) = Plans.Manual(Plan.Empty, "買う",
+            outputs: "Sample_Ore:1.23456, Sample_Water:2000000000", inputs: "Sample_Fuel:0.00001");
+        var result = Create((ManualNode)plan.FindNode(id)!).Result()!;
+
+        var updated = PlanEdits.UpdateManualNode(plan, id, result.Title, result.Inputs, result.Outputs);
+
+        Assert.Same(plan, updated);
+    }
+
     // 題は前後の空白を除き，行の順はそのまま．
     [Fact]
     public void Result_TrimsTitle_KeepsRowOrder()
@@ -295,6 +379,10 @@ public sealed class ManualEditorTests
         state.SetDataset(SampleData.Load());
         return new ManualEditorViewModel(state, node);
     }
+
+    // 欄の文字（小数第 4 位まで）では表せない量を持つ箱．
+    private static ManualNode FineBox() =>
+        Node("買う", inputs: "Sample_Fuel:0.00001", outputs: "Sample_Ore:1.23456");
 
     // 手入力の箱を作る．
     private static ManualNode Node(string title, string inputs = "", string outputs = "")
