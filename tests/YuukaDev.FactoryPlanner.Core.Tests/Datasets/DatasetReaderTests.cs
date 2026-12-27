@@ -175,6 +175,20 @@ public class DatasetReaderTests
         Assert.Contains("Rbad", Assert.Single(dataset.Warnings));
     }
 
+    // 出力の量が負のレシピも，丸ごと読み飛ばす
+    [Fact]
+    public void Parse_NegativeOutputQuantity_SkipsRecipeWithWarning()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1, "buildings": [ { "id": "B", "recipes": [
+              { "id": "Rbad", "durationTicks": 100, "outputs": [ { "product": "P", "quantity": -1 } ] },
+              { "id": "Rok", "durationTicks": 100, "outputs": [ { "product": "P", "quantity": 1 } ] } ] } ] }
+            """);
+
+        Assert.Equal("Rok", Assert.Single(Assert.Single(dataset.Buildings).Recipes).Id);
+        Assert.Contains("Rbad", Assert.Single(dataset.Warnings));
+    }
+
     // ID の無いもの（入出力は製品の ID が無いもの）は，その 1 件だけを読み飛ばす
     [Fact]
     public void Parse_EntriesWithoutId_AreSkippedWithWarning()
@@ -275,6 +289,31 @@ public class DatasetReaderTests
 
         Assert.Equal("MySave", DatasetReader.Parse(json, folderPath: @"C:\x\datasets\MySave").GameName);
         Assert.Equal("", DatasetReader.Parse(json).GameName);
+    }
+
+    // ゲームの名前が空や空白だけのときも，フォルダの名前
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Parse_GameNameBlank_UsesFolderName(string name)
+    {
+        var json = $$"""{ "formatVersion": 1, "game": { "name": "{{name}}" } }""";
+
+        Assert.Equal("MySave", DatasetReader.Parse(json, folderPath: @"C:\x\datasets\MySave").GameName);
+    }
+
+    // 読んでいる間も書き出す側がファイルを置き換えられるように，削除の共有を許して開く
+    [Fact]
+    public void Read_SharesDelete_SoTheFileCanBeReplaced()
+    {
+        using var temp = new TempFolder();
+        var file = temp.File("dataset.json");
+        File.WriteAllText(file, """{"formatVersion":1}""");
+
+        // DeleteOnClose で開いている間は，ほかの開き方は FileShare.Delete を付けないと共有違反になる
+        using var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.DeleteOnClose);
+
+        Assert.Equal(1, DatasetReader.Read(temp.Path).FormatVersion);
     }
 
     // フォルダか dataset.json が無ければ NotFound

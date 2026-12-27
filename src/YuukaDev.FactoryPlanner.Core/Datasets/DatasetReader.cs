@@ -40,7 +40,10 @@ public static class DatasetReader
         string json;
         try
         {
-            json = File.ReadAllText(file);
+            // 読んでいる間も，書き出す側がファイルを置き換えられる（File.Replace）ように，削除の共有も許して開く
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var reader = new StreamReader(stream);   // 読み方は File.ReadAllText と同じ（UTF-8．BOM は読み飛ばす）
+            json = reader.ReadToEnd();
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -75,11 +78,12 @@ public static class DatasetReader
         var mods = ReadMods(root, warnings);
         var products = ReadProducts(root, warnings);
         var buildings = ReadBuildings(root, warnings);
+        var gameName = ReadString(game, DatasetFields.Name);
         return new Dataset(
             folderPath,
             version,
             ReadTime(root, DatasetFields.ExportedAtUtc),
-            ReadString(game, DatasetFields.Name) ?? FolderName(folderPath),
+            string.IsNullOrWhiteSpace(gameName) ? FolderName(folderPath) : gameName,   // 空や空白だけの名前も「無い」
             ReadString(game, DatasetFields.Version),
             [.. ReadArray(root, DatasetFields.Languages).Select(AsString).OfType<string>()],
             mods,

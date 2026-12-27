@@ -9,9 +9,10 @@ public enum DatasetEntryStatus { Ok, TooOld, TooNew, Broken }
 /// <summary>
 /// 一覧の 1 件（データセットのフォルダ 1 つ）．<c>ThirdPartyModCount</c> は，本体と DLC のほかの MOD の数．
 /// 読めなかったものは，<c>GameName</c> がフォルダの名前，MOD の数が 0，時刻が null．
+/// <c>Error</c> は，読めなかったものだけが持つ，読み手が投げた例外（説明と <c>InnerException</c> が残る．読めたものは null）．
 /// </summary>
 public sealed record DatasetEntry(string FolderPath, string FolderName, string GameName, int ThirdPartyModCount,
-    DateTimeOffset? ExportedAtUtc, DatasetEntryStatus Status);
+    DateTimeOffset? ExportedAtUtc, DatasetEntryStatus Status, DatasetException? Error = null);
 
 /// <summary>置いてあるデータセットの一覧．</summary>
 public static class DatasetCatalog
@@ -57,7 +58,7 @@ public static class DatasetCatalog
                 DatasetError.TooNew => DatasetEntryStatus.TooNew,
                 _ => DatasetEntryStatus.Broken,
             };
-            return new DatasetEntry(folderPath, folderName, folderName, 0, null, status);
+            return new DatasetEntry(folderPath, folderName, folderName, 0, null, status, e);
         }
     }
 }

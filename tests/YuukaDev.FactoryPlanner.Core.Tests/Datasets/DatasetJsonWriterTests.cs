@@ -115,6 +115,87 @@ public class DatasetJsonWriterTests
         }
     }
 
+    // 全文: 項目の順，字下げ 2 文字，指数を使わず余分な 0 の無い数，製品と建物の names は空でも書く（レシピの空の names は書かない）
+    [Fact]
+    public void Write_WholeDocument()
+    {
+        var dto = Minimal();
+        dto.Mods.Add(new ModDto { Id = "m", DisplayName = "M", Version = "1.0", Kind = "thirdParty" });
+        dto.Products.Add(new ProductDto { Id = "P", Kind = "loose", Mod = "m", Icon = null });
+        var building = new BuildingDto { Id = "B", Mod = "m", Icon = "B.png", IsUnlocked = true, Workers = 3 };
+        var recipe = new RecipeDto { Id = "R", IsUnlocked = false, DurationTicks = 200, DestroyReason = "General", ElectricityKw = 2.50m, GeneratedKw = 10.0m };
+        recipe.Inputs.Add(new RecipeItemDto { Product = "P", Quantity = 0.00001m });
+        recipe.Outputs.Add(new RecipeItemDto { Product = "P", Quantity = null });
+        building.Recipes.Add(recipe);
+        dto.Buildings.Add(building);
+
+        // 書き手の改行は \n．このファイルの改行コード（チェックアウトで変わる）に左右されないように，期待値もそろえる
+        var expected = """
+            {
+              "formatVersion": 1,
+              "exportedAtUtc": "2026-01-01T00:00:00Z",
+              "game": {
+                "name": "見本",
+                "version": "0.0.0"
+              },
+              "languages": [
+                "ja-JP"
+              ],
+              "mods": [
+                {
+                  "id": "m",
+                  "displayName": "M",
+                  "version": "1.0",
+                  "kind": "thirdParty"
+                }
+              ],
+              "products": [
+                {
+                  "id": "P",
+                  "names": {},
+                  "kind": "loose",
+                  "mod": "m",
+                  "icon": null
+                }
+              ],
+              "buildings": [
+                {
+                  "id": "B",
+                  "names": {},
+                  "mod": "m",
+                  "icon": "B.png",
+                  "isUnlocked": true,
+                  "workers": 3,
+                  "recipes": [
+                    {
+                      "id": "R",
+                      "isUnlocked": false,
+                      "durationTicks": 200,
+                      "destroyReason": "General",
+                      "electricityKw": 2.5,
+                      "generatedKw": 10,
+                      "inputs": [
+                        {
+                          "product": "P",
+                          "quantity": 0.00001
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "product": "P",
+                          "quantity": null
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+            """.ReplaceLineEndings("\n");
+
+        Assert.Equal(expected, DatasetJsonWriter.Write(dto));
+    }
+
     // 同じ入力なら同じ文字列．名前は，足した順ではなく，言語コードの順に並ぶ
     [Fact]
     public void Write_IsDeterministic()

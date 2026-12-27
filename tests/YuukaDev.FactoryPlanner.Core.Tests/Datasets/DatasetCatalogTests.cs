@@ -41,6 +41,25 @@ public class DatasetCatalogTests
         Assert.Null(entries[2].ExportedAtUtc);
     }
 
+    // 読めなかったものは，理由の例外（説明と元の例外）を持つ．読めたものは持たない
+    [Fact]
+    public void List_KeepsTheExceptionOfUnreadableEntries()
+    {
+        using var temp = new TempFolder();
+        Place(temp, "a", """{ "formatVersion": 1, "game": { "name": "Save a" } }""");
+        Place(temp, "broken", "{");
+        Place(temp, "new", """{ "formatVersion": 2 }""");
+
+        var entries = DatasetCatalog.List(temp.Path);
+
+        Assert.Null(entries[0].Error);
+        var broken = entries[1].Error;
+        Assert.NotNull(broken);
+        Assert.Equal(DatasetError.Broken, broken.Error);
+        Assert.NotNull(broken.InnerException);
+        Assert.Equal(DatasetError.TooNew, entries[2].Error?.Error);
+    }
+
     // 既定の置き場所は %LOCALAPPDATA%\FactoryPlanner\datasets
     [Fact]
     public void DefaultRoot_IsUnderLocalAppData() =>
