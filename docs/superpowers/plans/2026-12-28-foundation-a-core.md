@@ -762,6 +762,7 @@ public static class DatasetCatalog
 | 入力 | 扱い |
 |---|---|
 | JSON として読めない，根がオブジェクトでない，`formatVersion` が無い・整数でない | `DatasetError.Broken` |
+| 文字列の中に，片方だけのサロゲート（`\uD800` など）がある（実装中に足した決まり．そのままだと，別の例外が漏れる） | `DatasetError.Broken` |
 | `formatVersion` が 1 より小さい／大きい | `TooOld`／`TooNew` |
 | フォルダか `dataset.json` が無い（`Read`） | `NotFound` |
 | 知らない項目（どの階層でも） | 無視する |
@@ -1262,9 +1263,10 @@ public static class PlanFile
 - 手入力の箱: `id`，`kind`（`"manual"`），`title`，`inputs`，`outputs`（行は `product`，`perMonth`），`x`，`y`．
 - 知らない `kind` の箱: `RawJson` のオブジェクトを，項目の順も中身もそのまま書く．ただし `x` と `y` は，いまの `X`・`Y` に置き換える（元に無ければ，末尾に足す）．
 - 線: `from`（`node`，`product`），`to`（`node`，`product`）．
-- 字下げは 2 文字，改行は `\n`，末尾に改行を 1 つ．日本語は逃がさずそのまま書く．
-- `Save`: BOM なしの UTF-8．同じフォルダの一時ファイル（名前は `<ファイル名>.<guid>.tmp`）に全部書いてから，元のファイルに置き換える．失敗したら，一時ファイルを消して，例外をそのまま投げる．
-- `Load`: ファイルが無い・読めないときの例外（`FileNotFoundException` など）は，包まずにそのまま投げる．`PlanFileException` にするのは，中身の問題だけ．
+- 字下げは 2 文字，改行は `\n`，末尾に改行を 1 つ．日本語は逃がさずそのまま書く．（実装で分かった限界: 全角の空白（U+3000）と，BMP の外の字（`𠮷` など）だけは，.NET の決まりで `\u…` の形で書かれる．読めば元に戻る．）
+- 有限でない数（NaN・±∞）の座標は，読むときの既定と同じ値として書く（箱の `x`・`y` は 0．`view` の `x`・`y` は 0，`zoom` は 1）．渡された計画そのものは変えない．（レビュー 1 で足した決まり．JSON に書けない値のせいで保存が失敗し，編集した計画を保存できなくなるのを防ぐ．）
+- `Save`: BOM なしの UTF-8．同じフォルダの一時ファイル（名前は `<ファイル名>.<guid>.tmp`）に全部書き，ディスクまで書き切ってから（`Flush(flushToDisk: true)`），元のファイルに置き換える．失敗したら，一時ファイルを消して，例外をそのまま投げる．
+- `Load`: UTF-8 として読む（BOM は，あってもなくてもよい）．ファイルが無い・読めないときの例外（`FileNotFoundException` など）は，包まずにそのまま投げる．`PlanFileException` にするのは，中身の問題だけ．
 
 読む決まり:
 
@@ -1287,6 +1289,14 @@ public static class PlanFile
 | `view` の `x` / `y` が無い・数でない．`zoom` が無い・数でない・0 以下 | `x`・`y` は 0，`zoom` は 1 |
 | `dataset.gameName` が無い | null |
 | 知らない項目（根，機械の箱，手入力の箱，線） | 無視する |
+| UTF-8 として読めないファイル（BOM つきでも．UTF-16 なども） ※ | `BrokenJson` |
+| 知らない `kind` の箱に，書き戻せない文字（片方だけのサロゲート）がある ※ | `BrokenJson` |
+| 同じ名前の項目が 2 回ある（どの階層でも） ※ | `InvalidContent` |
+| `nodes` / `links` / `title` / `inputs` / `outputs` が，あるのに型が違う（`null` を含む） ※ | `InvalidContent` |
+| 箱の `x` / `y`，`view` の数が，`double` に収まらない（`1e400` など） ※ | 「数でない」と同じ |
+| `dataset` / `view` がオブジェクトでない．`dataset.gameName` が文字列でない ※ | 無いのと同じ |
+
+※ の行は，実装中に足した決まり．既定の値にして開くと，保存のときに中身が消える・保存できなくなるものは，開かずに断る．`dataset` と `view` は，計画の中身ではなく手がかりなので，緩く読む．
 
 - [ ] **Step 1: テストを書く**
 
