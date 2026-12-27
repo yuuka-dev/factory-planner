@@ -679,14 +679,14 @@ public sealed class EditorProjectionTests
         Assert.True(watch.ElapsedMilliseconds < 1500, $"Apply に {watch.ElapsedMilliseconds} ms かかった");
     }
 
-    private static PlannerState CreateState()
+    internal static PlannerState CreateState()
     {
         var state = new PlannerState(new Loc());
         state.SetDataset(SampleData.Load());
         return state;
     }
 
-    private static string Add(PlannerState state, string buildingId, string recipeId, int count = 1,
+    internal static string Add(PlannerState state, string buildingId, string recipeId, int count = 1,
         double x = 0, double y = 0)
     {
         var (plan, id) = Plans.Machine(state.Plan, buildingId, recipeId, count, x, y);
@@ -694,10 +694,10 @@ public sealed class EditorProjectionTests
         return id;
     }
 
-    private static string AddSmelter(PlannerState state, int count = 1, double x = 0, double y = 0) =>
+    internal static string AddSmelter(PlannerState state, int count = 1, double x = 0, double y = 0) =>
         Add(state, "SampleSmelter", "SampleSmeltOre", count, x, y);
 
-    private static void Link(PlannerState state, string fromId, string toId, string productId) =>
+    internal static void Link(PlannerState state, string fromId, string toId, string productId) =>
         state.Apply(Plans.Link(state.Plan, fromId, toId, productId));
 
     // PlanEdits を通さずに線を足す（口や箱が無くても足せる．読み込んだファイルにありうる形）．
@@ -716,12 +716,12 @@ public sealed class EditorProjectionTests
         return (smelter, caster);
     }
 
-    private static NodeViewModel Node(EditorViewModel editor, string id) => editor.Nodes.Single(node => node.Id == id);
+    internal static NodeViewModel Node(EditorViewModel editor, string id) => editor.Nodes.Single(node => node.Id == id);
 
-    private static PortViewModel Input(NodeViewModel node, string productId) =>
+    internal static PortViewModel Input(NodeViewModel node, string productId) =>
         node.Inputs.Single(port => port.ProductId == productId);
 
-    private static PortViewModel Output(NodeViewModel node, string productId) =>
+    internal static PortViewModel Output(NodeViewModel node, string productId) =>
         node.Outputs.Single(port => port.ProductId == productId);
 
     private static void AssertPort(PortViewModel port, string quantity, BadgeKind badge, string badgeText)
@@ -731,7 +731,7 @@ public sealed class EditorProjectionTests
         Assert.Equal(badgeText, port.BadgeText);
     }
 
-    private static List<string?> Watch(INotifyPropertyChanged source)
+    internal static List<string?> Watch(INotifyPropertyChanged source)
     {
         var changes = new List<string?>();
         source.PropertyChanged += (_, e) => changes.Add(e.PropertyName);

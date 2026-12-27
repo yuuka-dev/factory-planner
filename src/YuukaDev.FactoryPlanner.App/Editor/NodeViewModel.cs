@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Input;
 using YuukaDev.FactoryPlanner.App.Mvvm;
 using YuukaDev.FactoryPlanner.App.State;
 using YuukaDev.FactoryPlanner.Core.Calculation;
@@ -29,10 +30,16 @@ internal sealed class NodeViewModel : ObservableObject
     private Point _location;
     private Size _estimatedSize;
 
-    internal NodeViewModel(PlanNode node)
+    /// <param name="node">出す計画の箱．</param>
+    /// <param name="commitCount">台数の欄が確定されたときの処理．</param>
+    /// <param name="editManual">手入力の箱の中身を変えたいときの処理．</param>
+    internal NodeViewModel(PlanNode node, Action<NodeViewModel> commitCount, Action<NodeViewModel> editManual)
     {
         _node = node;
         Id = node.Id;
+        CommitCountCommand = new RelayCommand(() => commitCount(this));
+        RevertCountCommand = new RelayCommand(RevertCount);
+        EditCommand = new RelayCommand(() => editManual(this));
     }
 
     /// <summary>箱の ID．</summary>
@@ -107,6 +114,15 @@ internal sealed class NodeViewModel : ObservableObject
         set => Set(ref _countText, value);
     }
 
+    /// <summary>台数の欄を確定する．</summary>
+    public ICommand CommitCountCommand { get; }
+
+    /// <summary>台数の欄を，計画の値に戻す．</summary>
+    public ICommand RevertCountCommand { get; }
+
+    /// <summary>手入力の箱の中身を変える（手入力の箱だけ動く）．</summary>
+    public ICommand EditCommand { get; }
+
     /// <summary>入口．レシピの順で，幻の丸はそのあと．</summary>
     public ObservableCollection<PortViewModel> Inputs { get; } = [];
 
@@ -125,6 +141,22 @@ internal sealed class NodeViewModel : ObservableObject
     {
         get => _estimatedSize;
         private set => Set(ref _estimatedSize, value);
+    }
+
+    /// <summary>計画にある，この箱の位置．</summary>
+    internal Point PlannedLocation => new(_node.X, _node.Y);
+
+    // 計画にある台数の文字．台数の無い箱は ""．
+    private string PlannedCountText =>
+        _node is MachineNode machine ? machine.Count.ToString(CultureInfo.InvariantCulture) : "";
+
+    /// <summary>台数の欄を，計画の値に戻す．</summary>
+    internal void RevertCount()
+    {
+        _countText = PlannedCountText;
+
+        // 画面の欄だけが打ちかけのことがあるので，値が同じでも知らせて，書き直させる．
+        Raise(nameof(CountText));
     }
 
     /// <summary>このインスタンスのままで <paramref name="node"/> を出せるか: 箱の種類が同じで，機械なら建物とレシピも同じ．</summary>
@@ -183,7 +215,7 @@ internal sealed class NodeViewModel : ObservableObject
         IconPath = state.BuildingIconPath(machine.BuildingId);
         HasCount = true;
         IsCountEditable = recipe is not null;
-        CountText = machine.Count.ToString(CultureInfo.InvariantCulture);
+        CountText = PlannedCountText;
     }
 
     // 機械でない箱（手入力，知らない種類）は，見出しと説明だけ．
@@ -195,7 +227,7 @@ internal sealed class NodeViewModel : ObservableObject
         IconPath = null;
         HasCount = false;
         IsCountEditable = false;
-        CountText = "";
+        CountText = PlannedCountText;
     }
 
     // 片側の口を，計算の結果の順に並べる．そのあとに，線の端が指しているのに箱に無い口（幻の丸）を，線の順に足す．
