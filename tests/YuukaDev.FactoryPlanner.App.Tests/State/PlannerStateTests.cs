@@ -191,6 +191,31 @@ public sealed class PlannerStateTests
         Assert.Null(state.BuildingIconPath("SampleLab"));
     }
 
+    // 絵の場所は，データを選び直すまで覚えている（表示を作り直すたびに，ファイルの有無を見に行かない）．選び直すと，見直す．
+    [Fact]
+    public void IconPaths_AreRemembered_UntilDatasetIsSetAgain()
+    {
+        using var temp = new TempFolder();
+        var dataset = DatasetReader.Read(SampleData.CopyTo(temp.Path, "copy"));
+        var state = Create();
+        state.SetDataset(dataset);
+        var ore = state.ProductIconPath("Sample_Ore");
+        var smelter = state.BuildingIconPath("SampleSmelter");
+        Assert.NotNull(ore);
+        Assert.NotNull(smelter);
+
+        File.Delete(ore);
+        File.Delete(smelter);
+
+        Assert.Equal(ore, state.ProductIconPath("Sample_Ore"));
+        Assert.Equal(smelter, state.BuildingIconPath("SampleSmelter"));
+
+        state.SetDataset(dataset);
+
+        Assert.Null(state.ProductIconPath("Sample_Ore"));
+        Assert.Null(state.BuildingIconPath("SampleSmelter"));
+    }
+
     // 建物の絵も，ファイルがあれば場所が返る．
     [Fact]
     public void BuildingIconPath_ReturnsExistingFile()

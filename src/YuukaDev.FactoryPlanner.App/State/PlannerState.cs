@@ -23,6 +23,11 @@ internal sealed class PlannerState
     // Result を作ったときの計画．同じインスタンスのままなら，作り直さない．
     private Plan _calculated;
 
+    // 絵の場所（製品の ID・建物の ID → ファイルの場所．無ければ null）．データを選び直すまで覚える．
+    // 箱の表示を作り直すたびに，同じファイルの有無をディスクへ見に行かないため（箱 200 個で，1 回に約 1,600 回になる）．
+    private readonly Dictionary<string, string?> _productIcons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> _buildingIcons = new(StringComparer.Ordinal);
+
     private bool _unlockedOnly = true;
 
     /// <summary>空の計画で，データを選んでいない状態で始める．</summary>
@@ -91,6 +96,8 @@ internal sealed class PlannerState
     public void SetDataset(Dataset? dataset)
     {
         Dataset = dataset ?? NoDataset;
+        _productIcons.Clear();
+        _buildingIcons.Clear();
         Recalculate();
         Refreshed?.Invoke(RefreshReason.Dataset);
     }
@@ -106,11 +113,28 @@ internal sealed class PlannerState
     public string BuildingName(string buildingId) =>
         Dataset.FindBuilding(buildingId)?.Names.Resolve(Loc.DataLanguage, buildingId) ?? buildingId;
 
-    /// <summary>製品の絵のファイルの場所．無ければ null．</summary>
-    public string? ProductIconPath(string productId) => Dataset.ResolveIconPath(Dataset.FindProduct(productId)?.Icon);
+    /// <summary>
+    /// 製品の絵のファイルの場所．無ければ null．データを選び直す（<see cref="SetDataset"/>）まで，前に返したものを返す
+    /// （ファイルの有無を見直さない）．
+    /// </summary>
+    public string? ProductIconPath(string productId) =>
+        IconPath(_productIcons, productId, Dataset.FindProduct(productId)?.Icon);
 
-    /// <summary>建物の絵のファイルの場所．無ければ null．</summary>
-    public string? BuildingIconPath(string buildingId) => Dataset.ResolveIconPath(Dataset.FindBuilding(buildingId)?.Icon);
+    /// <summary>建物の絵のファイルの場所．決まりは <see cref="ProductIconPath"/> と同じ．</summary>
+    public string? BuildingIconPath(string buildingId) =>
+        IconPath(_buildingIcons, buildingId, Dataset.FindBuilding(buildingId)?.Icon);
+
+    // 覚えていれば，それを返す．無ければ，データセットのフォルダの中を見て，覚える（無かったことも覚える）．
+    private string? IconPath(Dictionary<string, string?> remembered, string id, string? icon)
+    {
+        if (!remembered.TryGetValue(id, out var path))
+        {
+            path = Dataset.ResolveIconPath(icon);
+            remembered[id] = path;
+        }
+
+        return path;
+    }
 
     private void OnHistoryChanged(object? sender, EventArgs e)
     {
