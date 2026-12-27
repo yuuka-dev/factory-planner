@@ -84,11 +84,19 @@ public static class PlanFile
     /// <exception cref="PlanFileException">中身を開けない．</exception>
     public static PlanDocument Load(string path)
     {
+        // 文字への変換は，ここで行う．File.ReadAllText は，先頭に BOM があると，渡した厳しい変換を使わず，
+        // UTF-8 でないバイトを別の文字に置き換える．UTF-8 の BOM は，自分で飛ばす
+        var body = File.ReadAllBytes(path).AsSpan();
+        if (body.StartsWith(Encoding.UTF8.Preamble))
+        {
+            body = body[Encoding.UTF8.Preamble.Length..];
+        }
+
         string json;
         try
         {
             // Shift_JIS などで保存し直されたファイルを，文字を置き換えて開くと，次の保存で中身が壊れる
-            json = File.ReadAllText(path, StrictUtf8);
+            json = StrictUtf8.GetString(body);
         }
         catch (DecoderFallbackException e)
         {
@@ -164,9 +172,9 @@ public static class PlanFile
         writer.WriteEndArray();
 
         writer.WriteStartObject("view");
-        writer.WriteNumber("x", document.View.X);
-        writer.WriteNumber("y", document.View.Y);
-        writer.WriteNumber("zoom", document.View.Zoom);
+        writer.WriteNumber("x", FiniteOr(document.View.X, 0));
+        writer.WriteNumber("y", FiniteOr(document.View.Y, 0));
+        writer.WriteNumber("zoom", FiniteOr(document.View.Zoom, 1));
         writer.WriteEndObject();
 
         writer.WriteEndObject();
@@ -183,8 +191,8 @@ public static class PlanFile
                 writer.WriteString("building", machine.BuildingId);
                 writer.WriteString("recipe", machine.RecipeId);
                 writer.WriteNumber("count", machine.Count);
-                writer.WriteNumber("x", machine.X);
-                writer.WriteNumber("y", machine.Y);
+                writer.WriteNumber("x", FiniteOr(machine.X, 0));
+                writer.WriteNumber("y", FiniteOr(machine.Y, 0));
                 writer.WriteEndObject();
                 break;
 
@@ -195,16 +203,16 @@ public static class PlanFile
                 writer.WriteString("title", manual.Title);
                 WriteRows(writer, "inputs", manual.Inputs);
                 WriteRows(writer, "outputs", manual.Outputs);
-                writer.WriteNumber("x", manual.X);
-                writer.WriteNumber("y", manual.Y);
+                writer.WriteNumber("x", FiniteOr(manual.X, 0));
+                writer.WriteNumber("y", FiniteOr(manual.Y, 0));
                 writer.WriteEndObject();
                 break;
 
             case UnknownNode unknown:
                 // 中身は元のまま書き，位置だけをいまのものにする（x と y が無ければ末尾に足される）
                 var raw = JsonNode.Parse(unknown.RawJson)!.AsObject();
-                raw["x"] = unknown.X;
-                raw["y"] = unknown.Y;
+                raw["x"] = FiniteOr(unknown.X, 0);
+                raw["y"] = FiniteOr(unknown.Y, 0);
                 raw.WriteTo(writer);
                 break;
 
@@ -212,6 +220,9 @@ public static class PlanFile
                 throw new NotSupportedException($"書き方の決まっていない箱です: {node.GetType().Name}");
         }
     }
+
+    // 有限でない数（NaN や無限大）は JSON に書けず，保存が失敗するので，読むときの既定の値にして書く
+    private static double FiniteOr(double value, double fallback) => double.IsFinite(value) ? value : fallback;
 
     private static void WriteRows(Utf8JsonWriter writer, string name, ImmutableList<ManualItem> rows)
     {

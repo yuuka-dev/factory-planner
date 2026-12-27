@@ -249,4 +249,39 @@ public class PlanFileTests
         Assert.Equal(before, File.ReadAllText(link));   // 中へ書き込む実装なら，こちらも変わる
         Assert.Equal("二回目", PlanFile.Load(path).DatasetGameName);
     }
+
+    // BOM が付いていても，中が UTF-8 でなければ，文字を置き換えて開かない
+    [Fact]
+    public void Load_Utf8BomWithInvalidBytes_IsBrokenJson()
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("bom-sjis.fplan");
+        // 先頭が UTF-8 の BOM（EF BB BF），題が Shift_JIS の「鉱山」（8D 7A 8E 52）
+        byte[] bytes = [0xEF, 0xBB, 0xBF, .. "{ \"formatVersion\": 1, \"nodes\": [ { \"id\": \"m\", \"kind\": \"manual\", \"title\": \""u8, 0x8D, 0x7A, 0x8E, 0x52, .. "\" } ] }"u8];
+        File.WriteAllBytes(path, bytes);
+        Assert.Equal(PlanFileError.BrokenJson, Assert.Throws<PlanFileException>(() => PlanFile.Load(path)).Error);
+    }
+
+    // 有限でない座標（NaN や無限大）があっても保存できる．読むときの既定と同じ値として書く
+    [Fact]
+    public void Serialize_NonFiniteCoordinates_AreWrittenAsDefaults()
+    {
+        var plan = new Plan(
+            ImmutableList.Create<PlanNode>(
+                new MachineNode("n1", "B", "R", 1, double.NaN, double.PositiveInfinity),
+                new ManualNode("n2", "", ImmutableList<ManualItem>.Empty, ImmutableList<ManualItem>.Empty, double.NegativeInfinity, 5),
+                new UnknownNode("g1", "group", """{ "id": "g1", "kind": "group", "x": 1, "y": 2 }""", double.NaN, 7)),
+            ImmutableList<PlanLink>.Empty);
+        var view = new PlanView(double.NaN, double.PositiveInfinity, double.NaN);
+
+        var again = PlanFile.Deserialize(PlanFile.Serialize(new PlanDocument(plan, null, view)));
+
+        var machine = Assert.IsType<MachineNode>(again.Plan.FindNode("n1"));
+        var manual = Assert.IsType<ManualNode>(again.Plan.FindNode("n2"));
+        var unknown = Assert.IsType<UnknownNode>(again.Plan.FindNode("g1"));
+        Assert.Equal((0d, 0d), (machine.X, machine.Y));
+        Assert.Equal((0d, 5d), (manual.X, manual.Y));
+        Assert.Equal((0d, 7d), (unknown.X, unknown.Y));
+        Assert.Equal(new PlanView(0, 0, 1), again.View);
+    }
 }
