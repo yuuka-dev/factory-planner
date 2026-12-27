@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>生産プランナー 見本 — 中心の画面</title>
+<style>
+  :root {
+    --bg: #15181c; --panel: #1e2329; --card: #272d35; --card2: #313842; --line: #3b434e;
+    --text: #e8ebef; --muted: #98a2b0; --accent: #5aa9e6; --warn: #ff7a6b; --ok: #62d394; --dump: #d2b55b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: "Noto Sans JP", "Meiryo", "BIZ UDPGothic", sans-serif; font-size: 13px; line-height: 1.5; padding: 16px 22px 28px; }
+  h1 { font-size: 18px; font-weight: 600; margin-bottom: 2px; }
+  .lead { color: var(--muted); margin-bottom: 12px; }
+  .app { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--line); background: #1a1e24; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 6px; padding: 3px 10px; font-size: 12px; white-space: nowrap; }
+  .btn.ghost { color: var(--muted); }
+  .sp { flex: 1; }
+  .tag { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .body { display: grid; grid-template-columns: 252px minmax(560px, 1fr) 266px; height: 600px; }
+  .left, .right { background: var(--panel); overflow: auto; }
+  .left { border-right: 1px solid var(--line); padding: 10px; }
+  .right { border-left: 1px solid var(--line); padding: 10px 12px; }
+  .canvas { overflow: auto; background-color: #171b20; background-image: radial-gradient(#2a313a 1px, transparent 1px); background-size: 20px 20px; }
+  #cv { position: relative; width: 1050px; height: 580px; }
+  #wires { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+  .wire { fill: none; stroke: #7f8a99; stroke-width: 2; }
+  .wire.dump { stroke: var(--dump); stroke-dasharray: 5 4; }
+  .wl rect { fill: #0f1215; stroke: #56606d; }
+  .wl text { fill: var(--text); font-size: 11px; font-family: inherit; text-anchor: middle; dominant-baseline: central; }
+
+  /* 左: 検索 */
+  .search { width: 100%; background: #14171b; border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  .chk { display: flex; align-items: center; gap: 6px; margin: 8px 2px 10px; color: var(--muted); font-size: 12px; }
+  .chk b { display: inline-flex; width: 14px; height: 14px; border-radius: 3px; background: var(--accent); color: #0d1116; font-size: 11px; align-items: center; justify-content: center; }
+  .rc { display: flex; gap: 8px; padding: 7px 6px; border-radius: 8px; border: 1px solid transparent; }
+  .rc:hover { background: var(--card); border-color: var(--line); }
+  .rc .mi { width: 34px; height: 34px; object-fit: contain; flex-shrink: 0; }
+  .rn { font-weight: 600; font-size: 12.5px; }
+  .rx { display: flex; align-items: center; gap: 2px; margin: 1px 0; }
+  .rx img { width: 18px; height: 18px; object-fit: contain; }
+  .rx .ar { color: var(--muted); margin: 0 3px; }
+  .rt { color: var(--muted); font-size: 11px; }
+  .hint { color: var(--muted); font-size: 11px; margin: 8px 4px 0; }
+
+  /* 箱 */
+  .node { position: absolute; z-index: 2; background: var(--card); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
+  .node.manual { border-style: dashed; background: #222830; }
+  .nh { height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--card2); border-radius: 9px 9px 0 0; }
+  .nh .mi { width: 34px; height: 34px; object-fit: contain; }
+  .nh .tt { flex: 1; min-width: 0; }
+  .nh .nn { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nh .nr { color: var(--muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cnt { border: 1px solid var(--line); background: #14171b; border-radius: 6px; padding: 1px 7px; font-size: 13px; white-space: nowrap; }
+  .cnt b { font-size: 14px; }
+  .ports { padding: 6px 0 8px; }
+  .port { position: relative; height: 26px; display: flex; align-items: center; gap: 5px; padding: 0 12px; }
+  .port.out { justify-content: flex-end; }
+  .port img { width: 20px; height: 20px; object-fit: contain; }
+  .port .pq { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .dot { position: absolute; top: 50%; width: 11px; height: 11px; margin-top: -5.5px; border-radius: 50%; background: #171b20; border: 2px solid #8b95a3; }
+  .port.in .dot { left: -6px; }
+  .port.out .dot { right: -6px; }
+  .dot.on { background: #8b95a3; }
+  .dot.bad { border-color: var(--warn); background: var(--warn); }
+  .bd { font-size: 10.5px; border-radius: 9px; padding: 0 6px; line-height: 16px; white-space: nowrap; }
+  .bd.warn { background: rgba(255, 122, 107, .16); color: var(--warn); border: 1px solid rgba(255, 122, 107, .5); }
+  .bd.ok { background: rgba(98, 211, 148, .13); color: var(--ok); border: 1px solid rgba(98, 211, 148, .4); }
+  .bd.ext { background: rgba(90, 169, 230, .13); color: var(--accent); border: 1px solid rgba(90, 169, 230, .4); }
+  .bd.dump { background: rgba(210, 181, 91, .13); color: var(--dump); border: 1px solid rgba(210, 181, 91, .4); }
+  .note { height: 20px; padding: 0 12px; font-size: 10.5px; color: var(--warn); display: flex; align-items: center; gap: 4px; }
+  .mk { display: inline-flex; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); color: #0d1116; font-size: 10px; font-weight: 700; align-items: center; justify-content: center; flex-shrink: 0; }
+
+  /* 候補 */
+  .pop { position: absolute; z-index: 3; background: #20262d; border: 1px solid var(--accent); border-radius: 9px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); padding: 8px; }
+  .pop h4 { font-size: 12px; font-weight: 600; margin: 0 2px 4px; display: flex; align-items: center; gap: 5px; }
+  .pop h4 img { width: 18px; height: 18px; }
+
+  /* 右: 収支 */
+  .right h3 { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .right h3 span { color: var(--muted); font-weight: 400; font-size: 11px; }
+  .grp { font-size: 11px; color: var(--muted); margin: 10px 0 3px; border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+  .row { display: flex; align-items: center; gap: 6px; height: 25px; }
+  .row img { width: 20px; height: 20px; object-fit: contain; }
+  .row .n { flex: 1; }
+  .row .v { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .row .s { color: var(--muted); font-size: 10.5px; }
+  .v.warn { color: var(--warn); } .v.ok { color: var(--ok); } .v.ext { color: var(--accent); } .v.dump { color: var(--dump); }
+  .tot { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+
+  .after { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  .box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: var(--panel); }
+  .box h2 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .box li { margin-left: 18px; color: #cfd5dd; }
+  .box li b { color: var(--text); }
+  /* アイコンの代わりの四角（ゲームの画像をリポジトリに入れないため） */
+  .ph { display: inline-block; width: 20px; height: 20px; border-radius: 4px; flex-shrink: 0; }
+  .ph.mi { width: 34px; height: 34px; border-radius: 6px; }
+  .rx .ph, .pop h4 .ph { width: 18px; height: 18px; }
+</style>
+</head>
+<body>
+  <h1>中心の画面の見本</h1>
+  <p class="lead">機械を並べてつなぐ画面の見本（2026-12-27 に作者が見たもの．そのあと，設計書の決まりに合わせて，大気汚染の量と札・上の単位の表示・データの名前を直した）．アイコンは色つきの四角に置き換えてある．量は月あたり．色・大きさ・労働者と電力の数字は仮．</p>
+
+  <div class="app">
+    <div class="bar">
+      <span class="btn">ファイル ▾</span>
+      <span class="btn ghost">↶ 元に戻す</span>
+      <span class="btn ghost">↷ やり直し</span>
+      <span class="sp"></span>
+      <span class="tag">データ</span>
+      <span class="btn">見本の工場（MOD 13・12/27 22:27 書き出し） ▾</span>
+      <span class="tag">単位</span>
+      <span class="tag" style="color:var(--text)">月あたり</span>
+      <span class="btn">日本語 ▾</span>
+    </div>
+
+    <div class="body">
+      <!-- 左: 検索して追加 -->
+      <div class="left">
+        <input class="search" value="鉄" readonly>
+        <div class="chk"><b>✓</b> 解放済みだけ</div>
+
+        <div class="rc">
+          <span class="ph mi" style="background:hsl(86 42% 46%)" title="SmeltingFurnaceT1"></span>
+          <div>
+            <div class="rn">溶鉱炉</div>
+            <div class="rx"><span class="ph" style="background:hsl(154 42% 46%)" title="Product_IronOre"></span><span class="ph" style="background:hsl(255 42% 46%)" title="Product_Coal"></span><span class="ar">→</span><span class="ph" style="background:hsl(243 42% 46%)" title="Product_MoltenIron"></span><span class="ph" style="background:hsl(263 42% 46%)" title="Product_Slag"></span><span class="ph" style="background:hsl(130 42% 46%)" title="Product_Exhaust"></span></div>
+            <div class="rt">鉄鉱石 30 + 石炭 12 → 溶融鉄 24</div>
+          </div>
+        </div>
+        <div class="rc">
+          <span class="ph mi" style="background:hsl(86 42% 46%)" title="SmeltingFurnaceT1"></span>
+          <div>
+            <div class="rn">溶鉱炉</div>
+            <div class="rx"><span class="ph" style="background:hsl(185 42% 46%)" title="Product_IronScrap"></span><span class="ph" style="background:hsl(255 42% 46%)" title="Product_Coal"></span><span class="ar">→</span><span class="ph" style="background:hsl(243 42% 46%)" title="Product_MoltenIron"></span><span class="ph" style="background:hsl(130 42% 46%)" title="Product_Exhaust"></span></div>
+            <div class="rt">鉄屑 24 + 石炭 6 → 溶融鉄 24</div>
+          </div>
+        </div>
+        <div class="rc">
+          <span class="ph mi" style="background:hsl(340 42% 46%)" title="Caster"></span>
+          <div>
+            <div class="rn">鋳造施設</div>
+            <div class="rx"><span class="ph" style="background:hsl(243 42% 46%)" title="Product_MoltenIron"></span><span class="ar">→</span><span class="ph" style="background:hsl(160 42% 46%)" title="Product_Iron"></span></div>
+            <div class="rt">溶融鉄 12 → 鉄板 12</div>
+          </div>
+        </div>
+        <div class="rc">
+          <span class="ph mi" style="background:hsl(242 42% 46%)" title="AssemblyElectrified"></span>
+          <div>
+            <div class="rn">組立工場 II</div>
+            <div class="rx"><span class="ph" style="background:hsl(160 42% 46%)" title="Product_Iron"></span><span class="ar">→</span><span class="ph" style="background:hsl(161 42% 46%)" title="Product_MechanicalParts"></span></div>
+            <div class="rt">鉄板 15 → 機械部品 12</div>
+          </div>
+        </div>
+        <div class="rc">
+          <span class="ph mi" style="background:hsl(352 42% 46%)" title="OxygenFurnace"></span>
+          <div>
+            <div class="rn">酸素供給式溶鉱炉</div>
+            <div class="rx"><span class="ph" style="background:hsl(243 42% 46%)" title="Product_MoltenIron"></span><span class="ph" style="background:hsl(176 42% 46%)" title="Product_Oxygen"></span><span class="ar">→</span><span class="ph" style="background:hsl(224 42% 46%)" title="Product_MoltenSteel"></span><span class="ph" style="background:hsl(130 42% 46%)" title="Product_Exhaust"></span></div>
+            <div class="rt">溶融鉄 24 + 酸素 18 → 溶融鋼 12</div>
+          </div>
+        </div>
+        <p class="hint">押すと，箱が 1 つ足される．量は 1 台・月あたり．</p>
+      </div>
+
+      <!-- 中央: 機械を並べてつなぐ -->
+      <div class="canvas">
+        <div id="cv">
+          <svg id="wires"></svg>
+
+          <div class="node manual" style="left:16px; top:74px; width:178px;">
+            <div class="nh">
+              <span class="ph mi" style="background:hsl(154 42% 46%)" title="Product_IronOre"></span>
+              <div class="tt"><div class="nn">鉱山（手入力）</div><div class="nr">製品と量を手で入れる箱</div></div>
+            </div>
+            <div class="ports">
+              <div class="port out"><span class="pq">60</span><span>鉄鉱石</span><span class="ph" style="background:hsl(154 42% 46%)" title="Product_IronOre"></span><span class="dot on" id="n0-o0"></span></div>
+            </div>
+          </div>
+
+          <div class="node" style="left:252px; top:40px; width:226px;">
+            <div class="nh">
+              <span class="ph mi" style="background:hsl(86 42% 46%)" title="SmeltingFurnaceT1"></span>
+              <div class="tt"><div class="nn">溶鉱炉</div><div class="nr">鉄鉱石 + 石炭 → 溶融鉄</div></div>
+              <span class="cnt">× <b>2</b></span>
+            </div>
+            <div class="ports">
+              <div class="port in"><span class="dot on" id="n1-i0"></span><span class="ph" style="background:hsl(154 42% 46%)" title="Product_IronOre"></span><span>鉄鉱石</span><span class="pq">60</span></div>
+              <div class="port in"><span class="dot"></span><span class="ph" style="background:hsl(255 42% 46%)" title="Product_Coal"></span><span>石炭</span><span class="pq">24</span><span class="bd ext">外から</span></div>
+              <div class="port out"><span class="pq">48</span><span>溶融鉄</span><span class="ph" style="background:hsl(243 42% 46%)" title="Product_MoltenIron"></span><span class="dot on" id="n1-o0"></span></div>
+              <div class="port out"><span class="bd ok">余り +24</span><span class="pq">24</span><span>スラグ</span><span class="ph" style="background:hsl(263 42% 46%)" title="Product_Slag"></span><span class="dot"></span></div>
+              <div class="port out"><span class="pq">48</span><span>排気ガス</span><span class="ph" style="background:hsl(130 42% 46%)" title="Product_Exhaust"></span><span class="dot on" id="n1-o2"></span></div>
+            </div>
+          </div>
+
+          <div class="node" style="left:534px; top:40px; width:226px;">
+            <div class="nh">
+              <span class="ph mi" style="background:hsl(340 42% 46%)" title="Caster"></span>
+              <div class="tt"><div class="nn">鋳造施設</div><div class="nr">溶融鉄 → 鉄板</div></div>
+              <span class="cnt">× <b>5</b></span>
+            </div>
+            <div class="ports">
+              <div class="port in"><span class="dot bad" id="n2-i0"></span><span class="ph" style="background:hsl(243 42% 46%)" title="Product_MoltenIron"></span><span>溶融鉄</span><span class="pq">60</span><span class="bd warn">不足 −12</span></div>
+              <div class="note"><span class="mk">1</span>溶鉱炉をあと 1 台で足りる</div>
+              <div class="port out"><span class="bd ok">余り +15</span><span class="pq">60</span><span>鉄板</span><span class="ph" style="background:hsl(160 42% 46%)" title="Product_Iron"></span><span class="dot on" id="n2-o0"></span></div>
+            </div>
+          </div>
+
+          <div class="node" style="left:816px; top:40px; width:218px;">
+            <div class="nh">
+              <span class="ph mi" style="background:hsl(242 42% 46%)" title="AssemblyElectrified"></span>
+              <div class="tt"><div class="nn">組立工場 II</div><div class="nr">鉄板 → 機械部品</div></div>
+              <span class="cnt">× <b>3</b></span>
+            </div>
+            <div class="ports">
+              <div class="port in"><span class="dot on" id="n3-i0"></span><span class="ph" style="background:hsl(160 42% 46%)" title="Product_Iron"></span><span>鉄板</span><span class="pq">45</span></div>
+              <div class="port out"><span class="bd ok">余り +36</span><span class="pq">36</span><span>機械部品</span><span class="ph" style="background:hsl(161 42% 46%)" title="Product_MechanicalParts"></span><span class="dot"></span></div>
+            </div>
+          </div>
+
+          <div class="node" style="left:534px; top:338px; width:226px;">
+            <div class="nh">
+              <span class="ph mi" style="background:hsl(233 42% 46%)" title="SmokeStack"></span>
+              <div class="tt"><div class="nn">煙突</div><div class="nr">排気ガス → 大気汚染（捨てる）</div></div>
+              <span class="cnt">× <b>1</b></span>
+            </div>
+            <div class="ports">
+              <div class="port in"><span class="dot on" id="n4-i0"></span><span class="ph" style="background:hsl(130 42% 46%)" title="Product_Exhaust"></span><span>排気ガス</span><span class="pq">48 / 60</span><span class="bd dump">余力 12</span></div>
+              <div class="port out"><span class="bd ok">余り +30</span><span class="pq">30</span><span>大気汚染</span><span class="ph" style="background:hsl(65 42% 46%)" title="Product_Virtual_PollutedAir"></span><span class="dot"></span></div>
+            </div>
+          </div>
+
+          <div class="pop" style="left:800px; top:236px; width:238px;">
+            <h4><span class="mk">1</span><span class="ph" style="background:hsl(243 42% 46%)" title="Product_MoltenIron"></span>溶融鉄 を作るレシピ</h4>
+            <div class="rc">
+              <span class="ph mi" style="background:hsl(86 42% 46%)" title="SmeltingFurnaceT1"></span>
+              <div>
+                <div class="rn">溶鉱炉</div>
+                <div class="rx"><span class="ph" style="background:hsl(154 42% 46%)" title="Product_IronOre"></span><span class="ph" style="background:hsl(255 42% 46%)" title="Product_Coal"></span><span class="ar">→</span><span class="ph" style="background:hsl(243 42% 46%)" title="Product_MoltenIron"></span><span class="ph" style="background:hsl(263 42% 46%)" title="Product_Slag"></span><span class="ph" style="background:hsl(130 42% 46%)" title="Product_Exhaust"></span></div>
+                <div class="rt">1 台で 溶融鉄 24</div>
+              </div>
+            </div>
+            <div class="rc">
+              <span class="ph mi" style="background:hsl(86 42% 46%)" title="SmeltingFurnaceT1"></span>
+              <div>
+                <div class="rn">溶鉱炉</div>
+                <div class="rx"><span class="ph" style="background:hsl(185 42% 46%)" title="Product_IronScrap"></span><span class="ph" style="background:hsl(255 42% 46%)" title="Product_Coal"></span><span class="ar">→</span><span class="ph" style="background:hsl(243 42% 46%)" title="Product_MoltenIron"></span><span class="ph" style="background:hsl(130 42% 46%)" title="Product_Exhaust"></span></div>
+                <div class="rt">1 台で 溶融鉄 24</div>
+              </div>
+            </div>
+            <p class="hint">選ぶと箱が足され，線がつながる．未解放の 7 件は隠している．</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右: 収支 -->
+      <div class="right">
+        <h3>収支 <span>月あたり・全台フル稼働の前提</span></h3>
+
+        <div class="grp">不足</div>
+        <div class="row"><span class="ph" style="background:hsl(243 42% 46%)" title="Product_MoltenIron"></span><span class="n">溶融鉄 <span class="s">作る 48・使う 60</span></span><span class="v warn">−12</span></div>
+
+        <div class="grp">外から要る</div>
+        <div class="row"><span class="ph" style="background:hsl(255 42% 46%)" title="Product_Coal"></span><span class="n">石炭</span><span class="v ext">24</span></div>
+        <div class="row"><span class="ph" style="background:hsl(154 42% 46%)" title="Product_IronOre"></span><span class="n">鉄鉱石 <span class="s">手入力の箱から</span></span><span class="v ext">60</span></div>
+
+        <div class="grp">余る・できる</div>
+        <div class="row"><span class="ph" style="background:hsl(161 42% 46%)" title="Product_MechanicalParts"></span><span class="n">機械部品</span><span class="v ok">+36</span></div>
+        <div class="row"><span class="ph" style="background:hsl(65 42% 46%)" title="Product_Virtual_PollutedAir"></span><span class="n">大気汚染</span><span class="v ok">+30</span></div>
+        <div class="row"><span class="ph" style="background:hsl(263 42% 46%)" title="Product_Slag"></span><span class="n">スラグ</span><span class="v ok">+24</span></div>
+        <div class="row"><span class="ph" style="background:hsl(160 42% 46%)" title="Product_Iron"></span><span class="n">鉄板</span><span class="v ok">+15</span></div>
+
+        <div class="grp">捨てる</div>
+        <div class="row"><span class="ph" style="background:hsl(130 42% 46%)" title="Product_Exhaust"></span><span class="n">排気ガス <span class="s">煙突の余力 12</span></span><span class="v dump">48</span></div>
+
+        <div class="tot">
+          <div class="row"><span class="n">機械</span><span class="v">11 台</span></div>
+          <div class="row"><span class="n">労働者 <span class="s">仮の数字</span></span><span class="v">78 人</span></div>
+          <div class="row"><span class="n">電力 <span class="s">仮の数字</span></span><span class="v">520 kW</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="after">
+    <div class="box">
+      <h2>この見本で見てほしい所</h2>
+      <ul>
+        <li><b>箱の作り</b>: 上に機械と台数，その下に入口（左の丸）と出口（右の丸）を縦に並べた．</li>
+        <li><b>余り・不足の出し方</b>: 入口・出口ごとに色つきの札．不足には「あと何台」を添えた．</li>
+        <li><b>線の数字</b>: その線を流れる量．捨てる先（煙突）への線は点線．</li>
+        <li><b>左と右</b>: 左で探して足す，右で全体の収支を見る，という置き方．</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h2>見本の中の出来事</h2>
+      <ul>
+        <li>溶鉱炉 2 台が 溶融鉄 48 を作り，鋳造施設 5 台が 60 を使うので，12 足りない．</li>
+        <li>不足の入口（<span class="mk">1</span>）を押すと，溶融鉄を作るレシピの候補が出る．</li>
+        <li>石炭はどこにもつないでいないので「外から」．スラグ・機械部品・大気汚染は「余り」．</li>
+        <li>鉄鉱石は，レシピで表せない鉱山の代わりに，手入力の箱から入れている．</li>
+      </ul>
+    </div>
+  </div>
+
+<script>
+(function () {
+  var edges = [
+    { from: 'n0-o0', to: 'n1-i0', label: '60' },
+    { from: 'n1-o0', to: 'n2-i0', label: '48' },
+    { from: 'n2-o0', to: 'n3-i0', label: '45' },
+    { from: 'n1-o2', to: 'n4-i0', label: '48', cls: 'dump' }
+  ];
+  function center(id, base) {
+    var r = document.getElementById(id).getBoundingClientRect();
+    return { x: r.left + r.width / 2 - base.left, y: r.top + r.height / 2 - base.top };
+  }
+  function draw() {
+    var cv = document.getElementById('cv');
+    var base = cv.getBoundingClientRect();
+    var out = '';
+    edges.forEach(function (e) {
+      var a = center(e.from, base), b = center(e.to, base);
+      var dx = Math.max(34, Math.abs(b.x - a.x) / 2);
+      var d = 'M ' + a.x + ' ' + a.y + ' C ' + (a.x + dx) + ' ' + a.y + ', ' + (b.x - dx) + ' ' + b.y + ', ' + b.x + ' ' + b.y;
+      var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, w = 14 + 8 * e.label.length;
+      out += '<path class="wire ' + (e.cls || '') + '" d="' + d + '"/>';
+      out += '<g class="wl"><rect x="' + (mx - w / 2) + '" y="' + (my - 9) + '" width="' + w + '" height="18" rx="9"/>'
+          + '<text x="' + mx + '" y="' + my + '">' + e.label + '</text></g>';
+    });
+    document.getElementById('wires').innerHTML = out;
+  }
+  window.addEventListener('load', draw);
+  window.addEventListener('resize', draw);
+  if (document.fonts && document.fonts.ready) { document.fonts.ready.then(draw); }
+  draw();
+})();
+</script>
+</body>
+</html>
