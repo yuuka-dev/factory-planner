@@ -192,13 +192,15 @@ public class AtomicFileTests
         Assert.False(File.Exists(path + ".tmp"));
     }
 
-    // 引数の誤りは，待たずに，そのまま出す
+    // 引数の誤りは，書き込みを試す前に，待たずにそのまま出す．
+    // （やり直す例外を IOException と UnauthorizedAccessException に絞っていることは，ここでは確かめていない．
+    //   書き込みの途中でそれ以外の例外を起こす入力が無いため）
     [Fact]
-    public void Write_OtherException_IsNotRetried()
+    public void Write_ArgumentError_ThrowsWithoutWaiting()
     {
         var watch = Stopwatch.StartNew();
 
-        // やり直すと 3 秒以上かかるので，時間で分かる．
+        // やり直しに入っていれば 3 秒以上かかるので，時間で分かる．
         Assert.Throws<ArgumentException>(() =>
             AtomicFile.WriteAllBytes("", [1], attempts: 2, retryDelayMilliseconds: 3000));
 
