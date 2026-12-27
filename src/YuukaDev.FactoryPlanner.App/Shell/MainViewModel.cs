@@ -8,7 +8,6 @@ using YuukaDev.FactoryPlanner.App.Mvvm;
 using YuukaDev.FactoryPlanner.App.Panels;
 using YuukaDev.FactoryPlanner.App.Services;
 using YuukaDev.FactoryPlanner.App.State;
-using YuukaDev.FactoryPlanner.Core.Plans;
 
 namespace YuukaDev.FactoryPlanner.App.Shell;
 
@@ -31,7 +30,7 @@ internal sealed record RecentFileItem(string Path, string Label);
 /// 窓の全体の裏側．編集面・左の一覧・右の収支をつなぎ，開く・保存・データの切り替え・言語・設定をまとめる．
 /// UI のスレッドからだけ使う．
 /// </summary>
-internal sealed class MainViewModel : ObservableObject
+internal sealed partial class MainViewModel : ObservableObject
 {
     // 題の区切り（U+2014 の長い横棒）
     private const string TitleSeparator = " \u2014 ";
@@ -238,64 +237,6 @@ internal sealed class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>
-    /// 計画ファイルを開く（未保存の確認はしない）．開けなければ知らせて，いまの計画・ファイル・未保存の印を変えない．
-    /// </summary>
-    /// <returns>開けたら true．</returns>
-    public bool OpenFile(string path)
-    {
-        var fullPath = path;
-        PlanDocument document;
-        try
-        {
-            fullPath = Path.GetFullPath(path);
-            document = PlanFile.Load(fullPath);
-        }
-        catch (PlanFileException e)
-        {
-            var key = e.Error switch
-            {
-                PlanFileError.NewerVersion => "error.open.newer",
-                PlanFileError.InvalidContent => "error.open.invalid",
-                _ => "error.open.broken",
-            };
-            _log.Error($"計画を開けません: {fullPath}", e);
-            _dialogs.ShowError(State.Loc.Format(key, fullPath));
-            return false;
-        }
-        catch (Exception e) when (IsFileFailure(e))
-        {
-            _log.Error($"計画を開けません: {fullPath}", e);
-            _dialogs.ShowError(State.Loc.Format("error.open.io", fullPath, e.Message));
-            return false;
-        }
-
-        State.History.Reset(document.Plan);
-        FilePath = fullPath;
-        _fileGameName = document.DatasetGameName;
-        ClearSelection();
-        Editor.SetView(document.View);
-        Notice = "";
-        RememberRecentFile(fullPath);
-
-        // データの知らせは，上で知らせを空にしたあとに入れる
-        SelectDatasetFor(document.DatasetGameName);
-        return true;
-    }
-
-    /// <summary>窓が前に出たときに呼ぶ．置いてあるデータセットが変わっていたら，読み直す．</summary>
-    public void OnActivated()
-    {
-        // 起動の前（一覧をまだ作っていない）は，比べるものが無い
-        if (_signature is not null && _library.Signature() != _signature)
-        {
-            Reload();
-        }
-    }
-
-    /// <summary>窓を閉じてよいか．未保存なら聞く．</summary>
-    public bool CanClose() => ConfirmDiscard();
-
     /// <summary>設定を書く（閉じるとき）．</summary>
     /// <param name="placement">窓の位置と大きさ．null と，有限でない値のあるものは，前の値を保つ．</param>
     public void SaveSettings(WindowPlacement? placement)
@@ -330,216 +271,6 @@ internal sealed class MainViewModel : ObservableObject
         _redoCommand.RaiseCanExecuteChanged();
     }
 
-    // ----- 開く・保存 -----
-
-    private void NewPlan()
-    {
-        if (!ConfirmDiscard())
-        {
-            return;
-        }
-
-        State.History.Reset(Plan.Empty);
-        FilePath = null;
-        _fileGameName = null;
-        ClearSelection();
-        Editor.SetView(PlanView.Default);
-        Notice = "";
-    }
-
-    private void Open()
-    {
-        if (ConfirmDiscard() && _dialogs.PickOpenFile() is { } path)
-        {
-            OpenFile(path);
-        }
-    }
-
-    private void OpenRecent(RecentFileItem? item)
-    {
-        if (item is null || !ConfirmDiscard())
-        {
-            return;
-        }
-
-        // 開けなくて，ファイルが無ければ，一覧から外す（あるのに開けないだけなら残す）
-        if (!OpenFile(item.Path) && !File.Exists(item.Path))
-        {
-            ForgetRecentFile(item.Path);
-        }
-    }
-
-    // 未保存なら聞く．先へ進んでよければ true（「保存」は，書けたときだけ）
-    private bool ConfirmDiscard()
-    {
-        if (!State.History.IsDirty)
-        {
-            return true;
-        }
-
-        return _dialogs.ConfirmSave(DocumentName) switch
-        {
-            SaveChoice.Save => Save(),
-            SaveChoice.Discard => true,
-            _ => false,
-        };
-    }
-
-    // 保存先が決まっていなければ聞く．書けたら true
-    private bool Save() => FilePath is { } path ? WriteTo(path) : SaveAs();
-
-    private bool SaveAs()
-    {
-        var suggested = FilePath is { } current
-            ? Path.GetFileName(current)
-            : State.Loc["file.untitled"] + PlanFile.Extension;
-        return _dialogs.PickSaveFile(suggested) is { } path && WriteTo(path);
-    }
-
-    // 書けなければ知らせて，何も変えない
-    private bool WriteTo(string path)
-    {
-        var gameName = State.HasDataset ? State.Dataset.GameName : _fileGameName;
-        var fullPath = path;
-        try
-        {
-            fullPath = Path.GetFullPath(path);
-            PlanFile.Save(fullPath, new PlanDocument(State.Plan, gameName, Editor.GetView()));
-        }
-        catch (Exception e) when (IsFileFailure(e))
-        {
-            _log.Error($"計画を保存できません: {fullPath}", e);
-            _dialogs.ShowError(State.Loc.Format("error.save.io", fullPath, e.Message));
-            return false;
-        }
-
-        _fileGameName = gameName;
-        FilePath = fullPath;
-        State.History.MarkSaved();
-        Notice = State.Loc.Format("notice.saved", Path.GetFileName(fullPath));
-        RememberRecentFile(fullPath);
-        return true;
-    }
-
-    // 別の計画にも同じ ID の箱（同じレシピ）があると，前の選択が残るので，空にする
-    private void ClearSelection()
-    {
-        Editor.SelectedNodes.Clear();
-        Editor.SelectedLinks.Clear();
-    }
-
-    // ----- データセット -----
-
-    // 置いてあるものを見て，一覧を作り直す．選択は，呼んだ側が入れる
-    private void RebuildDatasets()
-    {
-        // 一覧を作る間の変化を見逃さないように，印は先に取る
-        _signature = _library.Signature();
-        ReplaceDatasets(_library.List());
-    }
-
-    // 言語を変えたとき．中身は読み直さず，一覧の文字だけを作り直す．選択は保つ
-    private void RelabelDatasets()
-    {
-        var selected = _selectedDataset?.Choice;
-        ReplaceDatasets([.. Datasets.Select(option => option.Choice)]);
-        _selectedDataset = Datasets.FirstOrDefault(option => option.Choice == selected);
-        Raise(nameof(SelectedDataset));
-    }
-
-    private void ReplaceDatasets(IEnumerable<DatasetChoice> choices)
-    {
-        Datasets.Clear();
-        foreach (var choice in choices)
-        {
-            Datasets.Add(new DatasetOption(choice, DatasetLabels.For(choice, State.Loc)));
-        }
-
-        Raise(nameof(HasNoUsableDataset));
-        Raise(nameof(ShowsGuide));
-    }
-
-    private DatasetOption? FindByFolder(string folder) =>
-        Datasets.FirstOrDefault(option => IsSameFolder(option.Choice.FolderPath, folder));
-
-    // データを読んで，選んだことにする．使えないもの・読めないものは，選ばずに false
-    private bool TryUse(DatasetOption option)
-    {
-        if (!option.Choice.IsUsable || _library.Load(option.Choice.FolderPath) is not { } dataset)
-        {
-            return false;
-        }
-
-        _selectedDataset = option;
-        State.SetDataset(dataset);
-        Raise(nameof(SelectedDataset));
-        RememberDataset(option.Choice.FolderPath);
-        return true;
-    }
-
-    // 最後に使ったもの，駄目なら最初の使えるもの．どれも使えなければ，選ばない
-    private void SelectInitialDataset(string? lastFolder)
-    {
-        foreach (var option in Datasets.OrderByDescending(option => IsSameFolder(option.Choice.FolderPath, lastFolder)))
-        {
-            if (TryUse(option))
-            {
-                break;
-            }
-        }
-    }
-
-    // 開いたファイルのゲーム名と同じデータを選ぶ．無ければ，いまの選択のまま知らせる
-    private void SelectDatasetFor(string? gameName)
-    {
-        if (string.IsNullOrEmpty(gameName) || (State.HasDataset && State.Dataset.GameName == gameName))
-        {
-            return;
-        }
-
-        var match = Datasets.FirstOrDefault(option => option.Choice.IsUsable && option.Choice.GameName == gameName);
-        if (match is null || !TryUse(match))
-        {
-            Notice = State.HasDataset
-                ? State.Loc.Format("notice.dataset.fallback", gameName, State.Dataset.GameName)
-                : State.Loc.Format("notice.dataset.missing", gameName);
-        }
-    }
-
-    // 絵を忘れ，一覧を作り直して，同じデータを読み直す．無くなった・使えなくなったら，選択なし．計画と履歴は変えない
-    private void Reload()
-    {
-        _icons.Clear();
-        var previous = _selectedDataset?.Choice.FolderPath;
-        RebuildDatasets();
-
-        var again = previous is null ? null : FindByFolder(previous);
-        if (again is null || !TryUse(again))
-        {
-            _selectedDataset = null;
-            State.SetDataset(null);
-            Raise(nameof(SelectedDataset));
-        }
-
-        Notice = State.Loc["notice.reloaded"];
-    }
-
-    private void UseSample()
-    {
-        if (_library.ExtractSample() is not { } sample)
-        {
-            _dialogs.ShowError(State.Loc["error.sample"]);
-            return;
-        }
-
-        RebuildDatasets();
-        if (FindByFolder(sample.FolderPath) is not { } option || !TryUse(option))
-        {
-            // 一覧を作り直したので，画面の選択は入れ直させる
-            Raise(nameof(SelectedDataset));
-        }
-    }
-
     // ----- 言語・設定 -----
 
     private LanguageOption OptionFor(UiLanguage language) => Languages.First(option => option.Language == language);
@@ -564,55 +295,6 @@ internal sealed class MainViewModel : ObservableObject
             ChangeSettings(_settings with { LastDatasetFolder = folder });
         }
     }
-
-    private void RememberRecentFile(string fullPath)
-    {
-        ChangeSettings(_settings.WithRecentFile(fullPath));
-        ShowRecentFiles();
-    }
-
-    // 設定の文字をそのまま比べる（パスとして読めない文字があるものも外せるように）
-    private void ForgetRecentFile(string path)
-    {
-        var files = _settings.RecentFiles.RemoveAll(file => string.Equals(file, path, StringComparison.OrdinalIgnoreCase));
-        ChangeSettings(_settings with { RecentFiles = files });
-        ShowRecentFiles();
-    }
-
-    private void ShowRecentFiles()
-    {
-        RecentFiles.Clear();
-        foreach (var file in _settings.RecentFiles)
-        {
-            RecentFiles.Add(new RecentFileItem(file, Path.GetFileName(file)));
-        }
-
-        Raise(nameof(HasRecentFiles));
-    }
-
-    // フォルダは，フルパスに直し，大文字・小文字を区別せずに比べる．直せないものは，違うとする
-    private static bool IsSameFolder(string folder, string? other)
-    {
-        if (other is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            return string.Equals(Normalize(folder), Normalize(other), StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception e) when (IsFileFailure(e))
-        {
-            return false;
-        }
-
-        static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-    }
-
-    // ファイルやフォルダを扱うときの失敗（パスとして使えない文字があるときの例外も含む）
-    private static bool IsFileFailure(Exception e) =>
-        e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 
     private static bool IsFinite(WindowPlacement placement) =>
         double.IsFinite(placement.Left) && double.IsFinite(placement.Top)
