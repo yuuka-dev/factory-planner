@@ -192,6 +192,29 @@ public sealed class SettingsStoreTests
         Assert.Equal(saved.Window, loaded.Window);
     }
 
+    // 窓の値が有限でないとき（まだ出していない窓の NaN など）は，窓の項目だけを書かない．ほかの項目は保存する．
+    [Theory]
+    [InlineData(double.NaN, 80, 1400, 860)]
+    [InlineData(100, double.PositiveInfinity, 1400, 860)]
+    [InlineData(100, 80, double.NaN, 860)]
+    [InlineData(100, 80, 1400, double.NegativeInfinity)]
+    public void Save_NonFiniteWindow_DropsOnlyTheWindow(double left, double top, double width, double height)
+    {
+        using var temp = new TempFolder();
+        var (paths, log, store) = Create(temp.Path);
+        var saved = new AppSettings("en", @"C:\data\Sample", [@"C:\plans\a.fplan"], new WindowPlacement(left, top, width, height, false));
+
+        store.Save(saved);
+        var loaded = store.Load();
+
+        Assert.Equal("en", loaded.Language);
+        Assert.Equal(saved.LastDatasetFolder, loaded.LastDatasetFolder);
+        Assert.Equal(saved.RecentFiles, loaded.RecentFiles);
+        Assert.Null(loaded.Window);
+        Assert.False(File.Exists(log.CurrentFile));
+        Assert.False(File.Exists(paths.SettingsFile + ".tmp"));
+    }
+
     // 2 回目の保存は，前のファイルを置き換える．
     [Fact]
     public void Save_ReplacesExistingFile()

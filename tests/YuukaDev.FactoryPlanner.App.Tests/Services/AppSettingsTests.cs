@@ -112,6 +112,22 @@ public sealed class AppSettingsTests
         Assert.Null(Window(-2000, 0, 3000, 2000).FitTo(new Rect(0, 0, 1280, 720)));
     }
 
+    // 上にはみ出した窓は，上端を画面の上端に合わせる（タイトルバーが画面の外だと，マウスで動かせない）．
+    [Fact]
+    public void FitTo_AboveTheScreen_MovesDownToTheTop()
+    {
+        Assert.Equal(Window(100, 0), Window(100, -760).FitTo(Screen));
+    }
+
+    // 上に別の画面があるとき（画面の上端が負）は，その中にある窓を動かさない．
+    [Fact]
+    public void FitTo_MonitorAbove_IsKept()
+    {
+        var window = Window(100, -500);
+
+        Assert.Equal(window, window.FitTo(new Rect(0, -1080, 1920, 2160)));
+    }
+
     // 左にある 2 台目の画面の窓は，そのまま．
     [Fact]
     public void FitTo_SecondMonitorOnTheLeft_IsKept()

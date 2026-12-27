@@ -51,7 +51,10 @@ internal sealed class SettingsStore(AppPaths paths, AppLog log)
         }
     }
 
-    /// <summary>一時ファイル（<c>settings.json.tmp</c>）に書いてから置き換える．失敗しても例外を出さず，ログに書く．</summary>
+    /// <summary>
+    /// 一時ファイル（<c>settings.json.tmp</c>）に書いてから置き換える．失敗しても例外を出さず，ログに書く．
+    /// 窓の値が有限でないときは，窓の項目だけを書かない．
+    /// </summary>
     public void Save(AppSettings settings)
     {
         var temporary = paths.SettingsFile + ".tmp";
@@ -96,7 +99,8 @@ internal sealed class SettingsStore(AppPaths paths, AppLog log)
             }
 
             writer.WriteEndArray();
-            if (settings.Window is { } window)
+            // 有限でない値（NaN，無限大）は JSON に書けない．窓の項目だけを落として，ほかの項目は保存する
+            if (settings.Window is { } window && IsFinite(window))
             {
                 writer.WriteStartObject("window");
                 writer.WriteNumber("left", window.Left);
@@ -112,6 +116,10 @@ internal sealed class SettingsStore(AppPaths paths, AppLog log)
 
         return buffer.WrittenSpan.ToArray();
     }
+
+    private static bool IsFinite(WindowPlacement window) =>
+        double.IsFinite(window.Left) && double.IsFinite(window.Top)
+        && double.IsFinite(window.Width) && double.IsFinite(window.Height);
 
     private static ImmutableList<string> ReadRecentFiles(JsonElement root)
     {

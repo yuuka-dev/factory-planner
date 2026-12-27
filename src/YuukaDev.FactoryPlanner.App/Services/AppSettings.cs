@@ -15,7 +15,7 @@ internal sealed record WindowPlacement(double Left, double Top, double Width, do
 
     /// <summary>
     /// 画面（全部のモニターを合わせた四角）に収まるように直す．見えている部分が 100 × 100 に満たなければ null（既定の位置で開く）．
-    /// 画面より大きければ，画面の大きさまで縮める．
+    /// 画面より大きければ，画面の大きさまで縮める．上にはみ出していれば，上端を画面の上端に合わせる．
     /// </summary>
     /// <param name="screen">画面．</param>
     public WindowPlacement? FitTo(Rect screen)
@@ -24,7 +24,13 @@ internal sealed record WindowPlacement(double Left, double Top, double Width, do
         var fitted = this with { Width = Math.Min(Width, screen.Width), Height = Math.Min(Height, screen.Height) };
         var visibleWidth = Math.Min(fitted.Left + fitted.Width, screen.Right) - Math.Max(fitted.Left, screen.Left);
         var visibleHeight = Math.Min(fitted.Top + fitted.Height, screen.Bottom) - Math.Max(fitted.Top, screen.Top);
-        return visibleWidth >= MinVisible && visibleHeight >= MinVisible ? fitted : null;
+        if (visibleWidth < MinVisible || visibleHeight < MinVisible)
+        {
+            return null;
+        }
+
+        // 上にはみ出したままだと，タイトルバーが画面の外に出て，マウスで動かせない
+        return fitted.Top < screen.Top ? fitted with { Top = screen.Top } : fitted;
     }
 }
 
