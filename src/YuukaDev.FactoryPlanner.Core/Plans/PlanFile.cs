@@ -39,8 +39,7 @@ public static class PlanFile
     {
         Indented = true,    // 字下げは 2 文字（既定のまま）
         NewLine = "\n",
-        // かな・漢字などは \u にせず，そのまま書く．ただし，次の字は，.NET の決まりで \uXXXX の形になる（読めば元に戻る）:
-        // 半角の空白のほかの空白（全角の空白 U+3000 など），制御や書式の字，私用領域の字，BMP の外の字（絵文字など）．
+        // かな・漢字などは \u にせず，そのまま書く．一部の字（全角の空白 U+3000，BMP の外の字など）は，.NET の決まりで \uXXXX の形になる（読めば元に戻る）．
         // HTML に埋め込むものではないので，< や > もそのまま書く緩い方でよい
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
