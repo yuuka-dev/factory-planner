@@ -8,7 +8,10 @@ public class PortLookupTests
         TestData.MakeBuilding("Turbine", 1, TestData.MakeRecipe("Spin", 100, "Steam:4", "Torque:500!")),
         TestData.MakeBuilding("Mixer", 2, TestData.MakeRecipe("Mix", 240, "Water:10", "Gel:6, Lump:?")),
         TestData.MakeBuilding("Vent", 0, TestData.MakeRecipe("VentFume", 200, "Fume:15", "Haze:5", disposal: true)),
-        TestData.MakeBuilding("Twice", 1, TestData.MakeRecipe("Dup", 600, "A:1, B:5, A:2", "C:3")));
+        TestData.MakeBuilding("Twice", 1, TestData.MakeRecipe("Dup", 600, "A:1, B:5, A:2", "C:3")),
+        TestData.MakeBuilding("Split", 1, TestData.MakeRecipe("Twin", 300, "", "E:2, F:7, E:3")),
+        TestData.MakeBuilding("Murky", 1, TestData.MakeRecipe("Half", 600, "G:2, G:?", "H:?, H:1")),
+        TestData.MakeBuilding("Sink", 1, TestData.MakeRecipe("Blur", 600, "Gel:?", "")));
 
     private static Rational R(long n, long d = 1) => new(n, d);
     private static MachineNode Machine(string building, string recipe, int count = 1, string id = "n1") => new(id, building, recipe, count, 0, 0);
@@ -114,6 +117,32 @@ public class PortLookupTests
         Assert.Equal(R(3), ports.Inputs[0].Quantity);
     }
 
+    // 出口の側の同じ製品も 1 つの口にまとめ，1 台あたりの量と箱の量の両方を足す
+    [Fact]
+    public void Describe_RecipeWithDuplicateOutput_SumsQuantityAndPerMachine()
+    {
+        var ports = PortLookup.Describe(Machine("Split", "Twin", 3), Data);
+        Assert.Equal(["E", "F"], ports.Outputs.Select(p => p.ProductId));
+        Assert.Equal(new PortInfo("E", PortDirection.Output, R(30), R(10), false), ports.Outputs[0]);      // (2 + 3) × 600 ÷ 300 = 10．3 台で 30
+    }
+
+    // 入口の側の同じ製品も，1 台あたりの量を足す
+    [Fact]
+    public void Describe_RecipeWithDuplicateInput_SumsPerMachine()
+    {
+        var ports = PortLookup.Describe(Machine("Twice", "Dup", 2), Data);
+        Assert.Equal(new PortInfo("A", PortDirection.Input, R(6), R(3), false), ports.Inputs[0]);
+    }
+
+    // まとめる行の片方の量が決まっていなければ，まとめた口の量も 1 台あたりの量も，決まっていない（行の順は問わない）
+    [Fact]
+    public void Describe_DuplicateRowWithUnknownQuantity_IsUnknown()
+    {
+        var ports = PortLookup.Describe(Machine("Murky", "Half", 2), Data);
+        Assert.Equal(new PortInfo("G", PortDirection.Input, null, null, false), Assert.Single(ports.Inputs));
+        Assert.Equal(new PortInfo("H", PortDirection.Output, null, null, false), Assert.Single(ports.Outputs));
+    }
+
     // つなげるかの判定
     [Fact]
     public void CheckLink_ReportsTheFirstProblem()
@@ -133,5 +162,34 @@ public class PortLookupTests
         Assert.Equal(LinkCheck.NoSuchPort, PortLookup.CheckLink(plan, Data, Port("gone", "Fume"), Port("v", "Fume")));   // データに無い箱
         Assert.Equal(LinkCheck.UnknownQuantity, PortLookup.CheckLink(plan, Data, Port("x", "Lump"), Port("m", "Lump")));
         Assert.Equal(LinkCheck.AlreadyLinked, PortLookup.CheckLink(plan, Data, Port("s", "Fume"), Port("v", "Fume")));
+    }
+
+    // 入口の側の箱だけが計画に無いときは，箱が無い
+    [Fact]
+    public void CheckLink_MissingInletNode_IsNodeNotFound()
+    {
+        var plan = new Plan(ImmutableList.Create<PlanNode>(Machine("Smelter", "Smelt", 1, "s")), ImmutableList<PlanLink>.Empty);
+        Assert.Equal(LinkCheck.NodeNotFound, PortLookup.CheckLink(plan, Data, Port("s", "Fume"), Port("zz", "Fume")));
+    }
+
+    // 入口の側の箱だけがデータに無い（建物かレシピが無い）ときは，その口が無い
+    [Fact]
+    public void CheckLink_InletNodeMissingInDataset_IsNoSuchPort()
+    {
+        var plan = new Plan(ImmutableList.Create<PlanNode>(
+            Machine("Smelter", "Smelt", 1, "s"), Machine("Nope", "Nope", 1, "gone"), Machine("Vent", "Nope", 1, "old")),
+            ImmutableList<PlanLink>.Empty);
+
+        Assert.Equal(LinkCheck.NoSuchPort, PortLookup.CheckLink(plan, Data, Port("s", "Fume"), Port("gone", "Fume")));
+        Assert.Equal(LinkCheck.NoSuchPort, PortLookup.CheckLink(plan, Data, Port("s", "Fume"), Port("old", "Fume")));
+    }
+
+    // 入口の量だけが決まっていないときも，つなげない
+    [Fact]
+    public void CheckLink_UnknownInletQuantity_IsUnknownQuantity()
+    {
+        var plan = new Plan(ImmutableList.Create<PlanNode>(Machine("Mixer", "Mix", 1, "x"), Machine("Sink", "Blur", 1, "k")),
+            ImmutableList<PlanLink>.Empty);
+        Assert.Equal(LinkCheck.UnknownQuantity, PortLookup.CheckLink(plan, Data, Port("x", "Gel"), Port("k", "Gel")));
     }
 }

@@ -123,6 +123,34 @@ public class FlowSolverTests
         Assert.Equal(R(0), f[("h", "d")]);
     }
 
+    // 第 1 段は，段の開始時点の必要量の比で配る: A(30) → X，B(60) → X・Y（X も Y も 60）なら 30・30・30
+    [Fact]
+    public void Stage1_DistributesByTheDemandAtTheStartOfTheStage()
+    {
+        var f = Solve([M("A", 30), M("B", 60)], [N("X", 60), N("Y", 60)], ("A", "X"), ("B", "X"), ("B", "Y"));
+        Assert.Equal(R(30), f[("A", "X")]);
+        Assert.Equal(R(30), f[("B", "X")]);
+        Assert.Equal(R(30), f[("B", "Y")]);
+    }
+
+    // 第 2 段も比例で配る: 手入力の出口 60 と 30 → 入口 60: 40 と 20
+    [Fact]
+    public void Stage2_DistributesInProportion()
+    {
+        var f = Solve([H("h1", 60), H("h2", 30)], [N("a", 60)], ("h1", "a"), ("h2", "a"));
+        Assert.Equal(R(40), f[("h1", "a")]);
+        Assert.Equal(R(20), f[("h2", "a")]);
+    }
+
+    // 第 3 段も比例で配る: 機械の出口 60 → 捨てる入口 60 と 30: 40 と 20
+    [Fact]
+    public void Stage3_DistributesInProportion()
+    {
+        var f = Solve([M("o", 60)], [D("a", 60), D("b", 30)], ("o", "a"), ("o", "b"));
+        Assert.Equal(R(40), f[("o", "a")]);
+        Assert.Equal(R(20), f[("o", "b")]);
+    }
+
     // 割り切れない量: 出口 100 → 入口 100 が 3 つ: 100/3 ずつ．合計はちょうど 100
     [Fact]
     public void NonDivisibleAmounts_AreExact()
@@ -150,6 +178,8 @@ public class FlowSolverTests
         Assert.Throws<ArgumentException>(() => Solve([M("o", 1)], [N("a", 1)], ("o", "zz")));
         Assert.Throws<ArgumentException>(() => Solve([M("o", 1)], [N("a", 1)], ("o", "a"), ("o", "a")));
         Assert.Throws<ArgumentException>(() => Solve([M("o", -1)], [N("a", 1)], ("o", "a")));
+        Assert.Throws<ArgumentException>(() => Solve([M("o", 1)], [N("a", 1), N("a", 2)]));
+        Assert.Throws<ArgumentException>(() => Solve([M("o", 1)], [N("a", -1)], ("o", "a")));
     }
 
     // 必ず成り立つこと（設計書の a〜e）を，乱数で作った小さな網 300 個で確かめる（種は固定）

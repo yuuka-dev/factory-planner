@@ -94,6 +94,46 @@ public class PlanCalculatorTests
         Assert.Equal(a.Totals, b.Totals);
     }
 
+    // 出口 2 つと入口 2 つがつながる網と，量が同じ収支の行がある計画でも，箱と線の並び順で結果は変わらない
+    [Fact]
+    public void Result_DoesNotDependOnOrder_WithSharedNetsAndTiedRows()
+    {
+        var plan = PlanOf(
+            [Machine("s1", "Smelter", "Smelt", 1), Machine("s2", "Smelter", "Smelt", 2),     // Melt の出口 2 つ: 18 と 36
+             Machine("c1", "Caster", "Cast", 3), Machine("c2", "Caster", "Cast", 4),         // Melt の入口 2 つ: 36 と 48
+             Machine("v", "Vent", "VentFume", 1),
+             Machine("a", "LoopA", "XtoY", 1), Manual("useY", "Y:70", ""),                   // Y の不足は 10
+             Machine("b", "LoopB", "YtoX", 1), Manual("useX", "X:70", ""),                   // X の不足も 10
+             Manual("m1", "Zeta:5", ""), Manual("m2", "Alpha:5", "")],                       // 外から 5 ずつ
+            Link("s1", "c1", "Melt"), Link("s1", "c2", "Melt"), Link("s2", "c2", "Melt"), Link("s2", "v", "Fume"),
+            Link("a", "useY", "Y"), Link("b", "useX", "X"));
+        var shuffled = new Plan(plan.Nodes.Reverse(), plan.Links.Reverse());
+        var a = PlanCalculator.Calculate(plan, Data);
+        var b = PlanCalculator.Calculate(shuffled, Data);
+
+        // 量が同じ行（不足の X・Y，外から要る X・Y と Alpha・Zeta）は，製品の ID の順
+        Assert.Equal(["Melt", "X", "Y"], a.Balance.Shortages.Select(row => row.ProductId));
+        Assert.Equal(["Ore", "X", "Y", "Fuel", "Alpha", "Zeta"], a.Balance.External.Select(row => row.ProductId));
+
+        foreach (var node in plan.Nodes)
+        {
+            Assert.Equal(a.Nodes[node.Id].Status, b.Nodes[node.Id].Status);
+            Assert.Equal(a.Nodes[node.Id].Inputs, b.Nodes[node.Id].Inputs);
+            Assert.Equal(a.Nodes[node.Id].Outputs, b.Nodes[node.Id].Outputs);
+        }
+
+        foreach (var link in plan.Links)
+        {
+            Assert.Equal(a.Links[link], b.Links[link]);
+        }
+
+        Assert.Equal(a.Balance.Shortages, b.Balance.Shortages);
+        Assert.Equal(a.Balance.External, b.Balance.External);
+        Assert.Equal(a.Balance.Surplus, b.Balance.Surplus);
+        Assert.Equal(a.Balance.Disposal, b.Balance.Disposal);
+        Assert.Equal(a.Totals, b.Totals);
+    }
+
     // 台数を変えると，不足が減り，足りるようになり，出口の余りに変わる（炉 1 台 = 18，鋳型 4 台 = 48）
     [Theory]
     [InlineData(1, PortState.Shortage, 30, 0)]
@@ -228,12 +268,50 @@ public class PlanCalculatorTests
         Assert.Equal([new ExternalRow("Part", R(5, 2), R(0))], result.Balance.External);
     }
 
+    // つながっていない，量が 0 の，ふつうの入口は「過不足なし」で，「外から要る」の行も出ない
+    [Fact]
+    public void UnconnectedInlet_WithZeroDemand_IsBalanced()
+    {
+        var result = PlanCalculator.Calculate(PlanOf([Manual("town", "Part:0", "")]), Data);
+        Assert.Equal(new PortResult("Part", PortDirection.Input, R(0), PortState.Balanced, R(0), R(0), null), In(result, "town", "Part"));
+        Assert.Empty(result.Balance.External);
+    }
+
     // 収支の行は量の大きい順．量が同じなら製品の ID の順（Ordinal なので，大文字が小文字より先）
     [Fact]
     public void Balance_SameAmounts_AreOrderedByProductId()
     {
         var result = PlanCalculator.Calculate(PlanOf([Manual("town", "b:1, a:1, C:1, d:2", "")]), Data);
         Assert.Equal(["d", "C", "a", "b"], result.Balance.External.Select(row => row.ProductId));
+    }
+
+    // 不足の行の「作る量」には手入力の箱の出口も入り，「使う量」はふつうの入口だけ（捨てる入口は入らない）
+    [Fact]
+    public void Shortage_ProducedIncludesManualOutlets_ConsumedExcludesDisposal()
+    {
+        var plan = PlanOf([Machine("s", "Smelter", "Smelt", 1), Manual("src", "", "Fume:10"), Manual("use", "Fume:100", ""), Machine("v", "Vent", "VentFume", 1)],
+            Link("s", "use", "Fume"), Link("src", "use", "Fume"), Link("s", "v", "Fume"));
+        var result = PlanCalculator.Calculate(plan, Data);
+        // 作る量 = 炉の 12 + 手入力の 10．使う量は 100 だけ（排気口の 45 は入らない）．不足 = 100 − 22
+        Assert.Equal([new ShortageRow("Fume", R(78), R(22), R(100))], result.Balance.Shortages);
+    }
+
+    // 「不足」も「捨てる」も，行は量の大きい順で，量が同じなら製品の ID の順（計画の中の並び順ではない）
+    [Fact]
+    public void Balance_ShortagesAndDisposal_AreOrderedByAmountThenId()
+    {
+        var data = TestData.MakeDataset(
+            TestData.MakeBuilding("Maker", 1, TestData.MakeRecipe("Make", 600, "", "W:5, U:5, V:20")),
+            TestData.MakeBuilding("Pit", 0, TestData.MakeRecipe("Dump", 600, "W:50, U:50, V:50", "", disposal: true)));
+        var plan = PlanOf(
+            [Manual("src", "", "K3:1, K1:1, K2:1"), Manual("use", "K3:4, K1:4, K2:11", ""), Machine("m", "Maker", "Make", 1), Machine("p", "Pit", "Dump", 1)],
+            Link("src", "use", "K3"), Link("src", "use", "K1"), Link("src", "use", "K2"), Link("m", "p", "W"), Link("m", "p", "U"), Link("m", "p", "V"));
+        var result = PlanCalculator.Calculate(plan, data);
+
+        Assert.Equal([new ShortageRow("K2", R(10), R(1), R(11)), new ShortageRow("K1", R(3), R(1), R(4)), new ShortageRow("K3", R(3), R(1), R(4))],
+            result.Balance.Shortages);
+        Assert.Equal([new DisposalRow("V", R(20), R(30)), new DisposalRow("U", R(5), R(45)), new DisposalRow("W", R(5), R(45))],
+            result.Balance.Disposal);
     }
 
     // 量が決まっていない出口は計算に入れない．そこからの線は流量なし．先の入口は「外から」
@@ -278,6 +356,29 @@ public class PlanCalculatorTests
         Assert.Equal(new LinkResult(null, false), result.Links[Link("s", "nowhere", "Melt")]);
         Assert.Equal(new LinkResult(R(12), false), result.Links[Link("s", "c", "Melt")]);
         Assert.Equal(4, result.Links.Count);
+    }
+
+    // 両端の製品が違う線は，落ちずに，その線だけを計算から外す．両端の口は，つながっていない口として扱う
+    [Fact]
+    public void Calculate_LinkBetweenDifferentProducts_IsIgnored()
+    {
+        var link = new PlanLink(new PortRef("s", "Dross"), new PortRef("c", "Melt"));
+        var plan = PlanOf([Machine("s", "Smelter", "Smelt", 1), Machine("c", "Caster", "Cast", 1)], link);
+        var result = PlanCalculator.Calculate(plan, Data);
+        Assert.Equal(new LinkResult(null, false), result.Links[link]);
+        Assert.Equal(new PortResult("Dross", PortDirection.Output, R(6), PortState.Surplus, R(0), R(6), null), Out(result, "s", "Dross"));
+        Assert.Equal(new PortResult("Melt", PortDirection.Input, R(12), PortState.External, R(0), R(12), null), In(result, "c", "Melt"));
+    }
+
+    // 同じ箱の出口から入口への線は，製品が同じでも，計算に入れない
+    [Fact]
+    public void Calculate_LinkFromANodeToItself_IsIgnored()
+    {
+        var plan = PlanOf([Manual("m", "Melt:50", "Melt:30")], Link("m", "m", "Melt"));
+        var result = PlanCalculator.Calculate(plan, Data);
+        Assert.Equal(new LinkResult(null, false), result.Links[Link("m", "m", "Melt")]);
+        Assert.Equal(new PortResult("Melt", PortDirection.Input, R(50), PortState.External, R(0), R(50), null), In(result, "m", "Melt"));
+        Assert.Equal(new PortResult("Melt", PortDirection.Output, R(30), PortState.Surplus, R(0), R(30), null), Out(result, "m", "Melt"));
     }
 
     // まったく同じ線が 2 回ある計画でも，落ちずに，1 本として扱う
@@ -338,6 +439,17 @@ public class PlanCalculatorTests
         Assert.Equal(new Totals(2, 2, R(0), R(900)), result.Totals);
     }
 
+    // 労働者や電力が不明（null）の箱は，合計では 0 として数える
+    [Fact]
+    public void Totals_CountUnknownWorkersAndElectricityAsZero()
+    {
+        var data = TestData.MakeDataset(
+            TestData.MakeBuilding("Silent", 0, TestData.MakeRecipe("Hum", 100, "", "X:1") with { ElectricityKw = null, GeneratedKw = null }) with { Workers = null },
+            TestData.MakeBuilding("Known", 6, TestData.MakeRecipe("Run", 100, "", "Y:1", electricityKw: 40, generatedKw: 10)));
+        var result = PlanCalculator.Calculate(PlanOf([Machine("u", "Silent", "Hum", 3), Machine("k", "Known", "Run", 2)]), data);
+        Assert.Equal(new Totals(5, 12, R(80), R(20)), result.Totals);       // 不明の 3 台は，台数にだけ数える
+    }
+
     // 空の計画
     [Fact]
     public void EmptyPlan_GivesEmptyResult()
@@ -375,6 +487,45 @@ public class PlanCalculatorTests
 
         Assert.Equal(400, result.Links.Count);
         Assert.Empty(result.Balance.Shortages);          // 出す量 18 × 100 ≥ 要る量 12 × 100
+        Assert.True(watch.ElapsedMilliseconds < 2000, $"{watch.ElapsedMilliseconds} ms かかった");
+    }
+
+    // 量が割り切れない大きい計画（箱 200・線 400．出口 100 と入口 100 が 1 つの網）でも，すぐに終わる（目安: 2 秒以内）
+    [Fact]
+    public void LargePlan_WithFractions_IsFastEnough()
+    {
+        // 作る箱と使う箱の所要ティックを 7・11・13 にして，1 台あたりの量を分数にする（台数は 1〜5）．
+        // 作る箱 i を，使う箱 i, i+1, i+2, i+3（100 で折り返す）に Melt でつなぐ
+        var data = TestData.MakeDataset(
+            TestData.MakeBuilding("Maker", 1,
+                TestData.MakeRecipe("Make7", 7, "", "Melt:1"),
+                TestData.MakeRecipe("Make11", 11, "", "Melt:2"),
+                TestData.MakeRecipe("Make13", 13, "", "Melt:3")),
+            TestData.MakeBuilding("User", 1,
+                TestData.MakeRecipe("Use7", 7, "Melt:1", ""),
+                TestData.MakeRecipe("Use11", 11, "Melt:3", ""),
+                TestData.MakeRecipe("Use13", 13, "Melt:2", "")));
+        string[] makers = ["Make7", "Make11", "Make13"];
+        string[] users = ["Use11", "Use13", "Use7"];
+        var nodes = new List<PlanNode>();
+        var links = new List<PlanLink>();
+        for (var i = 0; i < 100; i++)
+        {
+            nodes.Add(Machine($"s{i}", "Maker", makers[i % 3], 1 + i % 5));
+            nodes.Add(Machine($"c{i}", "User", users[i % 3], 1 + (i + 2) % 5));
+            for (var k = 0; k < 4; k++)
+            {
+                links.Add(Link($"s{i}", $"c{(i + k) % 100}", "Melt"));
+            }
+        }
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = PlanCalculator.Calculate(new Plan(nodes.ToImmutableList(), links.ToImmutableList()), data);
+        watch.Stop();
+
+        Assert.Equal(400, result.Links.Count);
+        Assert.All(result.Links.Values, link => Assert.NotNull(link.Flow));             // 全部の線が計算に入る
+        Assert.Contains(result.Links.Values, link => !link.Flow!.Value.IsInteger);      // 分数の流量がある
         Assert.True(watch.ElapsedMilliseconds < 2000, $"{watch.ElapsedMilliseconds} ms かかった");
     }
 }
