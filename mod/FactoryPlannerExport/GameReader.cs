@@ -1,0 +1,406 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Mafi;
+using Mafi.Base.Prototypes.Machines.PowerGenerators;
+using Mafi.Collections.ImmutableCollections;
+using Mafi.Collections.ReadonlyCollections;
+using Mafi.Core;
+using Mafi.Core.Entities;
+using Mafi.Core.Factory.Machines;
+using Mafi.Core.Factory.NuclearReactors;
+using Mafi.Core.Factory.Recipes;
+using Mafi.Core.Game;
+using Mafi.Core.Mods;
+using Mafi.Core.Products;
+using Mafi.Core.Prototypes;
+using Mafi.Localization;
+using YuukaDev.FactoryPlanner.DatasetFormat;
+using YuukaDev.FactoryPlanner.Export;
+
+namespace YuukaDev.FactoryPlanner.ExportMod;
+
+/// <summary>
+/// ゲームの値を読んで，自前の入れ物（<see cref="RawSnapshot"/>）に写す．本体の建物・レシピ・製品の型に触るのは，ここだけ．
+/// メインスレッドから呼ぶ．読むだけで，ゲームの状態は変えない．
+/// </summary>
+/// <remarks>
+/// 本体の型に触る処理は，1 つずつ別のメソッドに分けて，インライン展開を止めてある．
+/// 本体の更新でメンバーが無くなったときの例外は，それを使うメソッドを初めて呼ぶときに出るので，
+/// 呼ぶ側の try で受けられるようにするため．
+/// </remarks>
+internal sealed class GameReader
+{
+    private readonly DependencyResolver _resolver;
+    private readonly ImmutableArray<IMod> _allMods;
+    private RawSnapshot _snapshot = new RawSnapshot();
+    private Dictionary<string, RawProduct> _products = new Dictionary<string, RawProduct>(StringComparer.Ordinal);
+    private Dictionary<string, ModManifest> _modsSeen = new Dictionary<string, ModManifest>(StringComparer.Ordinal);
+    private List<string> _absoluteRecipes = new List<string>();
+    private bool _englishFailed;
+
+    /// <param name="resolver">ゲームの部品を取り出す入口．</param>
+    /// <param name="allMods">そのゲームで有効な MOD の一覧．受け取れていなければ，既定値のままでよい．</param>
+    public GameReader(DependencyResolver resolver, ImmutableArray<IMod> allMods)
+    {
+        _resolver = resolver;
+        _allMods = allMods;
+    }
+
+    /// <summary>
+    /// いまのゲームの値を読む．機械を読めなければ，例外を出す（その回の書き出しをあきらめる）．
+    /// ほかの項目は，読めなかったことを <see cref="RawSnapshot.Notes"/> に書いて続ける．
+    /// </summary>
+    public RawSnapshot Read()
+    {
+        _snapshot = new RawSnapshot();
+        _products = new Dictionary<string, RawProduct>(StringComparer.Ordinal);
+        _modsSeen = new Dictionary<string, ModManifest>(StringComparer.Ordinal);
+        _absoluteRecipes = new List<string>();
+        _englishFailed = false;
+
+        ProtosDb protos = ResolveProtos();
+        Step("ゲームの名前", ReadGameName);
+        Step("ゲームの版", ReadGameVersion);
+        Step("表示言語", ReadLanguage);
+        ReadMachines(protos);
+        Step("発電まわりの建物", () => ReadPowerBuildings(protos));
+        Step("入れなかった建物の一覧", () => NoteOtherBuildings(protos));
+        Step("MOD の一覧", ReadMods);
+
+        if (_absoluteRecipes.Count > 0)
+        {
+            _snapshot.Notes.Add("画面で 1 回ぶんの量を見せる印が付いたレシピ（量の計算には使っていない）: " + string.Join(", ", _absoluteRecipes));
+        }
+
+        _snapshot.Products.AddRange(_products.Values);
+        return _snapshot;
+    }
+
+    private void Step(string what, Action read)
+    {
+        try
+        {
+            read();
+        }
+        catch (Exception ex)
+        {
+            _snapshot.Notes.Add(what + "を読めませんでした: " + ex.GetType().Name + ": " + ex.Message);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ProtosDb ResolveProtos() => _resolver.Resolve<ProtosDb>();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadGameName()
+    {
+        Option<GameNameConfig> config = _resolver.TryResolve<GameNameConfig>();
+        if (config.HasValue)
+        {
+            _snapshot.GameName = config.Value.GameName ?? "";
+        }
+        else
+        {
+            _snapshot.Notes.Add("ゲームの名前を取れませんでした（フォルダの名前は unknown になります）．");
+        }
+    }
+
+    // 版の文字列は定数．そのまま参照すると，ビルドしたときの値が焼き込まれるので，実行時に読む
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadGameVersion() =>
+        _snapshot.GameVersion = typeof(GameVersion).GetField("FULL_VERSION")?.GetValue(null) as string ?? "";
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadLanguage() => _snapshot.Language = LocalizationManager.CurrentLangInfo.CultureInfoId ?? "";
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadMachines(ProtosDb protos)
+    {
+        foreach (MachineProto proto in protos.All<MachineProto>())
+        {
+            if (!proto.IsAvailable)
+            {
+                continue;
+            }
+
+            RawBuilding building = NewBuilding(proto, proto.Costs.Workers, proto.IconPath);
+            IIndexable<MachineRecipeBinding> bindings = proto.RecipeBindings;
+            for (int i = 0; i < bindings.Count; i++)
+            {
+                if (bindings[i].Recipe.IsAvailable)
+                {
+                    building.Recipes.Add(ReadMachineRecipe(proto, bindings[i]));
+                }
+            }
+
+            _snapshot.Buildings.Add(building);
+        }
+    }
+
+    // 入れる入出力は，本体が画面に出す条件と同じにする（隠すものと，リサイクル品の出力を除く）．量には，その機械での倍率を掛ける
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private RawRecipe ReadMachineRecipe(MachineProto machine, MachineRecipeBinding binding)
+    {
+        RecipeProto recipe = binding.Recipe;
+        var raw = new RawRecipe
+        {
+            Id = recipe.Id.Value ?? "",
+            Name = recipe.Strings.Name.TranslatedString ?? "",
+            EnglishName = English(recipe),
+            IsUnlocked = recipe.IsUnlocked,
+            DurationTicks = binding.Duration.Ticks,
+            DestroyReason = recipe.ProductsDestroyReason.ToString(),
+            ElectricityKw = machine.GetPowerRequired(recipe).Value,
+        };
+
+        foreach (RecipeInput input in recipe.AllInputs)
+        {
+            if (!input.HideInUi)
+            {
+                raw.Inputs.Add(Item(input.Product, (long)input.Quantity.Value * binding.Multiplier));
+            }
+        }
+
+        ProductProto? recyclables = recipe.RecyclablesOutput.ValueOrNull?.Product;
+        foreach (RecipeOutput output in recipe.AllOutputs)
+        {
+            if (!output.HideInUi && output.Product != recyclables)
+            {
+                raw.Outputs.Add(Item(output.Product, (long)output.Quantity.Value * binding.Multiplier));
+            }
+        }
+
+        return raw;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadPowerBuildings(ProtosDb protos)
+    {
+        foreach (NuclearReactorProto reactor in protos.All<NuclearReactorProto>())
+        {
+            IIndexable<IRecipeForUi> recipes = reactor.Recipes;
+            var list = new List<IRecipeForUi>();
+            for (int i = 0; i < recipes.Count; i++)
+            {
+                list.Add(recipes[i]);
+            }
+
+            AddUiBuilding(reactor, list);
+        }
+
+        foreach (ElectricityGeneratorFromMechPowerProto generator in protos.All<ElectricityGeneratorFromMechPowerProto>())
+        {
+            AddUiBuilding(generator, new IRecipeForUi[] { generator.Recipe });
+        }
+
+        foreach (ElectricityGeneratorFromProductProto generator in protos.All<ElectricityGeneratorFromProductProto>())
+        {
+            AddUiBuilding(generator, new IRecipeForUi[] { generator.Recipe });
+        }
+
+        foreach (MechPowerGeneratorFromProductProto turbine in protos.All<MechPowerGeneratorFromProductProto>())
+        {
+            AddUiBuilding(turbine, new IRecipeForUi[] { turbine.Recipe });
+        }
+    }
+
+    // 機械以外の建物は，画面用のレシピから取る．解放済みかどうかは，建物と同じにする
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void AddUiBuilding(Proto proto, IEnumerable<IRecipeForUi> recipes)
+    {
+        if (!proto.IsAvailable)
+        {
+            return;
+        }
+
+        int workers = proto is IEntityProto entity ? entity.Costs.Workers : 0;
+        string? iconPath = proto is IProtoWithIcon withIcon ? withIcon.IconPath : null;
+        int consumedKw = proto is IProtoWithPowerConsumption consumer ? consumer.ElectricityConsumed.Value : 0;
+        RawBuilding building = NewBuilding(proto, workers, iconPath);
+
+        foreach (IRecipeForUi recipe in recipes)
+        {
+            RecipeProto? source = recipe.SourceRecipe.ValueOrNull;
+            var raw = new RawRecipe
+            {
+                Id = recipe.Id.Value ?? "",
+                Name = source == null ? "" : source.Strings.Name.TranslatedString ?? "",
+                EnglishName = source == null ? null : English(source),
+                IsUnlocked = building.IsUnlocked,
+                DurationTicks = recipe.Duration.Ticks,
+                DestroyReason = source == null ? "" : source.ProductsDestroyReason.ToString(),
+                ElectricityKw = consumedKw,
+            };
+
+            foreach (RecipeInput input in recipe.AllUserVisibleInputs)
+            {
+                raw.Inputs.Add(Item(input.Product, input.Quantity.Value));
+            }
+
+            foreach (RecipeOutput output in recipe.AllUserVisibleOutputs)
+            {
+                raw.Outputs.Add(Item(output.Product, output.Quantity.Value));
+            }
+
+            if (recipe.DoNotNormalize)
+            {
+                _absoluteRecipes.Add(building.Id + "/" + raw.Id);
+            }
+
+            building.Recipes.Add(raw);
+        }
+
+        _snapshot.Buildings.Add(building);
+    }
+
+    // 画面用のレシピを持つのに，読んでいない建物の型と数を，報告に残す
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void NoteOtherBuildings(ProtosDb protos)
+    {
+        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (Proto proto in protos.All<Proto>())
+        {
+            bool hasUiRecipes = proto is IProtoWithUiRecipes || proto is IProtoWithUiRecipe;
+            bool isRead = proto is MachineProto || proto is NuclearReactorProto || proto is ElectricityGeneratorFromMechPowerProto
+                || proto is ElectricityGeneratorFromProductProto || proto is MechPowerGeneratorFromProductProto;
+            if (!hasUiRecipes || isRead || !proto.IsAvailable)
+            {
+                continue;
+            }
+
+            string name = proto.GetType().Name;
+            counts.TryGetValue(name, out int count);
+            counts[name] = count + 1;
+        }
+
+        if (counts.Count > 0)
+        {
+            _snapshot.Notes.Add("画面用のレシピを持つが，入れていない建物の型: " + string.Join(", ", counts.Select(pair => pair.Key + "×" + pair.Value)));
+        }
+    }
+
+    // 有効な MOD の全部（本体と DLC を含む）．一覧を受け取れていなければ，読んだ建物と製品から集める
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadMods()
+    {
+        if (_allMods.IsValid && _allMods.Length > 0)
+        {
+            foreach (IMod mod in _allMods)
+            {
+                AddMod(mod.Manifest);
+            }
+
+            return;
+        }
+
+        _snapshot.Notes.Add("MOD の一覧は，読んだ建物と製品から集めました（何も足していない MOD は出ません）．");
+        foreach (ModManifest manifest in _modsSeen.Values.OrderBy(manifest => manifest.Id, StringComparer.Ordinal))
+        {
+            AddMod(manifest);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void AddMod(ModManifest manifest) =>
+        _snapshot.Mods.Add(new RawMod
+        {
+            Id = manifest.Id ?? "",
+            DisplayName = manifest.DisplayName ?? "",
+            Version = manifest.Version.ToString(),
+            Kind = manifest.IsCoreMod ? DatasetFields.ModKindCore
+                : manifest.IsDlcMod ? DatasetFields.ModKindDlc
+                : manifest.IsThirdParty ? DatasetFields.ModKindThirdParty
+                : "",
+        });
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private RawBuilding NewBuilding(Proto proto, int workers, string? iconPath) =>
+        new RawBuilding
+        {
+            Id = proto.Id.Value ?? "",
+            ModId = ModIdOf(proto),
+            IconPath = iconPath,
+            IsUnlocked = proto.IsUnlockedAndAvailable,
+            Workers = workers,
+            Name = proto.Strings.Name.TranslatedString ?? "",
+            EnglishName = English(proto),
+        };
+
+    // 「月あたりに直さない」は，製品の印を見る．機械的な動力は，印が無くても直さない（単位が kW の値のため）
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private RawItem Item(ProductProto product, long quantity)
+    {
+        string id = product.Id.Value ?? "";
+        if (!_products.ContainsKey(id))
+        {
+            _products.Add(id, new RawProduct
+            {
+                Id = id,
+                Kind = KindOf(product),
+                ModId = ModIdOf(product),
+                IconPath = product.IconPath,
+                Name = product.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(product),
+                IsElectricity = product.Id == IdsCore.Products.Electricity,
+            });
+        }
+
+        return new RawItem
+        {
+            ProductId = id,
+            Quantity = quantity,
+            IsRate = product.DoNotNormalize || product.Id == IdsCore.Products.MechanicalPower,
+        };
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string KindOf(ProductProto product) => product switch
+    {
+        CountableProductProto => DatasetFields.ProductKindCountable,
+        LooseProductProto => DatasetFields.ProductKindLoose,
+        MoltenProductProto => DatasetFields.ProductKindMolten,
+        FluidProductProto => DatasetFields.ProductKindFluid,
+        VirtualProductProto => DatasetFields.ProductKindVirtual,
+        _ => "",
+    };
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private string ModIdOf(Proto proto)
+    {
+        IMod mod = proto.Mod;
+        if (mod == null)
+        {
+            return "";
+        }
+
+        ModManifest manifest = mod.Manifest;
+        string id = manifest.Id ?? "";
+        _modsSeen[id] = manifest;
+        return id;
+    }
+
+    // 英語の原文．1 回でも失敗したら，以後は取らない（製品や建物の数だけ例外を出さないため）
+    private string? English(Proto proto)
+    {
+        if (_englishFailed)
+        {
+            return null;
+        }
+
+        try
+        {
+            return EnglishCore(proto);
+        }
+        catch (Exception ex)
+        {
+            _englishFailed = true;
+            _snapshot.Notes.Add("英語の名前を取れませんでした（以後は取りません）: " + ex.GetType().Name + ": " + ex.Message);
+            return null;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string? EnglishCore(Proto proto) => LocalizationManager.GetUsEnStringFor(proto.Strings.Name);
+}
