@@ -24,4 +24,9 @@
     <PackageReference Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 見本のデータを，テストの出力の sample\ へ写す． -->
+    <None Include="..\data\sample\**\*" Link="sample\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
