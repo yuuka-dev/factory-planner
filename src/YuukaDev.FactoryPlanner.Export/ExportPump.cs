@@ -74,6 +74,7 @@ public sealed class ExportPump
     private const string ReadFailedMessage = "FactoryPlannerExport: ゲームの値を読めませんでした．この回の書き出しをあきらめます．";
     private const string WriteFailedMessage = "FactoryPlannerExport: 書き出しに失敗しました．前回のデータは，そのまま残っています．";
     private const string ReportFailedMessage = "FactoryPlannerExport: 報告のファイル（export-report.txt）を書けませんでした．";
+    private const string IconsSkippedMessage = "FactoryPlannerExport: アイコンを書き出せませんでした（この回は飛ばします）．";
 
     private readonly ExportPumpOptions _options;
     private readonly string _root;   // 確かめた値を持つ（あとで設定を変えられても，確かめていない場所には書かない）
@@ -230,14 +231,17 @@ public sealed class ExportPump
         var summary = new ExportSummary(assembled, snapshot.Notes.ToArray(), readMilliseconds, watch.ElapsedMilliseconds);
 
         // ここから先は例外を外へ出さない（dataset.json は書けているので，書き出しの失敗にはしない）
-        var icons = withIcons ? PlanIcons(folder, assembled, summary) : null;
+        Exception? iconFailure = null;
+        var icons = withIcons ? PlanIcons(folder, assembled, summary, out iconFailure) : null;
         var reportFailure = TryWriteReport(folder, summary);
-        Notify(() => OnDatasetWritten(folder, summary, icons, reportFailure));
+        Notify(() => OnDatasetWritten(folder, summary, icons, iconFailure, reportFailure));
     }
 
-    // 裏の仕事: どのアイコンを描くかを決める．決められなければ null（この回はアイコンを書かない）
-    private IconRun? PlanIcons(string folder, AssembledDataset assembled, ExportSummary summary)
+    // 裏の仕事: どのアイコンを描くかを決める．決められなければ null（この回はアイコンを書かない）．
+    // そのときの例外は failure で返す（ホストはメインスレッドからだけ呼ぶので，ログは知らせを受けた側で書く）
+    private IconRun? PlanIcons(string folder, AssembledDataset assembled, ExportSummary summary, out Exception? failure)
     {
+        failure = null;
         var tally = new IconTally();
         try
         {
@@ -276,11 +280,13 @@ public sealed class ExportPump
             // 古い印が残ったまま絵を書き換えると，次の回に「書き直さなくてよい」と取り違えることがあるので，書かない
             tally.AddNote(IconStamp.FileName, e);
             _lastIcons = tally;
+            failure = e;
             return null;
         }
     }
 
-    private void OnDatasetWritten(string folder, ExportSummary summary, IconRun? icons, Exception? reportFailure)
+    private void OnDatasetWritten(string folder, ExportSummary summary, IconRun? icons, Exception? iconFailure,
+        Exception? reportFailure)
     {
         _datasetWritten = true;
         _icons = icons;
@@ -289,6 +295,11 @@ public sealed class ExportPump
         LogInfo(
             $"FactoryPlannerExport: 書き出しました（建物 {dataset.Buildings.Count}，レシピ {summary.RecipeCount}，" +
             $"製品 {dataset.Products.Count}．読み取り {summary.ReadMilliseconds} ms，書き込み {summary.WriteMilliseconds} ms）: {folder}");
+        if (iconFailure is not null)
+        {
+            LogError(iconFailure, IconsSkippedMessage);
+        }
+
         LogReportFailure(reportFailure);
     }
 

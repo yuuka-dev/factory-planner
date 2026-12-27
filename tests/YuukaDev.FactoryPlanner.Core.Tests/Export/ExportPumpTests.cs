@@ -964,7 +964,7 @@ public class ExportPumpTests
         Assert.Equal(5, host.RenderedPaths.Count);
     }
 
-    // 古い印を消せないときは絵を書き換えない．dataset.json の書き出しは成功のまま
+    // 古い印を消せないときは絵を書き換えず，飛ばしたことをログに出す．dataset.json の書き出しは成功のまま
     [Fact]
     public void Icons_StampCannotBeCleared_SkipsIcons()
     {
@@ -981,7 +981,9 @@ public class ExportPumpTests
         }
 
         Assert.Empty(host.RenderedPaths);
-        Assert.Empty(host.Errors);
+        var error = Assert.Single(host.Errors);
+        Assert.Contains("アイコンを書き出せませんでした", error.Message);
+        Assert.IsType<IOException>(error.Exception);   // 対象を決めるところで出た例外
         Assert.Contains("書き出しました", Assert.Single(host.Infos));
         Assert.Equal("Sample_old_stamp", File.ReadAllText(StampFile(options)));
         var report = ReadReport(options);
