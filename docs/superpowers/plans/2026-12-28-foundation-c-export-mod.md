@@ -555,13 +555,13 @@ public static class ExportReport
 - 「`dataset.json` を書いている」にして，裏に仕事を渡す: 組み立て（`DatasetAssembler.Assemble`）→ `dataset.json` を書く → （アイコンを付ける回なら）アイコンの対象を決める → 報告を書く → 結果を知らせる．
 - 知らせを受けたら（`OnFrame` の 2）: 成功なら `host.Info`．アイコンを付ける回で，成功なら「アイコンを書いている」に，それ以外は「何もしていない」にする．失敗なら `host.Error` を呼んで「何もしていない」にする．
 
-置き場所: `Path.Combine(DatasetsRoot, ExportNames.FolderNameFor(snapshot.GameName))`．その下に `dataset.json`，`icons\<名前>`，`icons.stamp`，`export-report.txt`．
+置き場所: `Path.Combine(DatasetsRoot, ExportNames.FolderNameFor(snapshot.GameName))`．その下に `dataset.json`，`icons\<名前>`，`icons.stamp`，`export-report.txt`．`DatasetsRoot` が空か，絶対パス（`Path.IsPathRooted`）でなければ，コンストラクタが `ArgumentException` を出す（相対パスだと，ゲームのフォルダの中に書いてしまうため）．`options` / `host` / `worker` が null なら `ArgumentNullException`．
 
 アイコン:
 - 付けるのは，この `ExportPump` で `dataset.json` を初めて書けた回だけ（ふつうは 1 回目．1 回目が読めない・書けないときは，次に書けた回）．アイコンを途中でやめても，やり直さない（次にゲームを読み込んだときに，やり直す）．
 - 対象を決める（裏で）: 印（`IconStamp.Compose(dataset.GameVersion, dataset.Mods の Id と Version, options.IconMaxSide)`）を，置いてある印と比べる．違えば，印を消して，全部のアイコン（`AssembledDataset.Icons`）を対象にする．同じなら，ファイルが無いものだけを対象にする（あるものは「すでにあった」に数える）．
 - 進める: `OnFrame` 1 回につき，`host.RenderIcon` を `IconsPerFrame` 回まで呼ぶ（`null` を返した分も，回数に数える）．返ったバイト列は，裏で `icons\<名前>` に書く（1 回だけ試す．`AtomicFile` の `attempts` は 1）．`null` は「絵が無い」（失敗ではない）．
-- `host.RenderIcon` の例外は「失敗」．例外が `MaxConsecutiveIconFailures` 回続いたら，残りをやめて，`host.Error` を 1 回呼ぶ（例外でなかった 1 個で，続いた数は 0 に戻る）．裏で書くときの失敗も「失敗」に数えるが，続いた数には入れない．
+- `host.RenderIcon` の例外は「失敗」．例外が `MaxConsecutiveIconFailures` 回続いたら，残りをやめて，`host.Error` を 1 回呼ぶ（渡す例外は，最後のもの．例外でなかった 1 個で，続いた数は 0 に戻る）．裏で書くときの失敗も「失敗」に数えるが，続いた数には入れない．
 - 対象を全部済ませるか，途中でやめたら，裏に仕事を渡す: 途中でやめていなければ印を書く → 報告を書き直す → 結果を知らせる．知らせを受けたら，`host.Info` を 1 回呼んで（途中でやめたときは呼ばない），「何もしていない」にする．対象が 0 個でも，同じ流れ（すぐ終わる）．
 
 受け渡し:
@@ -625,6 +625,7 @@ MOD: 2 個
 | `ExportedAt_ComesFromOptions` | `UtcNow` を固定 | `exportedAtUtc` がその時刻 |
 | `GameName_IsSanitizedForFolder` | ゲーム名 `A/B:C` | フォルダは `A_B_C`．`root` の外に何もできない |
 | `EmptyGameName_UsesUnknown` | ゲーム名が空 | フォルダは `unknown` |
+| `Constructor_RejectsEmptyOrRelativeRoot` | `DatasetsRoot` が空文字，`datasets`（相対パス） | どちらも `ArgumentException`．何も書かれない |
 | `Icons_AFewPerFrame` | アイコン 5 個，`IconsPerFrame = 2` | `OnFrame` 1 回あたりの `RenderIcon` の回数は，どれも 2 以下．0 でない回を順に並べると 2，2，1．`icons\` に 5 個．中身が `FakeHost` の返したバイト列 |
 | `Icons_Done_WritesStampAndLogs` | 同上 | `icons.stamp` がある．「アイコンを書きました（書いた 5，…）」が 1 件．`IsIdle` |
 | `Icons_SecondRun_SkipsExisting` | 同じフォルダで，新しい `ExportPump` | `RenderIcon` は 0 回．「すでにあった 5」 |
