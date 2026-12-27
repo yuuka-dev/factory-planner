@@ -14,6 +14,7 @@ public sealed record RecipeCandidate(Building Building, Recipe Recipe, Rational 
 /// <summary>
 /// ある製品を作る／使うレシピの候補を出す．並びはデータセットの中の順（建物の順，その中でレシピの順）．
 /// 対象の製品の量が決まっていないレシピは，線をつなげないので，入れない．
+/// 対象の製品の 1 台あたりの量が 0 以下のレシピも，作れない・使えないので，入れない．
 /// <c>unlockedOnly</c> が真のときは，解放されていないと分かっている建物とレシピを外す（不明は外さない）．
 /// </summary>
 public static class RecipeCandidates
@@ -48,7 +49,7 @@ public static class RecipeCandidates
 
                 // 口の量の出し方は，箱の口（PortLookup.Describe）と同じ．その製品が無いときと，量が 1 つでも決まっていないときは null
                 var target = PortLookup.RecipePorts(recipe, direction, 1).FirstOrDefault(port => port.ProductId == productId);
-                if (target?.PerMachine is { } perMachine)
+                if (target?.PerMachine is { Sign: > 0 } perMachine)
                 {
                     found.Add(new RecipeCandidate(building, recipe, perMachine));
                 }

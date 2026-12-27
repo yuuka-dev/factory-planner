@@ -87,4 +87,16 @@ public class RecipeCandidatesTests
 
         Assert.Equal(["Zeta/Z2", "Zeta/Z1", "Alpha/A1"], Ids(RecipeCandidates.Producers(data, "X", unlockedOnly: true)));
     }
+
+    // 対象の製品の量が 0 のレシピは，作る側にも使う側にも入れない．同じ建物の，量が正のレシピは入る
+    [Fact]
+    public void ZeroAmount_IsNotACandidate()
+    {
+        var data = TestData.MakeDataset(TestData.MakeBuilding("Press", 1,
+            TestData.MakeRecipe("Empty", 300, "A:0", "B:0"),
+            TestData.MakeRecipe("Full", 300, "A:2", "B:1")));
+
+        Assert.Equal(["Press/Full"], Ids(RecipeCandidates.Consumers(data, "A", unlockedOnly: false)));
+        Assert.Equal(["Press/Full"], Ids(RecipeCandidates.Producers(data, "B", unlockedOnly: false)));
+    }
 }
