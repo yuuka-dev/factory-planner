@@ -1,5 +1,6 @@
 ﻿# MOD が書き出した dataset.json を，FactoryDashboard が返すレシピの一覧と突き合わせる．
 # 不一致が 0 件なら終了コード 0，1 件以上なら 1．
+# 相手の機械か dataset.json の建物が 0 種類なら，突き合わせずに終了コード 1．
 #   -DatasetPath        突き合わせる dataset.json
 #   -DashboardJsonPath  相手の一覧を保存した JSON．指定すると，URL からは取らない
 #   -DashboardUrl       相手の一覧の URL．このパソコンの中（127.0.0.1 / localhost / [::1]）だけ
@@ -77,6 +78,16 @@ if ($DashboardJsonPath) {
     $dashboard = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray()) | ConvertFrom-Json
 }
 
+# 空の入力は「不一致 0 件」の合格に見えるので，突き合わせずにエラーにする（null も 0 種類と数える）
+if (@($dashboard.machines | Where-Object { $null -ne $_ }).Count -eq 0) {
+    '相手の機械が 0 種類です．ゲームでセーブを読み込んでから，やり直してください．'
+    exit 1
+}
+if (@($dataset.buildings | Where-Object { $null -ne $_ }).Count -eq 0) {
+    'dataset.json の建物が 0 種類です．'
+    exit 1
+}
+
 $mismatches = [System.Collections.Generic.List[string]]::new()
 $unsure = [System.Collections.Generic.List[string]]::new()
 $buildings = ConvertTo-IdMap $dataset.buildings
@@ -98,7 +109,11 @@ foreach ($machine in $dashboard.machines) {
     }
 
     $machineCount++
-    $recipes = ConvertTo-IdMap $buildings[$machine.id].recipes
+    $building = $buildings[$machine.id]
+    if ($machine.isUnlocked -ne $building.isUnlocked) {
+        $mismatches.Add("不一致: 機械 $($machine.id): isUnlocked が違います（相手 $($machine.isUnlocked)，dataset.json $($building.isUnlocked)）")
+    }
+    $recipes = ConvertTo-IdMap $building.recipes
     $recipeIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 
     foreach ($theirs in $machine.recipes) {
