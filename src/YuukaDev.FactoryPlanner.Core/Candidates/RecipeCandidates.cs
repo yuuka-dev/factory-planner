@@ -20,15 +20,15 @@ public static class RecipeCandidates
 {
     /// <summary>その製品を作る（出力に持つ）レシピ．</summary>
     public static ImmutableArray<RecipeCandidate> Producers(Dataset dataset, string productId, bool unlockedOnly) =>
-        Find(dataset, productId, unlockedOnly, recipe => recipe.Outputs);
+        Find(dataset, productId, unlockedOnly, PortDirection.Output);
 
     /// <summary>その製品を使う（入力に持つ）レシピ．捨てるレシピも入る．</summary>
     public static ImmutableArray<RecipeCandidate> Consumers(Dataset dataset, string productId, bool unlockedOnly) =>
-        Find(dataset, productId, unlockedOnly, recipe => recipe.Inputs);
+        Find(dataset, productId, unlockedOnly, PortDirection.Input);
 
-    // side は，レシピの入力と出力のどちらを見るか
+    // direction は，レシピの入口（使う）と出口（作る）のどちらを見るか
     private static ImmutableArray<RecipeCandidate> Find(Dataset dataset, string productId, bool unlockedOnly,
-        Func<Recipe, ImmutableArray<RecipeItem>> side)
+        PortDirection direction)
     {
         var found = ImmutableArray.CreateBuilder<RecipeCandidate>();
         foreach (var building in dataset.Buildings)
@@ -46,7 +46,9 @@ public static class RecipeCandidates
                     continue;
                 }
 
-                if (PerMachine(side(recipe), productId, recipe.DurationTicks) is { } perMachine)
+                // 口の量の出し方は，箱の口（PortLookup.Describe）と同じ．その製品が無いときと，量が 1 つでも決まっていないときは null
+                var target = PortLookup.RecipePorts(recipe, direction, 1).FirstOrDefault(port => port.ProductId == productId);
+                if (target?.PerMachine is { } perMachine)
                 {
                     found.Add(new RecipeCandidate(building, recipe, perMachine));
                 }
@@ -54,29 +56,5 @@ public static class RecipeCandidates
         }
 
         return found.ToImmutable();
-    }
-
-    // 対象の製品の，1 台・月あたりの量．出し方は，箱の口の量（PortLookup.Describe）と同じ．
-    // その製品が無いときと，量が 1 つでも決まっていないときは null
-    private static Rational? PerMachine(ImmutableArray<RecipeItem> items, string productId, int durationTicks)
-    {
-        Rational? total = null;
-        foreach (var item in items)
-        {
-            if (item.ProductId != productId)
-            {
-                continue;
-            }
-
-            var amount = item.IsRate ? item.Quantity : item.Quantity * PortLookup.TicksPerMonth / durationTicks;
-            if (amount is null)
-            {
-                return null;
-            }
-
-            total = (total ?? Rational.Zero) + amount;
-        }
-
-        return total;
     }
 }

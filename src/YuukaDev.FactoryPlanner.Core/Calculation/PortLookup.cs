@@ -56,6 +56,13 @@ public static class PortLookup
         _ => NoPorts(node, NodeStatus.UnknownKind),   // UnknownNode（知らない kind の箱）
     };
 
+    /// <summary>レシピの片側（入口か出口）の口を，<paramref name="count"/> 台ぶんの量で出す．同じ製品の行は，足して 1 つの口にする．</summary>
+    public static ImmutableArray<PortInfo> RecipePorts(Recipe recipe, PortDirection direction, int count)
+    {
+        var items = direction == PortDirection.Input ? recipe.Inputs : recipe.Outputs;
+        return MergeByProduct(items.Select(item => MachinePort(item, direction, recipe, count)));
+    }
+
     /// <summary><paramref name="from"/> の出口から <paramref name="to"/> の入口へ，線を引けるかを判定する．</summary>
     public static LinkCheck CheckLink(Plan plan, Dataset dataset, PortRef from, PortRef to)
     {
@@ -100,8 +107,8 @@ public static class PortLookup
         }
 
         return new NodePorts(node.Id, NodeStatus.Ok,
-            MergeByProduct(recipe.Inputs.Select(item => MachinePort(item, PortDirection.Input, recipe, node.Count))),
-            MergeByProduct(recipe.Outputs.Select(item => MachinePort(item, PortDirection.Output, recipe, node.Count))));
+            RecipePorts(recipe, PortDirection.Input, node.Count),
+            RecipePorts(recipe, PortDirection.Output, node.Count));
     }
 
     private static PortInfo MachinePort(RecipeItem item, PortDirection direction, Recipe recipe, int count)

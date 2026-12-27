@@ -143,6 +143,29 @@ public class PortLookupTests
         Assert.Equal(new PortInfo("H", PortDirection.Output, null, null, false), Assert.Single(ports.Outputs));
     }
 
+    // RecipePorts は，向きで，レシピの入口の側か出口の側の口を返す（捨てる印は入口にだけ付く）
+    [Fact]
+    public void RecipePorts_ChoosesTheSideByDirection()
+    {
+        var recipe = Data.FindBuilding("Vent")!.FindRecipe("VentFume")!;
+        Assert.Equal(new PortInfo("Fume", PortDirection.Input, R(45), R(45), true), Assert.Single(PortLookup.RecipePorts(recipe, PortDirection.Input, 1)));
+        Assert.Equal(new PortInfo("Haze", PortDirection.Output, R(15), R(15), false), Assert.Single(PortLookup.RecipePorts(recipe, PortDirection.Output, 1)));
+    }
+
+    // 台数は Quantity にだけ掛かり，PerMachine は変わらない．同じレシピ・同じ台数の Describe と同じ口になる
+    [Fact]
+    public void RecipePorts_CountScalesOnlyQuantity_AndMatchesDescribe()
+    {
+        var recipe = Data.FindBuilding("Smelter")!.FindRecipe("Smelt")!;
+        var three = PortLookup.RecipePorts(recipe, PortDirection.Input, 3);
+        Assert.Equal(new PortInfo("Ore", PortDirection.Input, R(24), R(24), false), PortLookup.RecipePorts(recipe, PortDirection.Input, 1)[0]);
+        Assert.Equal(new PortInfo("Ore", PortDirection.Input, R(72), R(24), false), three[0]);
+
+        var described = PortLookup.Describe(Machine("Smelter", "Smelt", 3), Data);
+        Assert.Equal(described.Inputs, three);
+        Assert.Equal(described.Outputs, PortLookup.RecipePorts(recipe, PortDirection.Output, 3));
+    }
+
     // つなげるかの判定
     [Fact]
     public void CheckLink_ReportsTheFirstProblem()
