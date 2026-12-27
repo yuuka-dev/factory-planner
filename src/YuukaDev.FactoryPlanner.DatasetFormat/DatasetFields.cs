@@ -15,6 +15,12 @@ public static class DatasetFields
     /// <summary>アイコンの PNG を置くフォルダの名前（<see cref="FileName"/> と同じ場所に作る）．</summary>
     public const string IconsFolder = "icons";
 
+    /// <summary>このアプリのデータを置くフォルダの名前（<c>%LOCALAPPDATA%</c> の下）．</summary>
+    public const string AppFolder = "FactoryPlanner";
+
+    /// <summary>データセットを置くフォルダの名前（<see cref="AppFolder"/> の下．その下に，ゲーム名ごとのフォルダを作る）．</summary>
+    public const string DatasetsFolder = "datasets";
+
     // 項目の名前
     public const string FormatVersion = "formatVersion";
     public const string ExportedAtUtc = "exportedAtUtc";

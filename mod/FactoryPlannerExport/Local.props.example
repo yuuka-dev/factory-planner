@@ -1,0 +1,7 @@
+<Project>
+  <!-- このファイルを Local.props という名前で同じフォルダに写し，下のパスを，この PC の本体の場所に直す． -->
+  <!-- Local.props は追跡しない（.gitignore 済み）． -->
+  <PropertyGroup>
+    <GameManagedDir>C:\Program Files (x86)\Steam\steamapps\common\Captain of Industry\Captain of Industry_Data\Managed</GameManagedDir>
+  </PropertyGroup>
+</Project>

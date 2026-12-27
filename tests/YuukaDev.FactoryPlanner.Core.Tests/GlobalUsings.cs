@@ -8,3 +8,4 @@ global using YuukaDev.FactoryPlanner.Core.Datasets;
 global using YuukaDev.FactoryPlanner.Core.Numerics;
 global using YuukaDev.FactoryPlanner.Core.Plans;
 global using YuukaDev.FactoryPlanner.DatasetFormat;
+global using YuukaDev.FactoryPlanner.Export;

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- このプロジェクトのソースは，書き出し MOD（net48）にもそのまま取り込む．暗黙の using に頼らない． -->
+    <!-- ファイルは，このフォルダの直下に置く（MOD が *.cs で取り込むため．サブフォルダは取り込まれない）． -->
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\YuukaDev.FactoryPlanner.DatasetFormat\YuukaDev.FactoryPlanner.DatasetFormat.csproj" />
+  </ItemGroup>
+
+</Project>

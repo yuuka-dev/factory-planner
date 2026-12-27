@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\YuukaDev.FactoryPlanner.Core\YuukaDev.FactoryPlanner.Core.csproj" />
+    <!-- 書き出し MOD の，本体の型に依存しない部分．MOD が書いたものを，アプリの読み手に通すテストのために参照する． -->
+    <ProjectReference Include="..\..\src\YuukaDev.FactoryPlanner.Export\YuukaDev.FactoryPlanner.Export.csproj" />
   </ItemGroup>
 
   <ItemGroup>

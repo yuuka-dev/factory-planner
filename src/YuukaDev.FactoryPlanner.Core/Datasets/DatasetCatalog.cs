@@ -17,9 +17,13 @@ public sealed record DatasetEntry(string FolderPath, string FolderName, string G
 /// <summary>置いてあるデータセットの一覧．</summary>
 public static class DatasetCatalog
 {
-    /// <summary>データセットを置くフォルダ（<c>%LOCALAPPDATA%\FactoryPlanner\datasets</c>）．</summary>
+    /// <summary>
+    /// データセットを置くフォルダ（<c>%LOCALAPPDATA%\FactoryPlanner\datasets</c>）．
+    /// フォルダの名前は，書き出す側（MOD）と同じ定数から作る．
+    /// </summary>
     public static string DefaultRoot =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FactoryPlanner", "datasets");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            DatasetFields.AppFolder, DatasetFields.DatasetsFolder);
 
     /// <summary>
     /// <paramref name="root"/> の直下の，<c>dataset.json</c> のあるフォルダを，名前の順（大文字・小文字を区別しない）に返す．

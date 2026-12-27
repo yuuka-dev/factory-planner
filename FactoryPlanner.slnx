@@ -1,7 +1,15 @@
 <Solution>
+  <Folder Name="/mod/">
+    <!-- 書き出し MOD．ビルドに本体の DLL が要るので，ソリューションのビルドからは外してある． -->
+    <!-- ビルドするときは，プロジェクトを指定する（tools\install.ps1 がそうする）． -->
+    <Project Path="mod/FactoryPlannerExport/FactoryPlannerExport.csproj">
+      <Build Project="false" />
+    </Project>
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/YuukaDev.FactoryPlanner.Core/YuukaDev.FactoryPlanner.Core.csproj" />
     <Project Path="src/YuukaDev.FactoryPlanner.DatasetFormat/YuukaDev.FactoryPlanner.DatasetFormat.csproj" />
+    <Project Path="src/YuukaDev.FactoryPlanner.Export/YuukaDev.FactoryPlanner.Export.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/YuukaDev.FactoryPlanner.Core.Tests/YuukaDev.FactoryPlanner.Core.Tests.csproj" />
