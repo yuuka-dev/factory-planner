@@ -27,6 +27,24 @@ public class PlanEditsTests
         Assert.Equal("n8", PlanEdits.NewNodeId(plan));
     }
 
+    // 先の箱が無い線が指す ID は，新しい箱に使わない
+    [Fact]
+    public void NewNodeId_SkipsIdsReferencedByDanglingLinks()
+    {
+        var dangling = new PlanLink(Port("n7", "P"), Port("n1", "P"));
+        var plan = new Plan(ImmutableList.Create<PlanNode>(new MachineNode("n1", "B", "R", 1, 0, 0)), ImmutableList.Create(dangling));
+        Assert.Equal("n8", PlanEdits.NewNodeId(plan));
+
+        var (_, machineId) = PlanEdits.AddMachineNode(plan, "B", "R", 1, 0, 0);
+        Assert.Equal("n8", machineId);
+
+        var (added, producerId) = PlanEdits.AddProducerFor(plan, Port("n1", "P"), "B0", "R0", 1, 0, 0);
+        Assert.Equal("n8", producerId);
+        Assert.Contains(new PlanLink(Port("n8", "P"), Port("n1", "P")), added.Links);
+        Assert.Contains(dangling, added.Links);
+        Assert.Equal(2, added.Links.Count);
+    }
+
     // 機械の箱を足す．元の計画は変わらない
     [Fact]
     public void AddMachineNode_AddsNodeAndLeavesOriginalUntouched()

@@ -10,16 +10,23 @@ namespace YuukaDev.FactoryPlanner.Core.Plans;
 /// </summary>
 public static class PlanEdits
 {
-    /// <summary>次の箱の ID．<c>n&lt;数&gt;</c> の形の ID の，数の最大 + 1（1 つも無ければ <c>n1</c>）．</summary>
+    /// <summary>
+    /// 次の箱の ID．箱の ID と線の両端が指す ID のうち，<c>n&lt;数&gt;</c> の形のものの，数の最大 + 1（無ければ <c>n1</c>）．
+    /// 線の端も数えるのは，先の箱が無い線が，新しい箱に勝手につながらないようにするため．
+    /// </summary>
     public static string NewNodeId(Plan plan)
     {
+        var usedIds = plan.Nodes.Select(node => node.Id)
+            .Concat(plan.Links.Select(link => link.From.NodeId))
+            .Concat(plan.Links.Select(link => link.To.NodeId));
+
         // 計画ファイルから来る ID は，数が何桁でもありうるので，あふれない BigInteger で数える．
         var max = BigInteger.Zero;
-        foreach (var node in plan.Nodes)
+        foreach (var id in usedIds)
         {
             // NumberStyles.None は，数字だけを受け付ける（符号や空白があるものは数えない）．
-            if (node.Id.StartsWith('n')
-                && BigInteger.TryParse(node.Id.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            if (id.StartsWith('n')
+                && BigInteger.TryParse(id.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var number))
             {
                 max = BigInteger.Max(max, number);
             }
