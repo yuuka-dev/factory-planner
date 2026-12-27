@@ -686,8 +686,8 @@ public class ExportPumpTests
     {
         using var temp = new TempFolder();
         var options = Options(temp);
-        options.WriteAttempts = 3;
-        options.WriteRetryDelayMilliseconds = 10;
+        options.WriteAttempts = 2;
+        options.WriteRetryDelayMilliseconds = 500;
         var host = new FakeHost();
         var pump = new ExportPump(options, host, new InlineWorker());
         RunToIdle(pump);   // 先に 1 回書いて，初回だけかかる時間（JIT）を，計る区間から外す
@@ -701,8 +701,9 @@ public class ExportPumpTests
         {
             var watch = Stopwatch.StartNew();
             pump.OnFrame(4000);   // InlineWorker なので，この中で試して，あきらめる
-            // 3 回なら 10 ms を 2 回待つ．既定（5 回，200 ms ずつ）なら 800 ms 以上かかる
-            Assert.InRange(watch.ElapsedMilliseconds, 15, 700);
+            // 2 回なら 500 ms を 1 回待つ．回数を無視すると（5 回）2000 ms 以上，待ち時間を無視すると（200 ms）200 ms ほどになる．
+            // 両方を無視した場合（800 ms ほど）は，この範囲では分からない
+            Assert.InRange(watch.ElapsedMilliseconds, 450, 1500);
         }
 
         pump.OnFrame(4000);   // 失敗の知らせを受ける
@@ -855,6 +856,33 @@ public class ExportPumpTests
 
         Assert.Equal(2, host.Errors.Count);
         Assert.True(File.Exists(Path.Combine(DatasetFolder(options), "dataset.json")));
+    }
+
+    // 裏の係が仕事を受け付けずに例外を出しても，OnFrame の外へ出さず，次の変化でやり直す
+    [Fact]
+    public void WorkerPostThrows_DoesNotEscape_AndRetriesOnNextChange()
+    {
+        using var temp = new TempFolder();
+        var options = Options(temp);
+        var host = new FakeHost();
+        var worker = new RefusingWorker { Refuses = true };
+        var pump = new ExportPump(options, host, worker);
+
+        Frames(pump, 10);   // 例外が外へ出れば，ここで落ちる
+
+        Assert.Equal(1, host.ReadCount);
+        var error = Assert.Single(host.Errors);
+        Assert.Equal(WriteFailed, error.Message);
+        Assert.Same(worker.Failure, error.Exception);   // Post の例外を受けられるのは，OnFrame の外側の受け口だけ
+        Assert.True(pump.IsIdle);
+
+        worker.Refuses = false;
+        ChangeAndRun(pump, 1000);
+
+        Assert.Equal(2, host.ReadCount);
+        Assert.True(File.Exists(Path.Combine(DatasetFolder(options), "dataset.json")));
+        Assert.Equal(5, IconFiles(options).Length);   // 1 回目は書けていないので，アイコンもこの回に付く
+        Assert.Single(host.Errors);
     }
 
     // 絵が無いもの（null）も例外でない 1 個なので，続いた数は 0 に戻る

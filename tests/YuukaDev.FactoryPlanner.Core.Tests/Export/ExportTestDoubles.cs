@@ -111,6 +111,26 @@ internal sealed class ManualWorker : IBackgroundWorker
     }
 }
 
+/// <summary>仕事を受け付けずに例外を出すこともできる係．受け付けるときは，その場で動かす．</summary>
+internal sealed class RefusingWorker : IBackgroundWorker
+{
+    /// <summary>真の間は，<see cref="Post"/> が <see cref="Failure"/> を出す．</summary>
+    public bool Refuses { get; set; }
+
+    /// <summary><see cref="Post"/> が出す例外．</summary>
+    public Exception Failure { get; } = new InvalidOperationException("Sample_post");
+
+    public void Post(Action work)
+    {
+        if (Refuses)
+        {
+            throw Failure;
+        }
+
+        work();
+    }
+}
+
 /// <summary>見本の読み取りの結果（架空のデータ）．</summary>
 internal static class ExportSamples
 {
