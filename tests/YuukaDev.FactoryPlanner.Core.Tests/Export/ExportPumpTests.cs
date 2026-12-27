@@ -408,7 +408,7 @@ public class ExportPumpTests
 
     // やめる前に例外でない 1 個があれば，その回はもうやめない（例外，例外，成功の繰り返しでは，やめない）
     [Fact]
-    public void Icons_FailureThenSuccess_ResetsTheStreak()
+    public void Icons_FewFailuresBeforeFirstSuccess_DoNotAbort()
     {
         using var temp = new TempFolder();
         var options = Options(temp);
@@ -933,7 +933,7 @@ public class ExportPumpTests
 
     // 絵が無いもの（null）も例外でない 1 個なので，そのあとはやめない
     [Fact]
-    public void Icons_NullAlsoResetsTheStreak()
+    public void Icons_FewFailuresBeforeFirstNull_DoNotAbort()
     {
         using var temp = new TempFolder();
         var options = Options(temp);
