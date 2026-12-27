@@ -15,7 +15,8 @@ public static class IconStamp
     /// <summary>印のファイルの名前．データセットのフォルダの直下に置く．</summary>
     public const string FileName = "icons.stamp";
 
-    // 印の 1 行目．印の形を変えるときは数字を上げる（前の形の印と一致しなくなり，アイコンが書き直される）．
+    // 印の 1 行目．印の形を変えるときと，絵の描き方（IconRenderer）を変えたときは，数字を上げる
+    // （前の印と一致しなくなり，アイコンが全部描き直される）．上げたら IconStampTests.Compose_Format の期待値も直す．
     private const string Header = "factory-planner-icons 1";
 
     /// <summary>印の中身を作る．MOD を渡す順は，結果に関係しない．</summary>
