@@ -34,7 +34,7 @@ public static class AtomicFile
     /// <param name="path">置き先．フォルダが無ければ作る．</param>
     /// <param name="bytes">中身．</param>
     /// <param name="attempts">合わせて何回まで試すか．1 以下なら 1 回だけ．</param>
-    /// <param name="retryDelayMilliseconds">やり直すまでに待つ時間（ミリ秒）．</param>
+    /// <param name="retryDelayMilliseconds">やり直すまでに待つ時間（ミリ秒）．0 以下なら待たない．</param>
     /// <exception cref="ArgumentException"><paramref name="path"/> が null か空．</exception>
     /// <exception cref="ArgumentNullException"><paramref name="bytes"/> が null．</exception>
     public static void WriteAllBytes(string path, byte[] bytes, int attempts, int retryDelayMilliseconds)
@@ -72,7 +72,11 @@ public static class AtomicFile
                     throw;
                 }
 
-                Thread.Sleep(retryDelayMilliseconds);
+                // 0 以下は待たない（Thread.Sleep は，-1 だと無限に待ち，ほかの負の値だと例外を出す）．
+                if (retryDelayMilliseconds > 0)
+                {
+                    Thread.Sleep(retryDelayMilliseconds);
+                }
             }
         }
     }
@@ -89,7 +93,7 @@ public static class AtomicFile
     /// <param name="path">置き先．フォルダが無ければ作る．</param>
     /// <param name="text">中身．</param>
     /// <param name="attempts">合わせて何回まで試すか．1 以下なら 1 回だけ．</param>
-    /// <param name="retryDelayMilliseconds">やり直すまでに待つ時間（ミリ秒）．</param>
+    /// <param name="retryDelayMilliseconds">やり直すまでに待つ時間（ミリ秒）．0 以下なら待たない．</param>
     /// <exception cref="ArgumentException"><paramref name="path"/> が null か空．</exception>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> が null．</exception>
     public static void WriteAllText(string path, string text, int attempts, int retryDelayMilliseconds)

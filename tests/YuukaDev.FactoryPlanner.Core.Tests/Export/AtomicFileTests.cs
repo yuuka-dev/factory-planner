@@ -162,6 +162,36 @@ public class AtomicFileTests
         Assert.Equal(bytes, File.ReadAllBytes(path));
     }
 
+    // 待つ時間が 0 以下でも，止まったままにならない（待たずにやり直して，最後の失敗を出す）
+    [Theory]
+    [InlineData(-1)]   // Thread.Sleep にそのまま渡すと，無限に待つ値
+    [InlineData(-5)]   // Thread.Sleep にそのまま渡すと，引数の例外になる値
+    [InlineData(0)]
+    public async Task Write_NonPositiveRetryDelay_DoesNotWait(int retryDelayMilliseconds)
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("data.bin");
+        var oldBytes = Encoding.ASCII.GetBytes("Sample_old");
+        File.WriteAllBytes(path, oldBytes);
+        var cancellation = TestContext.Current.CancellationToken;
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var write = Task.Run(
+                () => Assert.Throws<IOException>(() => AtomicFile.WriteAllBytes(
+                    path, Encoding.ASCII.GetBytes("Sample_new"), attempts: 3, retryDelayMilliseconds)),
+                cancellation);
+
+            var finished = await Task.WhenAny(write, Task.Delay(5000, cancellation));
+
+            Assert.True(ReferenceEquals(write, finished), "5 秒たっても戻らない");
+            await write;
+        }
+
+        Assert.Equal(oldBytes, File.ReadAllBytes(path));
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
     // 引数の誤りは，待たずに，そのまま出す
     [Fact]
     public void Write_OtherException_IsNotRetried()
