@@ -14,6 +14,10 @@ public class RecipeCandidatesTests
 
     private static Rational R(long n, long d = 1) => new(n, d);
     private static string[] Ids(ImmutableArray<RecipeCandidate> candidates) => candidates.Select(c => $"{c.Building.Id}/{c.Recipe.Id}").ToArray();
+    private static string[] Ids(ImmutableArray<BuildingRecipe> all) => all.Select(c => $"{c.Building.Id}/{c.Recipe.Id}").ToArray();
+
+    // テストの出力へ写された見本（csproj の設定）
+    private static Dataset Sample() => DatasetReader.Read(Path.Combine(AppContext.BaseDirectory, "sample"));
 
     // 作るレシピ: 解放済みだけ．不明（null）は残す．量が決まっていないものは入れない
     [Fact]
@@ -98,5 +102,73 @@ public class RecipeCandidatesTests
 
         Assert.Equal(["Press/Full"], Ids(RecipeCandidates.Consumers(data, "A", unlockedOnly: false)));
         Assert.Equal(["Press/Full"], Ids(RecipeCandidates.Producers(data, "B", unlockedOnly: false)));
+    }
+
+    // 解放済みだけ: 解放されていないと分かっている建物とレシピを外す．並びはデータセットの中の順
+    [Fact]
+    public void All_UnlockedOnly_SkipsLockedBuildingsAndRecipes()
+    {
+        var all = RecipeCandidates.All(Sample(), unlockedOnly: true);
+
+        Assert.Equal(
+            [
+                "SampleSmelter/SampleSmeltOre",
+                "SampleCaster/SampleCastPlate",
+                "SampleBench/SamplePartFromPlate",
+                "SampleVent/SampleVentFume",
+                "SampleBoiler/SampleBoil",
+                "SampleTurbine/SampleSpin",
+                "SampleDynamo/SampleGenerate",
+                "SampleMixer/SampleMixGel",
+            ],
+            Ids(all));
+    }
+
+    // 解放済みに絞らないときは，全部の組がデータセットの中の順で出る
+    [Fact]
+    public void All_IncludingLocked_ListsEverythingInDatasetOrder()
+    {
+        var all = RecipeCandidates.All(Sample(), unlockedOnly: false);
+
+        Assert.Equal(
+            [
+                "SampleSmelter/SampleSmeltOre",
+                "SampleSmelter/SampleSmeltOreRich",
+                "SampleCaster/SampleCastPlate",
+                "SampleBench/SamplePartFromPlate",
+                "SampleVent/SampleVentFume",
+                "SampleBoiler/SampleBoil",
+                "SampleTurbine/SampleSpin",
+                "SampleDynamo/SampleGenerate",
+                "SampleMixer/SampleMixGel",
+                "SampleLab/SampleRefinePart",
+            ],
+            Ids(all));
+    }
+
+    // 建物が解放されていないと分かっているときは，中のレシピが解放済みでも外す
+    [Fact]
+    public void All_UnlockedOnly_SkipsLockedBuildingEvenIfItsRecipeIsUnlocked()
+    {
+        var data = TestData.MakeDataset(
+            TestData.MakeBuilding("Lab", 1, TestData.MakeRecipe("Open", 600, "", "X:1")) with { IsUnlocked = false },
+            TestData.MakeBuilding("Shop", 1, TestData.MakeRecipe("Also", 600, "", "X:1")));
+
+        Assert.Equal(["Shop/Also"], Ids(RecipeCandidates.All(data, unlockedOnly: true)));
+        Assert.Equal(["Lab/Open", "Shop/Also"], Ids(RecipeCandidates.All(data, unlockedOnly: false)));
+    }
+
+    // 解放されたかどうかが書いていない（不明の）建物とレシピは，絞っても外さない
+    [Fact]
+    public void All_UnknownUnlockState_IsKept()
+    {
+        var data = TestData.MakeDataset(
+            TestData.MakeBuilding("Zeta", 1,
+                    TestData.MakeRecipe("Z2", 600, "", "X:1", unlocked: null),
+                    TestData.MakeRecipe("Z1", 600, "", "X:1"))
+                with { IsUnlocked = null },
+            TestData.MakeBuilding("Alpha", 1, TestData.MakeRecipe("A1", 600, "", "X:1", unlocked: null)));
+
+        Assert.Equal(["Zeta/Z2", "Zeta/Z1", "Alpha/A1"], Ids(RecipeCandidates.All(data, unlockedOnly: true)));
     }
 }
