@@ -2,17 +2,17 @@ namespace YuukaDev.FactoryPlanner.Core.Tests;
 
 public class PlanFileTests
 {
-    // 設計書「計画ファイル」の例
+    // 設計書「計画ファイル」の例と同じ形（ID は架空のもの）
     private const string SpecExample = """
         {
           "formatVersion": 1,
           "dataset": { "gameName": "<ゲーム名>" },
           "nodes": [
-            { "id": "n1", "kind": "machine", "building": "SmeltingFurnaceT1", "recipe": "IronSmeltingT1Coal", "count": 2, "x": 252, "y": 40 },
-            { "id": "n2", "kind": "manual", "title": "鉱山", "inputs": [], "outputs": [ { "product": "Product_IronOre", "perMonth": 60 } ], "x": 16, "y": 74 }
+            { "id": "n1", "kind": "machine", "building": "SampleSmelter", "recipe": "SampleSmeltOre", "count": 2, "x": 252, "y": 40 },
+            { "id": "n2", "kind": "manual", "title": "鉱山", "inputs": [], "outputs": [ { "product": "Sample_Ore", "perMonth": 60 } ], "x": 16, "y": 74 }
           ],
           "links": [
-            { "from": { "node": "n2", "product": "Product_IronOre" }, "to": { "node": "n1", "product": "Product_IronOre" } }
+            { "from": { "node": "n2", "product": "Sample_Ore" }, "to": { "node": "n1", "product": "Sample_Ore" } }
           ],
           "view": { "x": 0, "y": 0, "zoom": 1 }
         }
@@ -28,13 +28,131 @@ public class PlanFileTests
         var doc = PlanFile.Deserialize(SpecExample);
         Assert.Equal("<ゲーム名>", doc.DatasetGameName);
         Assert.Equal(new PlanView(0, 0, 1), doc.View);
-        Assert.Equal(new MachineNode("n1", "SmeltingFurnaceT1", "IronSmeltingT1Coal", 2, 252, 40), doc.Plan.FindNode("n1"));
+        Assert.Equal(new MachineNode("n1", "SampleSmelter", "SampleSmeltOre", 2, 252, 40), doc.Plan.FindNode("n1"));
         var manual = Assert.IsType<ManualNode>(doc.Plan.FindNode("n2"));
         Assert.Equal("鉱山", manual.Title);
         Assert.Empty(manual.Inputs);
-        Assert.Equal(new ManualItem("Product_IronOre", 60m), Assert.Single(manual.Outputs));
+        Assert.Equal(new ManualItem("Sample_Ore", 60m), Assert.Single(manual.Outputs));
         Assert.Equal((16d, 74d), (manual.X, manual.Y));
-        Assert.Equal(new PlanLink(new PortRef("n2", "Product_IronOre"), new PortRef("n1", "Product_IronOre")), Assert.Single(doc.Plan.Links));
+        Assert.Equal(new PlanLink(new PortRef("n2", "Sample_Ore"), new PortRef("n1", "Sample_Ore")), Assert.Single(doc.Plan.Links));
+    }
+
+    // 知らない項目（根，機械の箱，手入力の箱とその行，線，view）は無視し，足していないファイルと同じに開く
+    [Fact]
+    public void Deserialize_IgnoresUnknownProperties()
+    {
+        var plain = PlanFile.Deserialize("""
+            { "formatVersion": 1, "dataset": { "gameName": "G" },
+              "nodes": [ { "id": "n1", "kind": "machine", "building": "B", "recipe": "R", "count": 2, "x": 1, "y": 2 },
+                         { "id": "n2", "kind": "manual", "title": "T", "inputs": [ { "product": "P", "perMonth": 3 } ], "outputs": [ { "product": "Q", "perMonth": 4 } ], "x": 5, "y": 6 } ],
+              "links": [ { "from": { "node": "n2", "product": "Q" }, "to": { "node": "n1", "product": "Q" } } ],
+              "view": { "x": 7, "y": 8, "zoom": 2 } }
+            """);
+        var withUnknown = PlanFile.Deserialize("""
+            { "future": { "a": [1] }, "formatVersion": 1, "dataset": { "gameName": "G" },
+              "nodes": [ { "id": "n1", "kind": "machine", "building": "B", "recipe": "R", "count": 2, "x": 1, "y": 2, "future": { "a": [1] } },
+                         { "id": "n2", "kind": "manual", "title": "T", "inputs": [ { "product": "P", "perMonth": 3, "future": 1 } ], "outputs": [ { "product": "Q", "perMonth": 4, "future": "a" } ], "x": 5, "y": 6, "future": null } ],
+              "links": [ { "from": { "node": "n2", "product": "Q" }, "to": { "node": "n1", "product": "Q" }, "future": true } ],
+              "view": { "x": 7, "y": 8, "zoom": 2, "future": [] } }
+            """);
+
+        // 書き直した文字列には，読んだ中身（ゲーム名，箱と行，線，view）が全部出る
+        Assert.Equal(PlanFile.Serialize(plain), PlanFile.Serialize(withUnknown));
+        Assert.Equal(2, withUnknown.Plan.Nodes.Count);
+        Assert.Single(withUnknown.Plan.Links);
+    }
+
+    // view が無ければ既定の見え方，nodes が無ければ箱なし，links が無ければ線なし
+    [Fact]
+    public void Deserialize_MissingViewNodesAndLinks_AreDefaults()
+    {
+        var doc = PlanFile.Deserialize("""{ "formatVersion": 1 }""");
+
+        Assert.Equal(PlanView.Default, doc.View);
+        Assert.Empty(doc.Plan.Nodes);
+        Assert.Empty(doc.Plan.Links);
+    }
+
+    // 書く項目の順（根，機械の箱，手入力の箱と行，知らない kind の箱，線，view）と書き方を，全文で確かめる
+    [Fact]
+    public void Serialize_WholeDocument()
+    {
+        var plan = new Plan(
+            ImmutableList.Create<PlanNode>(
+                new MachineNode("n1", "SampleSmelter", "SampleSmeltOre", 2, 252, 40),
+                new ManualNode("n2", "鉱山", [new ManualItem("Sample_Fuel", 4m)], [new ManualItem("Sample_Ore", 60.5m)], 16, 74.5),
+                new UnknownNode("g1", "group", """{ "kind": "group", "y": 2, "id": "g1", "note": "メモ", "children": [1, 2] }""", 5, 6)),
+            ImmutableList.Create(new PlanLink(new PortRef("n2", "Sample_Ore"), new PortRef("n1", "Sample_Ore"))));
+
+        // 知らない kind の箱は元の順のまま．y は元の場所で置き換え，元に無い x は末尾に足す
+        var expected = """
+            {
+              "formatVersion": 1,
+              "dataset": {
+                "gameName": "見本の工場"
+              },
+              "nodes": [
+                {
+                  "id": "n1",
+                  "kind": "machine",
+                  "building": "SampleSmelter",
+                  "recipe": "SampleSmeltOre",
+                  "count": 2,
+                  "x": 252,
+                  "y": 40
+                },
+                {
+                  "id": "n2",
+                  "kind": "manual",
+                  "title": "鉱山",
+                  "inputs": [
+                    {
+                      "product": "Sample_Fuel",
+                      "perMonth": 4
+                    }
+                  ],
+                  "outputs": [
+                    {
+                      "product": "Sample_Ore",
+                      "perMonth": 60.5
+                    }
+                  ],
+                  "x": 16,
+                  "y": 74.5
+                },
+                {
+                  "kind": "group",
+                  "y": 6,
+                  "id": "g1",
+                  "note": "メモ",
+                  "children": [
+                    1,
+                    2
+                  ],
+                  "x": 5
+                }
+              ],
+              "links": [
+                {
+                  "from": {
+                    "node": "n2",
+                    "product": "Sample_Ore"
+                  },
+                  "to": {
+                    "node": "n1",
+                    "product": "Sample_Ore"
+                  }
+                }
+              ],
+              "view": {
+                "x": 12.5,
+                "y": -3,
+                "zoom": 0.75
+              }
+            }
+            """.ReplaceLineEndings("\n") + "\n";
+
+        Assert.Equal(expected, PlanFile.Serialize(new PlanDocument(plan, "見本の工場", new PlanView(12.5, -3, 0.75))));
     }
 
     // 書いて読むと同じ（もう一度書いた文字列が同じ）
@@ -111,6 +229,11 @@ public class PlanFileTests
     [InlineData("""{ "formatVersion": 1, "nodes": [ { "id": "n1", "kind": "manual", "outputs": [ { "perMonth": 1 } ] } ] }""")]                       // product が無い
     [InlineData("""{ "formatVersion": 1, "nodes": [ { "id": "n1", "kind": "x" }, { "id": "n1", "kind": "x" } ] }""")]                                 // 同じ id
     [InlineData("""{ "formatVersion": 1, "links": [ { "from": { "node": "n1" }, "to": { "node": "n2", "product": "P" } } ] }""")]                     // 線の製品が無い
+    [InlineData("""{ "formatVersion": 1, "nodes": [ { "id": "n1", "kind": "machine", "building": "B", "count": 1 } ] }""")]                           // recipe が無い
+    [InlineData("""{ "formatVersion": 1, "nodes": [ { "id": "n1", "kind": "machine", "building": "B", "recipe": "R" } ] }""")]                        // count が無い
+    [InlineData("""{ "formatVersion": 1, "nodes": [ { "id": "n1", "kind": "manual", "outputs": [ { "product": "P" } ] } ] }""")]                      // perMonth が無い
+    [InlineData("""{ "formatVersion": 1, "links": [ { "from": { "product": "P" }, "to": { "node": "n2", "product": "P" } } ] }""")]                   // 線の from.node が無い
+    [InlineData("""{ "formatVersion": 1, "links": [ { "from": { "node": "n1", "product": "P" } } ] }""")]                                             // 線の to が無い
     public void Deserialize_InvalidContent(string json) => Assert.Equal(PlanFileError.InvalidContent, ErrorOf(json));
 
     // 無い項目は，既定の値になる
@@ -270,11 +393,27 @@ public class PlanFileTests
             ImmutableList.Create<PlanNode>(
                 new MachineNode("n1", "B", "R", 1, double.NaN, double.PositiveInfinity),
                 new ManualNode("n2", "", ImmutableList<ManualItem>.Empty, ImmutableList<ManualItem>.Empty, double.NegativeInfinity, 5),
-                new UnknownNode("g1", "group", """{ "id": "g1", "kind": "group", "x": 1, "y": 2 }""", double.NaN, 7)),
+                new UnknownNode("g1", "group", """{ "id": "g1", "kind": "group", "x": 1, "y": 2 }""", double.NaN, 7),
+                // 手入力の箱と知らない kind の箱の，y の側も有限でない数にする
+                new ManualNode("n3", "", ImmutableList<ManualItem>.Empty, ImmutableList<ManualItem>.Empty, 8, double.NaN),
+                new UnknownNode("g2", "group", """{ "id": "g2", "kind": "group", "x": 1, "y": 2 }""", 9, double.NegativeInfinity)),
             ImmutableList<PlanLink>.Empty);
         var view = new PlanView(double.NaN, double.PositiveInfinity, double.NaN);
 
-        var again = PlanFile.Deserialize(PlanFile.Serialize(new PlanDocument(plan, null, view)));
+        var json = PlanFile.Serialize(new PlanDocument(plan, null, view));
+
+        // 読むときの既定が誤りを隠さないように，書いた中身そのものを確かめる（項目を省くのも，zoom を 0 にするのも誤り）
+        using var parsed = JsonDocument.Parse(json);
+        var writtenView = parsed.RootElement.GetProperty("view");
+        Assert.Equal(1, writtenView.GetProperty("zoom").GetDouble());
+        Assert.Equal(0, writtenView.GetProperty("x").GetDouble());
+        Assert.Equal(0, writtenView.GetProperty("y").GetDouble());
+        Assert.Equal(
+            [(0d, 0d), (0d, 5d), (0d, 7d), (8d, 0d), (9d, 0d)],
+            parsed.RootElement.GetProperty("nodes").EnumerateArray()
+                .Select(node => (node.GetProperty("x").GetDouble(), node.GetProperty("y").GetDouble())));
+
+        var again = PlanFile.Deserialize(json);
 
         var machine = Assert.IsType<MachineNode>(again.Plan.FindNode("n1"));
         var manual = Assert.IsType<ManualNode>(again.Plan.FindNode("n2"));

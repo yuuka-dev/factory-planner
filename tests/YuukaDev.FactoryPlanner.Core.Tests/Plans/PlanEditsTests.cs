@@ -45,6 +45,15 @@ public class PlanEditsTests
         Assert.Equal(2, added.Links.Count);
     }
 
+    // 先の箱が無い線の，入口の側だけが指す ID も，新しい箱に使わない
+    [Fact]
+    public void NewNodeId_SkipsIdsReferencedOnlyByTheInputEnd()
+    {
+        var dangling = new PlanLink(Port("n1", "P"), Port("n7", "P"));
+        var plan = new Plan(ImmutableList.Create<PlanNode>(new MachineNode("n1", "B", "R", 1, 0, 0)), ImmutableList.Create(dangling));
+        Assert.Equal("n8", PlanEdits.NewNodeId(plan));
+    }
+
     // 機械の箱を足す．元の計画は変わらない
     [Fact]
     public void AddMachineNode_AddsNodeAndLeavesOriginalUntouched()
@@ -88,6 +97,17 @@ public class PlanEditsTests
         Assert.Throws<ArgumentException>(() => PlanEdits.AddLink(plan, Port("n1", "P"), Port("n2", "P")));
     }
 
+    // ID の大文字と小文字は区別する（箱の ID も，製品の ID も）
+    [Fact]
+    public void CanAddLink_IsCaseSensitive()
+    {
+        var plan = Chain();
+        Assert.False(PlanEdits.CanAddLink(plan, Port("n1", "x"), Port("n3", "X")));      // 製品が違う
+        Assert.False(PlanEdits.CanAddLink(plan, Port("N1", "X"), Port("n3", "X")));      // 箱が無い
+        Assert.False(PlanEdits.CanAddLink(plan, Port("n1", "X"), Port("N3", "X")));
+        Assert.True(PlanEdits.CanAddLink(plan, Port("n1", "p"), Port("n2", "p")));       // n1:P → n2:P とは別の線
+    }
+
     // 箱を消すと，つながっていた線も消える．ほかは残る
     [Fact]
     public void RemoveNodes_AlsoRemovesAttachedLinks()
@@ -98,6 +118,45 @@ public class PlanEditsTests
 
         var plan2 = PlanEdits.RemoveNodes(Chain(), ["n3"]);
         Assert.Equal(new PlanLink(Port("n1", "P"), Port("n2", "P")), Assert.Single(plan2.Links));
+    }
+
+    // 消す ID に計画に無いものが混ざっていても，その ID を指す線は残る
+    [Fact]
+    public void RemoveNodes_UnknownId_KeepsLinksPointingToIt()
+    {
+        var chain = Chain();
+        var dangling = new PlanLink(Port("n1", "P"), Port("gone", "P"));
+        var plan = chain with { Links = chain.Links.Add(dangling) };
+
+        var removed = PlanEdits.RemoveNodes(plan, ["n3", "gone"]);
+
+        Assert.Equal([new PlanLink(Port("n1", "P"), Port("n2", "P")), dangling], removed.Links);
+    }
+
+    // いまと同じ位置へ動かしても，何も変わらない（同じインスタンスを返す）
+    [Fact]
+    public void MoveNodes_ToTheSamePosition_ReturnsTheSameInstance()
+    {
+        var plan = Chain();
+        Assert.Same(plan, PlanEdits.MoveNodes(plan, new Dictionary<string, (double, double)> { ["n2"] = (100, 0) }));
+    }
+
+    // 手入力の箱を同じ中身に書き換えても（行のリストが別のインスタンスでも），同じインスタンスを返す
+    [Fact]
+    public void UpdateManualNode_WithTheSameContent_ReturnsTheSameInstance()
+    {
+        var (plan, m) = PlanEdits.AddManualNode(Chain(), "外", [new ManualItem("Q", 5m)], [new ManualItem("P", 10m)], 0, 0);
+        Assert.Same(plan, PlanEdits.UpdateManualNode(plan, m, "外", [new ManualItem("Q", 5m)], [new ManualItem("P", 10m)]));
+    }
+
+    // 手入力の箱の書き換えでも，手入力の箱で入れるときも，負の量は断る
+    [Fact]
+    public void UpdateManualNodeAndAddManualSourceFor_NegativeQuantity_Throw()
+    {
+        var (plan, m) = PlanEdits.AddManualNode(Chain(), "外", [], [], 0, 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlanEdits.UpdateManualNode(plan, m, "外", [new ManualItem("Q", -1m)], []));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlanEdits.UpdateManualNode(plan, m, "外", [], [new ManualItem("P", -1m)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlanEdits.AddManualSourceFor(plan, Port("n1", "A"), "外から", -1m, 0, 0));
     }
 
     // 何も変わらないときは，同じインスタンスを返す
@@ -176,6 +235,7 @@ public class PlanEditsTests
         Assert.Throws<ArgumentException>(() => PlanEdits.AddProducerFor(Chain(), Port("no-such", "A"), "B0", "R0", 1, 0, 0));
     }
 
+    // 候補から足す（使う側）: 箱と，出口からその箱の入口への線が足される
     [Fact]
     public void AddConsumerFor_AddsNodeAndLinkTogether()
     {
@@ -184,6 +244,7 @@ public class PlanEditsTests
         Assert.IsType<MachineNode>(plan.FindNode(id));
     }
 
+    // 手入力の箱で入れる: 出口の行を 1 つ持つ箱と，入口への線が足される
     [Fact]
     public void AddManualSourceFor_AddsManualNodeWithOneOutputAndLink()
     {

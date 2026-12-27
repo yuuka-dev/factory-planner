@@ -157,6 +157,36 @@ public class PlanHistoryTests
         Assert.False(history.IsDirty);
     }
 
+    // 戻したあとに，いまの計画と同じインスタンスを渡しても，やり直しは残り，Changed も上がらない
+    [Fact]
+    public void Apply_CurrentInstanceAfterUndo_KeepsRedo()
+    {
+        var a = TwoNodes();
+        var history = new PlanHistory(a);
+        history.Apply(PlanEdits.SetCount(a, "n1", 2));
+        history.Undo();
+        var raised = 0;
+        history.Changed += (_, _) => raised++;
+
+        history.Apply(history.Current);
+
+        Assert.True(history.CanRedo);
+        Assert.Equal(0, raised);
+    }
+
+    // 履歴も変更も無い状態で別の計画を開くと，変わるのは Current だけでも，Changed が 1 回上がる
+    [Fact]
+    public void Reset_ToAnotherPlanWithoutHistory_RaisesChanged()
+    {
+        var history = new PlanHistory(Plan.Empty);
+        var raised = 0;
+        history.Changed += (_, _) => raised++;
+
+        history.Reset(TwoNodes());
+
+        Assert.Equal(1, raised);
+    }
+
     // 変わったときにだけ，Changed が上がる
     [Fact]
     public void Changed_IsRaisedOnEveryChange()
