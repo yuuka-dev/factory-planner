@@ -582,7 +582,7 @@ public sealed class EditorEditingTests
         return clicked;
     }
 
-    private static PlanLink MeltLink(string fromId, string toId) =>
+    internal static PlanLink MeltLink(string fromId, string toId) =>
         new(new PortRef(fromId, "Sample_Melt"), new PortRef(toId, "Sample_Melt"));
 
     private static (double X, double Y) PositionOf(PlannerState state, string id)

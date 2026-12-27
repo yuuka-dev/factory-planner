@@ -4,6 +4,7 @@ using System.Windows.Input;
 using YuukaDev.FactoryPlanner.App.Mvvm;
 using YuukaDev.FactoryPlanner.App.State;
 using YuukaDev.FactoryPlanner.Core.Calculation;
+using YuukaDev.FactoryPlanner.Core.Datasets;
 using YuukaDev.FactoryPlanner.Core.Plans;
 
 namespace YuukaDev.FactoryPlanner.App.Editor;
@@ -28,6 +29,8 @@ internal sealed class EditorViewModel : ObservableObject
         RemoveLinkCommand = new RelayCommand<LinkViewModel>(RemoveLink);
         DisconnectPortCommand = new RelayCommand<PortViewModel>(DisconnectPort);
         DeleteSelectionCommand = new RelayCommand(DeleteSelection);
+        Candidates = new CandidatesViewModel(state, this);
+        PortClicked += Candidates.Open;
         state.Refreshed += reason => Rebuild(startOver: reason.HasFlag(RefreshReason.Dataset));
         Rebuild(startOver: true);
     }
@@ -52,6 +55,9 @@ internal sealed class EditorViewModel : ObservableObject
 
     /// <summary>引いている途中の線．</summary>
     public PendingLinkViewModel Pending { get; }
+
+    /// <summary>丸を押したときの候補．</summary>
+    public CandidatesViewModel Candidates { get; }
 
     /// <summary>箱のドラッグが終わった（引数なし）．</summary>
     public ICommand DragCompletedCommand { get; }
@@ -120,10 +126,7 @@ internal sealed class EditorViewModel : ObservableObject
             return null;
         }
 
-        var place = PlaceForNewNode(NodePlacement.EstimateSize(
-            PortLookup.RecipePorts(recipe, PortDirection.Input, 1).Length,
-            PortLookup.RecipePorts(recipe, PortDirection.Output, 1).Length,
-            hints: 0));
+        var place = PlaceForNewNode(EstimateMachineSize(recipe));
         return AddAndSelect(PlanEdits.AddMachineNode(_state.Plan, buildingId, recipeId, count: 1, place.X, place.Y));
     }
 
@@ -155,6 +158,12 @@ internal sealed class EditorViewModel : ObservableObject
             SelectedNodes.Add(found);
         }
     }
+
+    /// <summary>これから足す機械の箱の大きさ（ヒントはまだ無い）．</summary>
+    internal static Size EstimateMachineSize(Recipe recipe) => NodePlacement.EstimateSize(
+        PortLookup.RecipePorts(recipe, PortDirection.Input, 1).Length,
+        PortLookup.RecipePorts(recipe, PortDirection.Output, 1).Length,
+        hints: 0);
 
     private Point PlaceForNewNode(Size size) =>
         NodePlacement.Centered(ViewportLocation, ViewportSize, size, OccupiedRects());
