@@ -1486,4 +1486,4 @@ $dll = [IO.File]::ReadAllBytes('mod\FactoryPlannerExport\bin\Release\net48\Facto
 9. ロードにかかる時間が，目立って伸びない（報告の「読み取り」の ms を見る）．
 10. 報告の「入れていない建物の型」を見て，入れたいものがあるかを決める（農場，研究所など）．
 
-最後のレビューのあとに，MOD のコード（`GameReader.cs`）を直した（読み取りの失敗をゲームのログにも書く／発電まわりを型ごとに読む／名前の無いレシピの英語名を取りに行かない）．上の Task 5 のコードブロックは直す前のもの．今のソースが正しい．
+最後のレビューのあとに，MOD のコード（`GameReader.cs`）を直した（読み取りの失敗をゲームのログにも書く／発電まわりを型ごとに読む／名前の無いレシピの英語名を取りに行かない）．上の Task 5 のコードブロックは直す前のもの．今のソースが正しい． アイコンの打ち切りの決まりも変えた: 上の「例外が 10 回続いたら，その回のアイコンをやめる」「例外でなかった 1 個で，続いた数は 0 に戻る」は古く，今は「その回にまだ 1 つも描けていないうちだけ，例外が 50 回続いたらやめる（1 つでも描けた回は，残りを全部試す）」．テストの名前 `Icons_FailureThenSuccess_ResetsTheStreak`・`Icons_NullAlsoResetsTheStreak` は，`Icons_FewFailuresBeforeFirstSuccess_DoNotAbort`・`Icons_FewFailuresBeforeFirstNull_DoNotAbort` に変えた．アイコンの回を丸ごと飛ばしたとき（古い印を消せない，など）は，報告に加えて，ゲームのログにも 1 行出す．
