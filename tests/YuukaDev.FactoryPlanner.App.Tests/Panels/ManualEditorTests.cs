@@ -351,6 +351,31 @@ public sealed class ManualEditorTests
         Assert.Equal(["Sample_Fuel", "Sample_Ore"], result.Outputs.Select(item => item.ProductId).ToArray());
     }
 
+    // 箱にあった題は，変えなければ，前後の空白もそのまま返す（開いた計画を，黙って書き換えない）．変えたら，空白を除く．
+    [Fact]
+    public void Result_UntouchedTitle_KeepsItsSpaces()
+    {
+        var editor = Create(Node(" 買う ", outputs: "Sample_Ore:60"));
+
+        Assert.Equal(" 買う ", editor.Result()!.Title);
+
+        editor.Title = "  売る  ";
+        Assert.Equal("売る", editor.Result()!.Title);
+
+        editor.Title = " 買う ";
+        Assert.Equal(" 買う ", editor.Result()!.Title);
+    }
+
+    // 題に空白のある箱でも，何も触らずに決定した結果を当てると，計画は変わらない．
+    [Fact]
+    public void Result_UntouchedTitleWithSpaces_LeavesPlanUnchanged()
+    {
+        var (plan, id) = Plans.Manual(Plan.Empty, " 買う ", outputs: "Sample_Ore:60");
+        var result = Create((ManualNode)plan.FindNode(id)!).Result()!;
+
+        Assert.Same(plan, PlanEdits.UpdateManualNode(plan, id, result.Title, result.Inputs, result.Outputs));
+    }
+
     // 題は空でもよい．
     [Fact]
     public void Result_EmptyTitle_IsAllowed()

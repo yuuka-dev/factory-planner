@@ -83,6 +83,9 @@ internal sealed class ManualEditorViewModel : ObservableObject
     // 全部の製品と，その検索の対象の文字（名前と ID）．
     private readonly ImmutableArray<(ProductChoice Choice, string Haystack)> _all;
 
+    // 箱にあった題．新しい箱には無い．
+    private readonly string? _loadedTitle;
+
     private string _title;
     private string _searchText = "";
     private bool _canAccept;
@@ -91,7 +94,8 @@ internal sealed class ManualEditorViewModel : ObservableObject
     public ManualEditorViewModel(PlannerState state, ManualNode? node)
     {
         _state = state;
-        _title = node?.Title ?? state.Loc["node.manual.defaultTitle"];
+        _loadedTitle = node?.Title;
+        _title = _loadedTitle ?? state.Loc["node.manual.defaultTitle"];
         Inputs = Load(node?.Inputs);
         Outputs = Load(node?.Outputs);
         Inputs.CollectionChanged += (_, _) => UpdateCanAccept();
@@ -157,9 +161,12 @@ internal sealed class ManualEditorViewModel : ObservableObject
     /// <summary>全部の行の量が決まるか（決定できるか）．</summary>
     public bool CanAccept => _canAccept;
 
-    /// <summary>「決定」で受け取る結果．<see cref="CanAccept"/> が偽なら null．</summary>
+    /// <summary>
+    /// 「決定」で受け取る結果．<see cref="CanAccept"/> が偽なら null．
+    /// 題は，箱にあったときのままなら，そのまま返す（開いた計画の中身を，黙って書き換えないため）．変えていれば，前後の空白を除く．
+    /// </summary>
     public ManualEdit? Result() =>
-        CanAccept ? new ManualEdit(Title.Trim(), ToItems(Inputs), ToItems(Outputs)) : null;
+        CanAccept ? new ManualEdit(Title == _loadedTitle ? Title : Title.Trim(), ToItems(Inputs), ToItems(Outputs)) : null;
 
     // 量が決まることを確かめた行を，計画の行にする．
     private static ImmutableList<ManualItem> ToItems(IEnumerable<ManualRowViewModel> rows) =>
