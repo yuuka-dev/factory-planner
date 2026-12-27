@@ -689,7 +689,7 @@ public class ExportPumpTests
         using var temp = new TempFolder();
         var options = Options(temp);
         options.WriteAttempts = 2;
-        options.WriteRetryDelayMilliseconds = 500;
+        options.WriteRetryDelayMilliseconds = 1500;
         var host = new FakeHost();
         var pump = new ExportPump(options, host, new InlineWorker());
         RunToIdle(pump);   // 先に 1 回書いて，初回だけかかる時間（JIT）を，計る区間から外す
@@ -703,9 +703,9 @@ public class ExportPumpTests
         {
             var watch = Stopwatch.StartNew();
             pump.OnFrame(4000);   // InlineWorker なので，この中で試して，あきらめる
-            // 2 回なら 500 ms を 1 回待つ．回数を無視すると（5 回）2000 ms 以上，待ち時間を無視すると（200 ms）200 ms ほどになる．
-            // 両方を無視した場合（800 ms ほど）は，この範囲では分からない
-            Assert.InRange(watch.ElapsedMilliseconds, 450, 1500);
+            // 2 回なら 1500 ms を 1 回待つ．回数を無視すると（5 回）6000 ms，待ち時間を無視すると（200 ms）200 ms ほど，
+            // 両方を無視すると（5 回・200 ms）800 ms ほどになり，どれもこの範囲に入らない
+            Assert.InRange(watch.ElapsedMilliseconds, 1300, 3000);
         }
 
         pump.OnFrame(4000);   // 失敗の知らせを受ける
