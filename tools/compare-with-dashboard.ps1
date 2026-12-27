@@ -99,7 +99,10 @@ foreach ($machine in $dashboard.machines) {
     [void]$machineIds.Add($machine.id)
 
     if (-not $buildings.ContainsKey($machine.id)) {
-        if ($machine.isUnlocked) {
+        if (@($machine.recipes | Where-Object { $null -ne $_ }).Count -eq 0) {
+            # 相手は全部の機械を返すが，レシピの無い建物は決まりで dataset.json に入らないので，不一致にはしない
+            $unsure.Add("確認が要る: 機械 $($machine.id): dataset.json に建物がありません（相手のレシピが 0 件）")
+        } elseif ($machine.isUnlocked) {
             $mismatches.Add("不一致: 機械 $($machine.id): dataset.json に建物がありません（相手では解放済み）")
         } else {
             # 使えなくなった機械は dataset.json に入らないので，不一致にはしない
@@ -114,18 +117,30 @@ foreach ($machine in $dashboard.machines) {
         $mismatches.Add("不一致: 機械 $($machine.id): isUnlocked が違います（相手 $($machine.isUnlocked)，dataset.json $($building.isUnlocked)）")
     }
     $recipes = ConvertTo-IdMap $building.recipes
-    $recipeIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $recipeIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)   # 相手の，付け替えた後の ID
+    $renamedCount = 0
 
     foreach ($theirs in $machine.recipes) {
-        [void]$recipeIds.Add($theirs.id)
-        $label = "不一致: 機械 $($machine.id)，レシピ $($theirs.id):"
-        if (-not $recipes.ContainsKey($theirs.id)) {
+        # dataset.json を組み立てる側（DatasetAssembler）と同じ付け替え:
+        # ID が空なら建物の ID．同じ建物の中で重なったら，使っていない ~2，~3… を順に当てる
+        $theirId = [string]$theirs.id
+        $baseId = if ($theirId.Length -gt 0) { $theirId } else { [string]$machine.id }
+        $pairId = $baseId
+        for ($number = 2; -not $recipeIds.Add($pairId); $number++) {
+            $pairId = "${baseId}~$number"
+        }
+        if ($pairId -cne $theirId) {
+            $renamedCount++
+        }
+
+        $label = "不一致: 機械 $($machine.id)，レシピ ${pairId}:"
+        if (-not $recipes.ContainsKey($pairId)) {
             $mismatches.Add("$label dataset.json にレシピがありません")
             continue
         }
 
         $recipeCount++
-        $ours = $recipes[$theirs.id]
+        $ours = $recipes[$pairId]
         if ($theirs.durationTicks -ne $ours.durationTicks) {
             $mismatches.Add("$label durationTicks が違います（相手 $($theirs.durationTicks)，dataset.json $($ours.durationTicks)）")
         }
@@ -154,6 +169,10 @@ foreach ($machine in $dashboard.machines) {
         if (-not $recipeIds.Contains($id)) {
             $mismatches.Add("不一致: 機械 $($machine.id)，レシピ ${id}: 相手にレシピがありません")
         }
+    }
+
+    if ($renamedCount -gt 0) {
+        $unsure.Add("確認が要る: 機械 $($machine.id): 相手のレシピの ID を付け替えて比べました（$renamedCount 件）")
     }
 }
 
