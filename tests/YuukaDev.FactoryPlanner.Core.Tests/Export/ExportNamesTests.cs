@@ -26,6 +26,12 @@ public class ExportNamesTests
     [InlineData("nul", "_nul")]
     [InlineData("COM1", "_COM1")]
     [InlineData("LPT9.txt", "_LPT9.txt")]
+    [InlineData("COM0", "_COM0")]
+    [InlineData("lpt0.txt", "_lpt0.txt")]
+    [InlineData("COM\u00b9", "_COM\u00b9")]           // 上付きの 1・2・3 も，数字と同じ扱いの予約名
+    [InlineData("com\u00b2.log", "_com\u00b2.log")]
+    [InlineData("LPT\u00b3", "_LPT\u00b3")]
+    [InlineData("COM10", "COM10")]                    // 2 桁は予約名ではない
     [InlineData("console", "console")]
     [MemberData(nameof(LongGameNames))]
     public void FolderNameFor_MakesSafeFolderName(string gameName, string expected) =>
