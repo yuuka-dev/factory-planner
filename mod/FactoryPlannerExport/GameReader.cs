@@ -50,7 +50,7 @@ internal sealed class GameReader
 
     /// <summary>
     /// いまのゲームの値を読む．機械を読めなければ，例外を出す（その回の書き出しをあきらめる）．
-    /// ほかの項目は，読めなかったことを <see cref="RawSnapshot.Notes"/> に書いて続ける．
+    /// ほかの項目は，読めなかったことを <see cref="RawSnapshot.Notes"/> に書いて続ける（ゲームのログにも書く）．
     /// </summary>
     public RawSnapshot Read()
     {
@@ -65,7 +65,10 @@ internal sealed class GameReader
         Step("ゲームの版", ReadGameVersion);
         Step("表示言語", ReadLanguage);
         ReadMachines(protos);
-        Step("発電まわりの建物", () => ReadPowerBuildings(protos));
+        Step("原子炉", () => ReadNuclearReactors(protos));
+        Step("回転力で発電する建物", () => ReadElectricityGeneratorsFromMechPower(protos));
+        Step("製品で発電する建物", () => ReadElectricityGeneratorsFromProduct(protos));
+        Step("回転力を作る建物", () => ReadMechPowerGeneratorsFromProduct(protos));
         Step("入れなかった建物の一覧", () => NoteOtherBuildings(protos));
         Step("MOD の一覧", ReadMods);
 
@@ -87,6 +90,20 @@ internal sealed class GameReader
         catch (Exception ex)
         {
             _snapshot.Notes.Add(what + "を読めませんでした: " + ex.GetType().Name + ": " + ex.Message);
+            LogFailure(ex, "FactoryPlannerExport: " + what + "を読めませんでした．この項目を欠いたまま書き出します．");
+        }
+    }
+
+    // ゲームのログに書く．ログの呼び出しが例外を出しても，読み取りは止めない
+    private static void LogFailure(Exception exception, string message)
+    {
+        try
+        {
+            Log.Exception(exception, message);
+        }
+        catch (Exception)
+        {
+            // ログに書けなくても，読み取りを続ける（何が読めなかったかは，Notes から報告に残る）
         }
     }
 
@@ -144,11 +161,13 @@ internal sealed class GameReader
     private RawRecipe ReadMachineRecipe(MachineProto machine, MachineRecipeBinding binding)
     {
         RecipeProto recipe = binding.Recipe;
+        string name = recipe.Strings.Name.TranslatedString ?? "";
         var raw = new RawRecipe
         {
             Id = recipe.Id.Value ?? "",
-            Name = recipe.Strings.Name.TranslatedString ?? "",
-            EnglishName = English(recipe),
+            Name = name,
+            // ほとんどのレシピには名前が無い．名前の無いレシピには，英語の名前を取りに行かない
+            EnglishName = name.Length == 0 ? null : English(recipe),
             IsUnlocked = recipe.IsUnlocked,
             DurationTicks = binding.Duration.Ticks,
             DestroyReason = recipe.ProductsDestroyReason.ToString(),
@@ -175,8 +194,10 @@ internal sealed class GameReader
         return raw;
     }
 
+    // 発電まわりは，型ごとにメソッドを分ける．1 つのメソッドに型への参照が並ぶと，
+    // 本体の更新で型が 1 つ無くなっただけで，JIT の時点でまとめて失敗するため
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void ReadPowerBuildings(ProtosDb protos)
+    private void ReadNuclearReactors(ProtosDb protos)
     {
         foreach (NuclearReactorProto reactor in protos.All<NuclearReactorProto>())
         {
@@ -189,17 +210,29 @@ internal sealed class GameReader
 
             AddUiBuilding(reactor, list);
         }
+    }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadElectricityGeneratorsFromMechPower(ProtosDb protos)
+    {
         foreach (ElectricityGeneratorFromMechPowerProto generator in protos.All<ElectricityGeneratorFromMechPowerProto>())
         {
             AddUiBuilding(generator, new IRecipeForUi[] { generator.Recipe });
         }
+    }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadElectricityGeneratorsFromProduct(ProtosDb protos)
+    {
         foreach (ElectricityGeneratorFromProductProto generator in protos.All<ElectricityGeneratorFromProductProto>())
         {
             AddUiBuilding(generator, new IRecipeForUi[] { generator.Recipe });
         }
+    }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadMechPowerGeneratorsFromProduct(ProtosDb protos)
+    {
         foreach (MechPowerGeneratorFromProductProto turbine in protos.All<MechPowerGeneratorFromProductProto>())
         {
             AddUiBuilding(turbine, new IRecipeForUi[] { turbine.Recipe });
@@ -223,11 +256,12 @@ internal sealed class GameReader
         foreach (IRecipeForUi recipe in recipes)
         {
             RecipeProto? source = recipe.SourceRecipe.ValueOrNull;
+            string name = source == null ? "" : source.Strings.Name.TranslatedString ?? "";
             var raw = new RawRecipe
             {
                 Id = recipe.Id.Value ?? "",
-                Name = source == null ? "" : source.Strings.Name.TranslatedString ?? "",
-                EnglishName = source == null ? null : English(source),
+                Name = name,
+                EnglishName = source == null || name.Length == 0 ? null : English(source),
                 IsUnlocked = building.IsUnlocked,
                 DurationTicks = recipe.Duration.Ticks,
                 DestroyReason = source == null ? "" : source.ProductsDestroyReason.ToString(),
@@ -397,6 +431,7 @@ internal sealed class GameReader
         {
             _englishFailed = true;
             _snapshot.Notes.Add("英語の名前を取れませんでした（以後は取りません）: " + ex.GetType().Name + ": " + ex.Message);
+            LogFailure(ex, "FactoryPlannerExport: 英語の名前を取れませんでした．英語の名前を欠いたまま書き出します．");
             return null;
         }
     }
