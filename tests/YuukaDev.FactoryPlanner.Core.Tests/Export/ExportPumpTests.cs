@@ -14,6 +14,14 @@ public class ExportPumpTests
 
     private static readonly DateTime ExportedAt = new(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
 
+    /// <summary>絵を描けない理由．</summary>
+    public enum NotDrawn
+    {
+        RenderThrows,
+        NoPicture,
+        WriteFails,
+    }
+
     // 最初のフレームで書いた dataset.json を，アプリの読み手が読める
     [Fact]
     public void FirstFrame_WritesDataset()
@@ -209,6 +217,113 @@ public class ExportPumpTests
 
         Assert.Equal(5, host.RenderedPaths.Count);
         Assert.Contains(IconsDone(5, 0, 0, 0), host.Infos);
+    }
+
+    // 構成が変わった回に描けなかった絵は，古いファイルを残さない．次の回は，その 1 個だけを描く
+    [Theory]
+    [InlineData(NotDrawn.RenderThrows)]
+    [InlineData(NotDrawn.NoPicture)]
+    [InlineData(NotDrawn.WriteFails)]
+    public void Icons_CompositionChanged_NotDrawn_RemovesOldIcon(NotDrawn reason)
+    {
+        using var temp = new TempFolder();
+        var options = Options(temp);
+        RunToIdle(new ExportPump(options, new FakeHost(), new InlineWorker()));   // 1 回目は全部書ける
+        var host = ChangedModHost();
+        var plate = ExportSamples.IconPathFor("Sample_Plate");
+        FileStream? held = null;
+        switch (reason)
+        {
+            case NotDrawn.RenderThrows:
+                host.FailingPaths.Add(plate);
+                break;
+            case NotDrawn.NoPicture:
+                host.NullPaths.Add(plate);
+                break;
+            default:
+                // 一時ファイルが開いたままなので書けないが，古い絵は消せる
+                var tempFile = IconFile(options, "Sample_Plate") + AtomicFile.TempSuffix;
+                File.WriteAllBytes(tempFile, []);
+                held = HoldOpen(tempFile);
+                break;
+        }
+
+        using (held)
+        {
+            RunToIdle(new ExportPump(options, host, new InlineWorker()));
+        }
+
+        Assert.False(File.Exists(IconFile(options, "Sample_Plate")));
+        Assert.True(IconStamp.Matches(DatasetFolder(options), ChangedStamp));
+
+        var next = ChangedModHost();
+        RunToIdle(new ExportPump(options, next, new InlineWorker()));
+
+        Assert.Equal(plate, Assert.Single(next.RenderedPaths));
+        Assert.True(File.Exists(IconFile(options, "Sample_Plate")));
+    }
+
+    // 古い絵を消せないときは印を書かず，次の回に全部を描き直す．消せなかったことは報告に残す
+    [Theory]
+    [InlineData(NotDrawn.RenderThrows)]
+    [InlineData(NotDrawn.NoPicture)]
+    [InlineData(NotDrawn.WriteFails)]
+    public void Icons_CompositionChanged_OldIconStays_NoStamp(NotDrawn reason)
+    {
+        using var temp = new TempFolder();
+        var options = Options(temp);
+        RunToIdle(new ExportPump(options, new FakeHost(), new InlineWorker()));
+        var host = ChangedModHost();
+        var plate = ExportSamples.IconPathFor("Sample_Plate");
+        if (reason == NotDrawn.RenderThrows)
+        {
+            host.FailingPaths.Add(plate);
+        }
+        else if (reason == NotDrawn.NoPicture)
+        {
+            host.NullPaths.Add(plate);
+        }
+
+        // 置き先を削除の共有なしで開いておくので，書き換えることも消すこともできない
+        using (HoldOpen(IconFile(options, "Sample_Plate")))
+        {
+            RunToIdle(new ExportPump(options, host, new InlineWorker()));
+        }
+
+        Assert.False(File.Exists(StampFile(options)));
+        Assert.Contains("Sample_Plate.png: 古い絵を消せませんでした: System.IO.IOException", ReadReport(options));
+        Assert.Empty(host.Errors);   // ログの文は足さない
+
+        var next = ChangedModHost();
+        RunToIdle(new ExportPump(options, next, new InlineWorker()));
+
+        Assert.Equal(5, next.RenderedPaths.Count);
+        Assert.True(IconStamp.Matches(DatasetFolder(options), ChangedStamp));
+    }
+
+    // 古い絵を消せなかったことは，失敗の行が 20 件を超えていても報告に残る
+    [Fact]
+    public void Report_KeepsOldIconLine_BeyondTheFailureLimit()
+    {
+        using var temp = new TempFolder();
+        var options = Options(temp);
+        options.MaxConsecutiveIconFailures = 1000;
+        var first = new FakeHost();
+        ExportSamples.AddBuildings(first.Snapshot, 25);   // アイコンは 30 個
+        RunToIdle(new ExportPump(options, first, new InlineWorker()));
+        var host = ChangedModHost();
+        ExportSamples.AddBuildings(host.Snapshot, 25);
+        host.FailsOnCall = static _ => true;
+
+        using (HoldOpen(IconFile(options, "Sample_Press")))   // 描く順の最後
+        {
+            RunToIdle(new ExportPump(options, host, new InlineWorker()));
+        }
+
+        var report = ReadReport(options);
+        Assert.Contains("失敗 30\r\n", report);
+        Assert.DoesNotContain("Sample_Press.png: System.InvalidOperationException", report);   // 失敗の行は 20 件で打ち切る
+        Assert.Contains("Sample_Press.png: 古い絵を消せませんでした", report);
     }
 
     // 絵が無いものは，失敗にせず，ファイルを作らない
@@ -910,6 +1025,18 @@ public class ExportPumpTests
 
     // 削除も置き換えも許さずに開いておく読み手
     private static FileStream HoldOpen(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+    // MOD の版を変えたホスト（印が合わなくなり，全部を描き直す回になる）
+    private static FakeHost ChangedModHost()
+    {
+        var host = new FakeHost();
+        host.Snapshot.Mods[1].Version = "2.1";
+        return host;
+    }
+
+    // ChangedModHost の構成の印
+    private static string ChangedStamp =>
+        IconStamp.Compose("1.0", [new("sample-core", "1.0"), new("sample-mod", "2.1")], ExportPumpOptions.DefaultIconMaxSide);
 
     // 時刻を進めずに count 回呼ぶ
     private static void Frames(ExportPump pump, int count)

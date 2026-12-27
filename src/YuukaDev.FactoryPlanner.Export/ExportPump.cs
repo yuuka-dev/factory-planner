@@ -243,7 +243,8 @@ public sealed class ExportPump
                 dataset.Mods.Select(static mod => new KeyValuePair<string, string>(mod.Id, mod.Version)),
                 _options.IconMaxSide);
             var targets = new List<IconRequest>();
-            if (IconStamp.Matches(folder, stamp))
+            var matches = IconStamp.Matches(folder, stamp);
+            if (matches)
             {
                 foreach (var icon in assembled.Icons)
                 {
@@ -264,7 +265,7 @@ public sealed class ExportPump
                 targets.AddRange(assembled.Icons);
             }
 
-            return new IconRun(folder, stamp, targets, tally, summary);
+            return new IconRun(folder, stamp, redrawsAll: !matches, targets, tally, summary);
         }
         catch (Exception e)
         {
@@ -320,7 +321,13 @@ public sealed class ExportPump
         }
         catch (Exception e)
         {
-            PostToWorker(() => tally.AddFailure(icon.FileName, e), LogUnexpected);
+            PostToWorker(
+                () =>
+                {
+                    tally.AddFailure(icon.FileName, e);
+                    RemoveOldIcon(run, icon);
+                },
+                LogUnexpected);
             if (++run.ConsecutiveFailures >= _options.MaxConsecutiveIconFailures)
             {
                 run.IsAborted = true;
@@ -333,33 +340,63 @@ public sealed class ExportPump
         run.ConsecutiveFailures = 0;
         if (png is null)
         {
-            PostToWorker(() => tally.Missing++, LogUnexpected);
+            PostToWorker(
+                () =>
+                {
+                    tally.Missing++;
+                    RemoveOldIcon(run, icon);
+                },
+                LogUnexpected);
             return;
         }
 
-        var path = IconPath(run.Folder, icon);
-        PostToWorker(() => WriteIcon(path, png, icon.FileName, tally), LogUnexpected);
+        PostToWorker(() => WriteIcon(run, icon, png), LogUnexpected);
     }
 
-    // 裏の仕事: アイコンを 1 つ書く．1 回だけ試す（書けなければ，次の回に「ファイルが無いもの」としてやり直される）
-    private static void WriteIcon(string path, byte[] png, string fileName, IconTally tally)
+    // 裏の仕事: アイコンを 1 つ書く．1 回だけ試す．書けなければ失敗に数え，全部を描き直す回なら古いファイルも消す．
+    // どちらの回もファイルが無い形になるので，次の回にやり直される（消せないときは印を書かず，次の回に全部を描き直す）
+    private static void WriteIcon(IconRun run, IconRequest icon, byte[] png)
     {
         try
         {
-            AtomicFile.WriteAllBytes(path, png, attempts: 1, retryDelayMilliseconds: 0);
-            tally.Written++;
+            AtomicFile.WriteAllBytes(IconPath(run.Folder, icon), png, attempts: 1, retryDelayMilliseconds: 0);
+            run.Tally.Written++;
         }
         catch (Exception e)
         {
-            tally.AddFailure(fileName, e);
+            run.Tally.AddFailure(icon.FileName, e);
+            RemoveOldIcon(run, icon);
         }
     }
 
-    // 裏の仕事: （途中でやめていなければ）印を書く → 報告を書き直す → 知らせる
+    // 裏の仕事: 全部を描き直す回に描けなかった絵は，古いファイルを消す．
+    // 残したまま印を書くと，次の回からは「すでにあった」に数えて，描かなくなるため
+    private static void RemoveOldIcon(IconRun run, IconRequest icon)
+    {
+        if (!run.RedrawsAll)
+        {
+            return;   // 無いファイルだけを書く回には，古いファイルは無い
+        }
+
+        try
+        {
+            var path = IconPath(run.Folder, icon);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception e)
+        {
+            run.Tally.AddStaleIcon(icon.FileName, e);
+        }
+    }
+
+    // 裏の仕事: 印を書く（途中でやめたときと，古い絵が残ったときは書かない） → 報告を書き直す → 知らせる
     private void CloseIcons(IconRun run, bool aborted)
     {
         var tally = run.Tally;
-        if (!aborted)
+        if (!aborted && !tally.HasStaleIcons)
         {
             try
             {
@@ -485,10 +522,12 @@ public sealed class ExportPump
         private readonly List<IconRequest> _targets;
         private int _next;
 
-        public IconRun(string folder, string stamp, List<IconRequest> targets, IconTally tally, ExportSummary summary)
+        public IconRun(string folder, string stamp, bool redrawsAll, List<IconRequest> targets, IconTally tally,
+            ExportSummary summary)
         {
             Folder = folder;
             Stamp = stamp;
+            RedrawsAll = redrawsAll;
             _targets = targets;
             Tally = tally;
             Summary = summary;
@@ -497,6 +536,9 @@ public sealed class ExportPump
         public string Folder { get; }
 
         public string Stamp { get; }
+
+        /// <summary>印が合わず，全部を描き直す回か（描けなかった絵の古いファイルを消す）．</summary>
+        public bool RedrawsAll { get; }
 
         public IconTally Tally { get; }
 

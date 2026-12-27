@@ -98,10 +98,13 @@ internal sealed class ExportSummary
 /// <summary>アイコンの数と，失敗の中身．裏の仕事の中だけで変える（ほかへは <see cref="Copy"/> した写しを渡す）．</summary>
 internal sealed class IconTally
 {
-    // 中身を残すのは，この行数まで（数は全部数える）
-    private const int MaxNotes = 20;
+    // 中身を残すのは，失敗の行と，そのほかの行で，それぞれこの行数まで（数は全部数える）．
+    // 分けるのは，失敗が多くても，そのほかの行（古い絵を消せなかったことなど）が残るように
+    private const int MaxLines = 20;
 
     private readonly List<string> _notes = new();
+    private int _failureLines;
+    private int _otherLines;
 
     public int Written { get; set; }
 
@@ -116,6 +119,9 @@ internal sealed class IconTally
 
     public bool IsAborted { get; set; }
 
+    /// <summary>描き直せなかった絵の古いファイルが残っている（残っていれば印を書かず，次の回に全部を描き直す）．</summary>
+    public bool HasStaleIcons { get; private set; }
+
     public IReadOnlyList<string> Notes => _notes;
 
     /// <summary>ログと報告に書く，数の並び．</summary>
@@ -125,15 +131,27 @@ internal sealed class IconTally
     public void AddFailure(string fileName, Exception exception)
     {
         Failed++;
-        AddNote(fileName, exception);
+        if (_failureLines < MaxLines)
+        {
+            _failureLines++;
+            _notes.Add(Describe(fileName, exception));
+        }
     }
 
-    /// <summary>数に入れずに，中身だけを残す．</summary>
-    public void AddNote(string fileName, Exception exception)
+    /// <summary>描けなかった絵の古いファイルを消せなかったことを残す（失敗の数には入れない）．</summary>
+    public void AddStaleIcon(string fileName, Exception exception)
     {
-        if (_notes.Count < MaxNotes)
+        HasStaleIcons = true;
+        AddNote($"{fileName}: 古い絵を消せませんでした", exception);
+    }
+
+    /// <summary>失敗の数に入れずに，中身だけを残す．</summary>
+    public void AddNote(string subject, Exception exception)
+    {
+        if (_otherLines < MaxLines)
         {
-            _notes.Add($"{fileName}: {exception.GetType().FullName}: {exception.Message}");
+            _otherLines++;
+            _notes.Add(Describe(subject, exception));
         }
     }
 
@@ -147,8 +165,14 @@ internal sealed class IconTally
             Failed = Failed,
             IsFinished = IsFinished,
             IsAborted = IsAborted,
+            HasStaleIcons = HasStaleIcons,
+            _failureLines = _failureLines,
+            _otherLines = _otherLines,
         };
         copy._notes.AddRange(_notes);
         return copy;
     }
+
+    private static string Describe(string subject, Exception exception) =>
+        $"{subject}: {exception.GetType().FullName}: {exception.Message}";
 }
