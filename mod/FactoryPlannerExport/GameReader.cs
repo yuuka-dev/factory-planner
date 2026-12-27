@@ -107,6 +107,19 @@ internal sealed class GameReader
         }
     }
 
+    // 例外ではない「取れなかった」を，ゲームのログに書く．ログの呼び出しが例外を出しても，読み取りは止めない
+    private static void LogWarning(string message)
+    {
+        try
+        {
+            Log.Warning(message);
+        }
+        catch (Exception)
+        {
+            // ログに書けなくても，読み取りを続ける（Notes から報告に残る）
+        }
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private ProtosDb ResolveProtos() => _resolver.Resolve<ProtosDb>();
 
@@ -121,6 +134,7 @@ internal sealed class GameReader
         else
         {
             _snapshot.Notes.Add("ゲームの名前を取れませんでした（フォルダの名前は unknown になります）．");
+            LogWarning("FactoryPlannerExport: ゲームの名前を取れませんでした．フォルダの名前は unknown になります．");
         }
     }
 
