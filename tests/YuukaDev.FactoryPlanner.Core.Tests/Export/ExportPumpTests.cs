@@ -369,7 +369,7 @@ public class ExportPumpTests
         Assert.Equal(ExportSamples.IconPathFor("Sample_Plate"), Assert.Single(next.RenderedPaths));
     }
 
-    // 例外が続いたらやめて，エラーを 1 回だけ書く．印は置かず，dataset.json は残る
+    // 1 つも描けないまま例外が続いたらやめて，エラーを 1 回だけ書く．印は置かず，dataset.json は残る
     [Fact]
     public void Icons_ManyThrow_Aborts()
     {
@@ -406,7 +406,7 @@ public class ExportPumpTests
         Assert.Single(host.Errors);
     }
 
-    // 例外でない 1 個があれば，続いた数は 0 に戻る（例外，例外，成功の繰り返しでは，やめない）
+    // やめる前に例外でない 1 個があれば，その回はもうやめない（例外，例外，成功の繰り返しでは，やめない）
     [Fact]
     public void Icons_FailureThenSuccess_ResetsTheStreak()
     {
@@ -422,6 +422,50 @@ public class ExportPumpTests
         Assert.True(File.Exists(StampFile(options)));
         Assert.Empty(host.Errors);
         Assert.Contains(IconsDone(3, 0, 0, 7), host.Infos);
+    }
+
+    // 1 個でも描けた回は，そのあと例外が何回続いても打ち切らない．残りを全部試して，印を置く
+    [Fact]
+    public void Icons_FailuresAfterFirstSuccess_DoNotAbort()
+    {
+        using var temp = new TempFolder();
+        var options = Options(temp);
+        options.MaxConsecutiveIconFailures = 3;
+        var host = new FakeHost { FailsOnCall = static call => call is >= 2 and <= 5 };
+        ExportSamples.AddBuildings(host.Snapshot, 1);   // アイコンは 6 個
+
+        RunToIdle(new ExportPump(options, host, new InlineWorker()));
+
+        Assert.Equal(6, host.RenderedPaths.Count);
+        Assert.Equal(ExportSamples.IconPathFor("Sample_Ore"), host.RenderedPaths[0]);
+        Assert.Equal(ExportSamples.IconPathFor("Sample_Press"), host.RenderedPaths[5]);
+        Assert.True(File.Exists(IconFile(options, "Sample_Ore")));
+        Assert.True(File.Exists(IconFile(options, "Sample_Press")));
+        Assert.True(File.Exists(StampFile(options)));
+        Assert.Empty(host.Errors);
+        Assert.Contains(IconsDone(2, 0, 0, 4), host.Infos);
+        Assert.DoesNotContain("途中でやめました", ReadReport(options));
+    }
+
+    // 絵が無い（null）で戻ったものも「描けた」に数える
+    [Fact]
+    public void Icons_NullThenFailures_DoNotAbort()
+    {
+        using var temp = new TempFolder();
+        var options = Options(temp);
+        options.MaxConsecutiveIconFailures = 3;
+        var host = new FakeHost { FailsOnCall = static call => call is >= 2 and <= 5 };
+        ExportSamples.AddBuildings(host.Snapshot, 1);   // アイコンは 6 個
+        host.NullPaths.Add(ExportSamples.IconPathFor("Sample_Ore"));   // 描く順の 1 個目
+
+        RunToIdle(new ExportPump(options, host, new InlineWorker()));
+
+        Assert.Equal(6, host.RenderedPaths.Count);
+        Assert.Equal(ExportSamples.IconPathFor("Sample_Ore"), host.RenderedPaths[0]);
+        Assert.True(File.Exists(IconFile(options, "Sample_Press")));
+        Assert.True(File.Exists(StampFile(options)));
+        Assert.Empty(host.Errors);
+        Assert.Contains(IconsDone(1, 0, 1, 4), host.Infos);
     }
 
     // 1 つが書けなくても，ほかは書く．書けないことは失敗に数える
@@ -887,7 +931,7 @@ public class ExportPumpTests
         Assert.Single(host.Errors);
     }
 
-    // 絵が無いもの（null）も例外でない 1 個なので，続いた数は 0 に戻る
+    // 絵が無いもの（null）も例外でない 1 個なので，そのあとはやめない
     [Fact]
     public void Icons_NullAlsoResetsTheStreak()
     {

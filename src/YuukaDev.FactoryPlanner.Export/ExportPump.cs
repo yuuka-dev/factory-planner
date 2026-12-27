@@ -42,8 +42,11 @@ public sealed class ExportPumpOptions
     /// <summary>1 フレームに描くアイコンの数の上限．1 より小さければ 1 とする．</summary>
     public int IconsPerFrame { get; set; } = 2;
 
-    /// <summary>アイコンの例外がこの回数続いたら，残りをやめる．</summary>
-    public int MaxConsecutiveIconFailures { get; set; } = 10;
+    /// <summary>
+    /// その回にまだ 1 つも描けていないのに，これだけ続けて失敗したら，やめる．
+    /// 「描けた」は，<see cref="IExportHost.RenderIcon"/> が例外を出さずに戻ったこと（絵でも null でも）．
+    /// </summary>
+    public int MaxConsecutiveIconFailures { get; set; } = 50;
 
     /// <summary>印に入れる，絵の長辺．絵を縮めるのは <see cref="IExportHost"/> の側．</summary>
     public int IconMaxSide { get; set; } = DefaultIconMaxSide;
@@ -330,7 +333,8 @@ public sealed class ExportPump
                     RemoveOldIcon(run, icon);
                 },
                 LogUnexpected);
-            if (++run.ConsecutiveFailures >= _options.MaxConsecutiveIconFailures)
+            // 1 つでも描けた回は，描く仕組みは動いているので打ち切らない（描けない絵が並んでいても，後ろを全部試す）
+            if (!run.HasDrawn && ++run.ConsecutiveFailures >= _options.MaxConsecutiveIconFailures)
             {
                 run.IsAborted = true;
                 LogError(e, $"FactoryPlannerExport: アイコンの書き出しを途中でやめました（続けて {run.ConsecutiveFailures} 回失敗）．");
@@ -339,7 +343,7 @@ public sealed class ExportPump
             return;
         }
 
-        run.ConsecutiveFailures = 0;
+        run.HasDrawn = true;
         if (png is null)
         {
             PostToWorker(
@@ -558,6 +562,10 @@ public sealed class ExportPump
 
         public ExportSummary Summary { get; }
 
+        /// <summary>この回に 1 つでも描けたか．</summary>
+        public bool HasDrawn { get; set; }
+
+        /// <summary>1 つも描けないうちに続いた失敗の数．</summary>
         public int ConsecutiveFailures { get; set; }
 
         public bool IsAborted { get; set; }
