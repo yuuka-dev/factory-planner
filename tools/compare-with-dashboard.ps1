@@ -1,6 +1,6 @@
 ﻿# MOD が書き出した dataset.json を，FactoryDashboard が返すレシピの一覧と突き合わせる．
 # 不一致が 0 件なら終了コード 0，1 件以上なら 1．
-# 相手の機械か dataset.json の建物が 0 種類なら，突き合わせずに終了コード 1．
+# 相手の機械，dataset.json の建物，両方にある機械のどれかが 0 種類なら，合否を出さずに終了コード 1．
 #   -DatasetPath        突き合わせる dataset.json
 #   -DashboardJsonPath  相手の一覧を保存した JSON．指定すると，URL からは取らない
 #   -DashboardUrl       相手の一覧の URL．このパソコンの中（127.0.0.1 / localhost / [::1]）だけ
@@ -155,6 +155,12 @@ foreach ($machine in $dashboard.machines) {
             $mismatches.Add("不一致: 機械 $($machine.id)，レシピ ${id}: 相手にレシピがありません")
         }
     }
+}
+
+# 何も比べていないのに合格に見えないようにする
+if ($machineCount -eq 0) {
+    '両方にある機械が 0 種類です．dataset.json と相手が，同じセーブのものかを確かめてください．'
+    exit 1
 }
 
 $mismatches
