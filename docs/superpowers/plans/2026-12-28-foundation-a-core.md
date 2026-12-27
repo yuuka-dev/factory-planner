@@ -109,6 +109,24 @@ factory-planner/
 - 箱の ID は `n<数>`．
 - データセットの形式は，`netstandard2.0` の小さなプロジェクトに置く（MOD には，あとで同じソースを取り込む）．
 
+### 実装と，最後のレビューで決めたこと（あとから書き足した）
+
+各 Task の本文には入れていない．コードとテストは，ここに書いたとおりになっている．
+
+- 網の頂点は「箱の ID と，出口か入口か」の組にする．同じ箱が，同じ製品の出口と入口の両方を持っていても，線でつながっていなければ，別の網になる（「あと k 台」の「出口を持つ箱がちょうど 1 つ」も，この網の単位で数える）．
+- まったく同じ線が 2 回ある計画でも，例外にしない．1 本として扱う．
+- 収支の「作る量」「使う量」には，量が決まっていない口を入れない．
+- 不足を埋める台数が `int` に入らないほど大きいときは，「あと k 台」を出さない．
+- 箱の ID が重なっている計画（ファイルからは開けないが，コードからは作れる）は，最初の 1 つだけを計算する．量が負の口につながる線は，計算に入れない．
+- 履歴（`PlanHistory`）: 「同じインスタンスか」は，参照で比べる．`Changed` は，`Current`・`CanUndo`・`CanRedo`・`IsDirty` のどれかが実際に変わったときだけ出す．
+- 「手入力の箱で入れる」の量が `decimal` に入らないほど大きいときは，`decimal.MaxValue` にする（例外にしない）．
+- 対象の製品の，1 台あたりの量が 0 以下のレシピは，候補に入れない（量が決まっていないレシピと同じ扱い）．
+- レシピの片側の口は，`PortLookup.RecipePorts(レシピ, 向き, 台数)` で出す．箱の口（`Describe`）と，候補の量（`RecipeCandidates`）が，同じ関数を使う．
+- 量の表示（`QuantityFormat.Format`）は，`decimal` を通さない（桁の大きい量でも落ちない）．「-」は，丸めた結果が 0 でない負の数にだけ付ける．
+- データセットの読み手は，`dataset.json` を，置き換えと削除を許す開き方（`FileShare.Read | FileShare.Delete`）で読む．ゲームの名前が空か，空白だけのときは，フォルダの名前を使う．
+- 一覧の 1 件（`DatasetEntry`）は，読めなかった理由（`Error`．説明と，元の例外）を持つ．
+- テストの例に使う ID は，架空のものにする．Task 5 の `SpecExample` は，設計書の例と同じ形で，ID だけを見本のデータのものに替えた．
+
 ---
 
 ### Task 1（重）: 土台と，誤差のない数（Rational）
@@ -1307,17 +1325,17 @@ namespace YuukaDev.FactoryPlanner.Core.Tests;
 
 public class PlanFileTests
 {
-    // 設計書「計画ファイル」の例
+    // 設計書「計画ファイル」の例と同じ形（ID は架空のもの）
     private const string SpecExample = """
         {
           "formatVersion": 1,
           "dataset": { "gameName": "<ゲーム名>" },
           "nodes": [
-            { "id": "n1", "kind": "machine", "building": "SmeltingFurnaceT1", "recipe": "IronSmeltingT1Coal", "count": 2, "x": 252, "y": 40 },
-            { "id": "n2", "kind": "manual", "title": "鉱山", "inputs": [], "outputs": [ { "product": "Product_IronOre", "perMonth": 60 } ], "x": 16, "y": 74 }
+            { "id": "n1", "kind": "machine", "building": "SampleSmelter", "recipe": "SampleSmeltOre", "count": 2, "x": 252, "y": 40 },
+            { "id": "n2", "kind": "manual", "title": "鉱山", "inputs": [], "outputs": [ { "product": "Sample_Ore", "perMonth": 60 } ], "x": 16, "y": 74 }
           ],
           "links": [
-            { "from": { "node": "n2", "product": "Product_IronOre" }, "to": { "node": "n1", "product": "Product_IronOre" } }
+            { "from": { "node": "n2", "product": "Sample_Ore" }, "to": { "node": "n1", "product": "Sample_Ore" } }
           ],
           "view": { "x": 0, "y": 0, "zoom": 1 }
         }
@@ -1333,13 +1351,13 @@ public class PlanFileTests
         var doc = PlanFile.Deserialize(SpecExample);
         Assert.Equal("<ゲーム名>", doc.DatasetGameName);
         Assert.Equal(new PlanView(0, 0, 1), doc.View);
-        Assert.Equal(new MachineNode("n1", "SmeltingFurnaceT1", "IronSmeltingT1Coal", 2, 252, 40), doc.Plan.FindNode("n1"));
+        Assert.Equal(new MachineNode("n1", "SampleSmelter", "SampleSmeltOre", 2, 252, 40), doc.Plan.FindNode("n1"));
         var manual = Assert.IsType<ManualNode>(doc.Plan.FindNode("n2"));
         Assert.Equal("鉱山", manual.Title);
         Assert.Empty(manual.Inputs);
-        Assert.Equal(new ManualItem("Product_IronOre", 60m), Assert.Single(manual.Outputs));
+        Assert.Equal(new ManualItem("Sample_Ore", 60m), Assert.Single(manual.Outputs));
         Assert.Equal((16d, 74d), (manual.X, manual.Y));
-        Assert.Equal(new PlanLink(new PortRef("n2", "Product_IronOre"), new PortRef("n1", "Product_IronOre")), Assert.Single(doc.Plan.Links));
+        Assert.Equal(new PlanLink(new PortRef("n2", "Sample_Ore"), new PortRef("n1", "Sample_Ore")), Assert.Single(doc.Plan.Links));
     }
 
     // 書いて読むと同じ（もう一度書いた文字列が同じ）
@@ -2759,3 +2777,31 @@ git commit -m "feat(core): レシピの候補と台数の計算を追加"
 
 B に回すもの: 画面の全部，検索，「解放済みだけ」の絞り込みの画面側，言語の切り替え，設定とログ，データセットの読み直し，配り方，README．
 C に回すもの: 書き出し MOD，入れる・外す道具，実機での確かめ．
+
+## 次の計画への申し送り（実装とレビューで分かったこと）
+
+### 画面（計画 B）
+
+- 線を足す前に，`PortLookup.CheckLink` で確かめる（`PlanEdits.CanAddLink` は，データを見ない．知らない kind の箱への線も許す）．
+- 変化の有無は，参照で見る．`Plan`・`ManualNode`・`NodePorts`・`NodeResult`・`CalcResult`・`DatasetEntry` の `==` は，中のリストや例外を参照で比べるので，中身の比較には使えない．
+- `PlanHistory.Changed` は，何も変わらない操作では出ない．画面の最初の表示を `Changed` に頼らない．`IsDirty` は `Plan` だけを見る（データの名前 `DatasetGameName` と，表示位置 `View` の変化は入らない）．
+- データに無い箱，知らない kind の箱，レシピから消えた製品には，口が無い（`Describe` は空を返す）．線は計画に残るので，画面は `plan.Links` の `PortRef` から，仮の丸を作る．
+- 点線（捨てる入口への線）は，`LinkResult.IsToDisposal` ではなく，行き先の口の `IsDisposal`（`PortLookup.Describe`）で決める（計算に入れない線は，`IsToDisposal` が偽になるため）．
+- 捨てる入口には，「手入力の箱で入れる」の候補を出さない（手入力の出口から捨てる入口へは流れないので，流量 0 の線になるだけ．その網の「あと k 台」も消える）．
+- 余り・不足の印は，丸めた数字ではなく，Core が返す口の状態（`PortState`）で決める（0.05 未満の余りや不足は，数字が「0.0」になる）．
+- 左の一覧の「1 台・月あたりの量」は，`PortLookup.RecipePorts(レシピ, 向き, 1)` で出す．「解放済みだけ」の条件は，`RecipeCandidates` の中にしか無い．画面に写さず，Core に関数を出して使う．
+- 例外: `PlanFile.Load`／`Save` は，I/O の例外（`IOException`，`UnauthorizedAccessException`）をそのまま投げる（`PlanFileException` は，中身の問題だけ）．`Save` は，保存先を別のプログラムが開いている間は失敗する（元のファイルは残る）．失敗を出して，やり直せるようにする．`DatasetCatalog.List` は，置き場所の列挙の失敗（権限など）を捕まえない．一覧を出す所で受ける．
+- ログ: データセットの読み込みの失敗は，`DatasetException`（一覧では `DatasetEntry.Error`）の説明と `InnerException` を残す．
+- アイコンの画像は，ファイルをつかんだままにしない読み方にする（MOD が置き換えられるように）．
+- 座標と倍率は，有限の数だけを渡す（NaN や無限大は，保存で 0・1 に書き換わる）．
+- 計画ファイルの知らない項目は，保存で消える．項目を足すときは，`formatVersion` を上げる．
+- 速さ: 線 400 本の 1 つの網で 14〜37 ms（流量の分母は最大 498 桁）．計算は編集のたびに走るので，大きな計画で遅ければ，ここを見る．
+- Nodify 7.3.0 は，.NET 11 で動くことを確かめてある．
+- `Rational.ToDecimalRounded` は，いまはテストからしか呼ばれていない．画面でも使わなければ，消す．
+
+### MOD（計画 C）
+
+- プロジェクトは net48．`DatasetFormat` のソースをリンクして使う（`LangVersion latest` と `Nullable enable` が要る．リポジトリの `Directory.Build.props` で足りるかを，本物のプロジェクトで確かめる）．
+- `dataset.json` の置き換えは，`File.Replace`（初回だけ `File.Move`）．`File.Move` での上書きは，アプリが読んでいる間は失敗する．失敗しても，ゲームを止めない．
+- `exportedAtUtc` は，ISO 8601 で書く（読めない形は，黙って「不明」になる）．
+- 労働者と電力（消費・発電）は，必ず書く（無いと，合計では 0 として数えられる）．
