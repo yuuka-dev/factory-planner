@@ -19,7 +19,12 @@ internal sealed record ChainGoals(ImmutableList<ChainTarget> Targets, ImmutableA
 /// <param name="Key">工程．先頭の項目（外から入れる・そのまま余らせる・既定）は null．</param>
 /// <param name="Label">出す文字．</param>
 /// <param name="Detail">全部の入出力と量（ツールチップ用）．無ければ null．</param>
-internal sealed record ChainOption(ProcessKey? Key, string Label, string? Detail);
+/// <param name="IconPath">建物・農場の絵のファイルの場所．無ければ null．</param>
+internal sealed record ChainOption(ProcessKey? Key, string Label, string? Detail, string? IconPath = null)
+{
+    /// <summary>絵の場所を取るか．先頭の項目は取らない．</summary>
+    public bool HasIcon => Key is not null;
+}
 
 /// <summary>工程を選ぶ欄．</summary>
 internal sealed class ChainChoice
@@ -354,7 +359,15 @@ internal sealed class ChainResultViewModel : ObservableObject
     private void Append()
     {
         var before = _state.Plan;
-        var next = ChainToPlan.Append(before, Result, _state.BuildingName);
+
+        // 手入力の箱（農場と畜産）の題は，建物の ID からしか作れないので，同じ農場の工程には，工程の順に名前を渡す
+        var titles = Result.Steps.Where(step => step.Built >= 1 && !step.Process.IsMachineRecipe)
+            .GroupBy(step => step.Process.Key.BuildingId, StringComparer.Ordinal)
+            .ToDictionary(farm => farm.Key,
+                farm => new Queue<string>(farm.Select(step => ProcessText.Describe(step.Process.Key, _state).Name)),
+                StringComparer.Ordinal);
+        var next = ChainToPlan.Append(before, Result, farmId =>
+            titles.TryGetValue(farmId, out var names) && names.Count > 0 ? names.Dequeue() : _state.BuildingName(farmId));
         if (ReferenceEquals(next, before))
         {
             return;
@@ -441,22 +454,31 @@ internal sealed class ChainResultViewModel : ObservableObject
         return new ChainChoice([.. options], selected, process => Choose(productId, process));
     }
 
-    // 「建物の名前 · 入力の名前の列」
+    // 機械は「建物の名前 · 入力の名前の列」，農場と畜産は工程の名前
     private ChainOption MakeOption(ChainProcess process)
     {
-        var inputs = string.Join(", ", process.Inputs
-            .Where(rate => rate.ProductId != ChainProducts.Electricity)
-            .Select(rate => _state.ProductName(rate.ProductId)));
-        var label = _state.BuildingName(process.Key.BuildingId) + (inputs.Length == 0 ? "" : " · " + inputs);
+        var view = ProcessText.Describe(process.Key, _state);
+        var label = view.Name;
+        string detail;
+        if (_state.Dataset.FindBuilding(process.Key.BuildingId)?.FindRecipe(process.Key.RecipeId) is { } recipe)
+        {
+            var inputs = string.Join(", ", process.Inputs
+                .Where(rate => rate.ProductId != ChainProducts.Electricity)
+                .Select(rate => _state.ProductName(rate.ProductId)));
+            label += inputs.Length == 0 ? "" : " · " + inputs;
+            detail = DisplayText.RecipeDetail(recipe, _state);
+        }
+        else
+        {
+            detail = ProcessText.Detail(process, _state);
+        }
+
         if (process.IsUnlocked == false)
         {
             label = _state.Loc.Format("chain.locked.choice", label);
         }
 
-        var detail = _state.Dataset.FindBuilding(process.Key.BuildingId)?.FindRecipe(process.Key.RecipeId) is { } recipe
-            ? DisplayText.RecipeDetail(recipe, _state)
-            : null;
-        return new ChainOption(process.Key, label, detail);
+        return new ChainOption(process.Key, label, detail, view.IconPath);
     }
 
     private ChainInputRow MakeInput(ChainFlow flow, HashSet<string> targets)
@@ -508,7 +530,13 @@ internal sealed class ChainResultViewModel : ObservableObject
             case ChainIssueKind.NoProducer:
                 return new ChainIssueRow(_state.Loc.Format("chain.issue.noProducer", name), null);
             case ChainIssueKind.UnknownChoice:
-                var process = issue.Process is { } key ? $"{_state.BuildingName(key.BuildingId)} · {key.RecipeId}" : "";
+                var process = "";
+                if (issue.Process is { } key)
+                {
+                    var view = ProcessText.Describe(key, _state);
+                    process = view.IsMachineRecipe ? $"{view.Name} · {key.RecipeId}" : view.Name;
+                }
+
                 return new ChainIssueRow(_state.Loc.Format("chain.issue.unknownChoice", name, process),
                     new RelayCommand(() => Choose(issue.ProductId!, null)));
             default:

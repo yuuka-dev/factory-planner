@@ -339,6 +339,63 @@ public sealed class ChainTests
         Assert.Contains(chain.Results.Surplus, row => row.ProductId == "Sample_Dross" && row.Amount == "20");
     }
 
+    // ----- 農場と畜産 -----
+
+    // 農場の工程は「農場の名前・作物の名前」（肥料つきは肥料の名前も），アイコンは農場のもの．建物の ID は出さない．
+    [Fact]
+    public void Farm_ProcessesAreNamedByFarmCropAndFertilizer()
+    {
+        var (state, chain) = Create([("Sample_Grain", 100)]);
+
+        var step = Assert.Single(chain.Results.Steps);
+        var choice = step.Assignments[0].Choice;
+        Assert.Equal("見本の畑・見本の穀物の作物 + 見本の鉱物肥料", choice.Selected.Label);
+        Assert.True(choice.Selected.HasIcon);
+        Assert.Equal(
+            new[]
+            {
+                "既定", "見本の畑・見本の穀物の作物", "見本の畑・見本の穀物の作物 + 見本の堆肥",
+                "見本の畑・見本の穀物の作物 + 見本の鉱物肥料",
+            }.Order(),
+            choice.Options.Select(option => option.Label).Order());
+        Assert.False(choice.Options[0].HasIcon);
+        Assert.Contains("見本の穀物", choice.Selected.Detail, StringComparison.Ordinal);
+
+        state.Loc.Language = UiLanguage.English;
+
+        Assert.Equal("Sample field · Sample grain crop + Sample mineral fertilizer",
+            chain.Results.Steps[0].Assignments[0].Choice.Selected.Label);
+    }
+
+    // 畜産は，畜産の名前だけ．使えない選択の気づきでも，農場は名前で出す．
+    [Fact]
+    public void AnimalFarm_IsNamed()
+    {
+        var (_, chain) = Create([("Sample_Egg", 8)]);
+
+        Assert.Equal("見本の飼育小屋", chain.Results.Steps[0].Assignments[0].Choice.Selected.Label);
+
+        // 穀物を作らない工程を選んでいることにする
+        var (_, wrong) = Create([("Sample_Grain", 10)], ("Sample_Grain", "SampleField", "crop:SampleCropBean"));
+        Assert.Equal("見本の穀物 の選択（見本の畑・見本の豆の作物）が使えません．", wrong.Results.Issues[0].Text);
+    }
+
+    // 「計画に入れる」と，農場の工程は手入力の箱になり，題は同じ名前．同じ農場の 2 つの作物も取り違えない．
+    [Fact]
+    public void Append_FarmStepsBecomeManualBoxesWithTheirNames()
+    {
+        var (state, chain) = Create([("Sample_Grain", 100), ("Sample_Bean", 20), ("Sample_Egg", 8)]);
+
+        chain.Results.AppendCommand.Execute(null);
+
+        var boxes = state.Plan.Nodes.Cast<ManualNode>().ToList();
+        string Title(string productId) =>
+            boxes.Single(box => box.Outputs.Any(item => item.ProductId == productId)).Title;
+        Assert.Equal("見本の畑・見本の穀物の作物 + 見本の鉱物肥料", Title("Sample_Grain"));
+        Assert.Equal("見本の畑・見本の豆の作物 + 見本の鉱物肥料", Title("Sample_Bean"));
+        Assert.Equal("見本の飼育小屋", Title("Sample_Egg"));
+    }
+
     // ----- 全部作る・全部外から -----
 
     [Fact]

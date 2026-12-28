@@ -150,6 +150,8 @@ internal static class Texts
         ["chain.choice.external"] = ("外から入れる", "Supply from outside"),
         ["chain.choice.surplus"] = ("そのまま余らせる", "Leave as surplus"),
         ["chain.choice.default"] = ("既定", "Default"),
+        ["chain.farm.name"] = ("{0}・{1}", "{0} · {1}"),
+        ["chain.farm.fertilized"] = ("{0}・{1} + {2}", "{0} · {1} + {2}"),
         ["chain.locked.choice"] = ("{0}（未解放）", "{0} (locked)"),
         ["chain.processing"] = ("処理", "processing"),
         ["chain.inputs"] = ("入力", "Inputs"),

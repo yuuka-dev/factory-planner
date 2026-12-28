@@ -27,6 +27,7 @@ internal sealed class PlannerState
     // 箱の表示を作り直すたびに，同じファイルの有無をディスクへ見に行かないため（箱 200 個で，1 回に約 1,600 回になる）．
     private readonly Dictionary<string, string?> _productIcons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _buildingIcons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> _farmIcons = new(StringComparer.Ordinal);
 
     private bool _unlockedOnly = true;
 
@@ -98,6 +99,7 @@ internal sealed class PlannerState
         Dataset = dataset ?? NoDataset;
         _productIcons.Clear();
         _buildingIcons.Clear();
+        _farmIcons.Clear();
         Recalculate();
         Refreshed?.Invoke(RefreshReason.Dataset);
     }
@@ -123,6 +125,9 @@ internal sealed class PlannerState
     /// <summary>建物の絵のファイルの場所．決まりは <see cref="ProductIconPath"/> と同じ．</summary>
     public string? BuildingIconPath(string buildingId) =>
         IconPath(_buildingIcons, buildingId, Dataset.FindBuilding(buildingId)?.Icon);
+
+    /// <summary>農場（畜産）の絵のファイルの場所．決まりは <see cref="ProductIconPath"/> と同じ．</summary>
+    public string? FarmIconPath(string farmId, string? icon) => IconPath(_farmIcons, farmId, icon);
 
     // 覚えていれば，それを返す．無ければ，データセットのフォルダの中を見て，覚える（無かったことも覚える）．
     private string? IconPath(Dictionary<string, string?> remembered, string id, string? icon)

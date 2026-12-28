@@ -27,6 +27,20 @@
                 <Setter Property="ToolTip" Value="{Binding Detail}" />
             </Style>
 
+            <!-- 工程を選ぶ欄の項目: 建物・農場の絵と名前 -->
+            <DataTemplate x:Key="ChoiceLine">
+                <StackPanel Orientation="Horizontal">
+                    <ContentControl x:Name="Icon" Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="16" Height="16"
+                                    Margin="0,0,5,0" />
+                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                        <Setter TargetName="Icon" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
             <!-- 割り当てた製品: 絵・名前・量と，工程の選び直し -->
             <DataTemplate x:Key="Assignment">
                 <WrapPanel Margin="0,1">
@@ -37,7 +51,7 @@
                         <TextBlock x:Name="Processing" Text="{l:Text chain.processing}" Style="{StaticResource Muted}" Margin="6,0,0,0"
                                    Visibility="Collapsed" />
                     </StackPanel>
-                    <ComboBox ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected}" DisplayMemberPath="Label"
+                    <ComboBox ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected}" ItemTemplate="{StaticResource ChoiceLine}" TextSearch.TextPath="Label"
                               ItemContainerStyle="{StaticResource ChoiceItem}" ToolTip="{Binding Choice.Selected.Detail}"
                               MinWidth="160" MaxWidth="320" VerticalAlignment="Center" />
                 </WrapPanel>
@@ -127,7 +141,7 @@
                                    TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                     <ComboBox x:Name="Choice" ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected}"
-                              DisplayMemberPath="Label" ItemContainerStyle="{StaticResource ChoiceItem}" Margin="26,1,0,3"
+                              ItemTemplate="{StaticResource ChoiceLine}" TextSearch.TextPath="Label" ItemContainerStyle="{StaticResource ChoiceItem}" Margin="26,1,0,3"
                               ToolTip="{l:Text chain.processing}"
                               Visibility="{Binding HasChoice, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
