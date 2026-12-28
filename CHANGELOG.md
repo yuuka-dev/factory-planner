@@ -7,6 +7,7 @@ Update the export mod and export again to use the new pages.
 - "Line" page: build a production line from a target product and amount. Pick "make" or "bring in" per product, switch recipes, and add the result to the plan.
 - "Settlement" page: per-month needs of a settlement (food, water, power, goods, medical supplies), what it gives back, an estimate of Unity, and the line that supplies it.
 - Farms and animal farms: yield, water and fertilizer per field, as part of the line, with a suggested crop rotation.
+- Plan files: a plan that uses the "Line" or "Settlement" page is saved in a newer format, and version 1.1.0 or older refuses to open it. Plans that use neither page still open in older versions.
 - Notes: machine counts are rounded up per step, so the plan balance may show a small surplus or shortage after "Add to plan". Field counts assume the same crop is not grown twice in a row. Computing is shown as a required input; machines that make or use it are not exported yet.
 
 ---
@@ -16,6 +17,7 @@ Update the export mod and export again to use the new pages.
 - 「ライン」のページ: 目標の製品と量から，生産ラインを自動で組む．製品ごとに「作る／外から」を選び，レシピを替え，結果を計画に入れられる．
 - 「集落」のページ: 集落が月あたりに要る量（食料・水・電力・日用品・医療品など），出てくる物，Unity の目安，それをまかなうライン．
 - 農場と畜産: 1 面あたりの収量・水・肥料をラインに入れ，作付け（輪作）の一例を出す．
+- 計画ファイル: 「ライン」か「集落」のページを使った計画は，新しい形式で保存され，1.1.0 以前では「開けない」と出ます．どちらも使わない計画は，古い版でも開けます．
 - 注意: 台数は工程ごとに切り上げるので，「計画に入れる」の後，計画の収支に小さな余りや不足が出ることがあります．畑の面数は，同じ作物を続けない前提の目安です．計算力は「外から要る物」として出ます（計算力を作る・使う機械は，まだ書き出していません）．
 
 ## 1.1.0
