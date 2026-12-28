@@ -30,6 +30,7 @@ public class DatasetReaderFarmingTests
                 "bornPer100PerMonth": 2 } ],
             "sameCropFertilityPenaltyPercent": 50,
             "replenishAbove100Percent": 200,
+            "cropDemandAbove100Percent": 150,
             "cropSlots": 4,
             "yieldMultiplierPercent": 90,
             "waterMultiplierPercent": 120 } }
@@ -54,6 +55,29 @@ public class DatasetReaderFarmingTests
         """);
 
     private static FarmingData Data(Dataset dataset) => Assert.IsType<FarmingData>(dataset.Farming);
+
+    // 肥沃度の消費が負の行（肥沃度を戻す作物）は，警告なしで読む
+    [Fact]
+    public void FarmCrop_NegativeFertility_IsRead()
+    {
+        var dataset = Parse($$"""
+            "crops": [ { "id": "Fallow", "daysToGrow": 30, "minFertilityPercent": 0, "requiresGreenhouse": false } ],
+            "farms": [ { "id": "Field", "isGreenhouse": false, "hasIrrigationAndFertilizer": false, {{GoodFarmNumbers}},
+                         "crops": [ { "crop": "Fallow", "yield": 0, "waterPerDay": 0.5, "fertilityPercentPerDay": -0.25 } ] } ]
+            """);
+
+        var row = Assert.Single(Assert.Single(Data(dataset).Farms).Crops);
+        Assert.Equal(Rational.FromDecimal(-0.25m), row.FertilityPercentPerDay);
+        Assert.Empty(dataset.Warnings);
+    }
+
+    // 100% を超えたときの消費の倍率は，あれば読み，無ければ null
+    [Fact]
+    public void CropDemandAbove100_IsRead_OrNull()
+    {
+        Assert.Equal(Rational.FromDecimal(150m), Data(DatasetReader.Parse(Full)).CropDemandAbove100Percent);
+        Assert.Null(Data(Parse("\"crops\": []")).CropDemandAbove100Percent);
+    }
 
     // farming が無ければ null で，警告も無い
     [Fact]

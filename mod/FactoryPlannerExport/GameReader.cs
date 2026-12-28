@@ -323,7 +323,8 @@ internal sealed class GameReader
             bool hasUiRecipes = proto is IProtoWithUiRecipes || proto is IProtoWithUiRecipe;
             bool isRead = proto is MachineProto || proto is NuclearReactorProto || proto is ElectricityGeneratorFromMechPowerProto
                 || proto is ElectricityGeneratorFromProductProto || proto is MechPowerGeneratorFromProductProto
-                || proto is FarmProto || proto is AnimalFarmProto || proto is SettlementModuleProto || proto is HospitalProto;
+                || proto is FarmProto || proto is AnimalFarmProto || proto is SettlementModuleProto || proto is HospitalProto
+                || proto is SettlementTransformerProto || proto is SettlementIspModuleProto;
             if (!hasUiRecipes || isRead || !proto.IsAvailable)
             {
                 continue;
@@ -458,6 +459,8 @@ internal sealed class GameReader
         Step("集落の需要", () => ReadPopNeeds(protos, settlement));
         Step("食料", () => ReadFoods(protos, settlement));
         Step("集落の施設", () => ReadSettlementModules(protos, settlement));
+        Step("集落の変電所", () => ReadSettlementTransformers(protos, settlement));
+        Step("集落の計算力の施設", () => ReadSettlementIspModules(protos, settlement));
         Step("病院", () => ReadHospitals(protos, settlement));
         Step("住宅", () => ReadHousing(protos, settlement));
         Step("集落のごみ", () => ReadLandfill(settlement));
@@ -554,6 +557,64 @@ internal sealed class GameReader
             }
 
             settlement.Modules.Add(raw);
+        }
+    }
+
+    // 電力の需要を満たす施設．量は，1 人あたりの kW
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadSettlementTransformers(ProtosDb protos, RawSettlement settlement)
+    {
+        foreach (SettlementTransformerProto transformer in protos.All<SettlementTransformerProto>())
+        {
+            if (!transformer.IsAvailable)
+            {
+                continue;
+            }
+
+            settlement.Modules.Add(new RawSettlementModule
+            {
+                Id = transformer.Id.Value ?? "",
+                ModId = ModIdOf(transformer),
+                IconPath = transformer.IconPath,
+                IsUnlocked = transformer.IsUnlockedAndAvailable,
+                Name = transformer.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(transformer),
+                NeedId = transformer.PopsNeed.Id.Value ?? "",
+                InputIsElectricity = true,
+                InputPerPopPerMonth = PerPop(transformer.GetPowerRequired(PopsForRates, Percent.Hundred)),
+            });
+        }
+    }
+
+    // 計算力の需要を満たす施設．量は，1 人あたりの計算力
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadSettlementIspModules(ProtosDb protos, RawSettlement settlement)
+    {
+        Option<ProductProto> computing = protos.Get<ProductProto>(IdsCore.Products.Computing);
+        if (computing.IsNone)
+        {
+            return;
+        }
+
+        foreach (SettlementIspModuleProto module in protos.All<SettlementIspModuleProto>())
+        {
+            if (!module.IsAvailable)
+            {
+                continue;
+            }
+
+            settlement.Modules.Add(new RawSettlementModule
+            {
+                Id = module.Id.Value ?? "",
+                ModId = ModIdOf(module),
+                IconPath = module.IconPath,
+                IsUnlocked = module.IsUnlockedAndAvailable,
+                Name = module.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(module),
+                NeedId = module.PopsNeed.Id.Value ?? "",
+                InputProductId = Item(computing.Value, 0).ProductId,
+                InputPerPopPerMonth = PerPop(module.GetComputingRequired(PopsForRates, Percent.Hundred)),
+            });
         }
     }
 
@@ -681,13 +742,17 @@ internal sealed class GameReader
                 IsUnlocked = crop.IsUnlockedAndAvailable,
                 Name = crop.Strings.Name.TranslatedString ?? "",
                 EnglishName = English(crop),
-                ProductId = crop.IsEmptyCrop ? null : Item(crop.ProductProduced.Product, 0).ProductId,
+                ProductId = HasNoProduct(crop) ? null : Item(crop.ProductProduced.Product, 0).ProductId,
                 DaysToGrow = crop.DaysToGrow,
                 MinFertilityPercent = Ratio(crop.MinFertilityToStartGrowth) * 100m,
                 RequiresGreenhouse = crop.RequiresGreenhouse,
             });
         }
     }
+
+    // 何もとれない作物か（休ませる枠と，肥沃度を戻すための作物）
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool HasNoProduct(CropProto crop) => crop.IsEmptyCrop || crop.ProductProduced.Product.IsPhantom;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ReadFarms(ProtosDb protos, RawFarming farming)
@@ -721,7 +786,7 @@ internal sealed class GameReader
                 raw.Crops.Add(new RawFarmCrop
                 {
                     CropId = crop.Id.Value ?? "",
-                    Yield = crop.IsEmptyCrop ? 0m : ToDecimal(crop.GetProductProduced(farm).Quantity.Value),
+                    Yield = HasNoProduct(crop) ? 0m : ToDecimal(crop.GetProductProduced(farm).Quantity.Value),
                     WaterPerDay = ToDecimal(crop.GetConsumedWaterPerDay(farm).Value),
                     FertilityPercentPerDay = Ratio(crop.GetConsumedFertilityPerDay(farm)) * 100m,
                 });
@@ -788,6 +853,7 @@ internal sealed class GameReader
     {
         farming.SameCropFertilityPenaltyPercent = Ratio(Farm.FERTILITY_PENALTY_FOR_SAME_CROP) * 100m;
         farming.ReplenishAbove100Percent = Ratio(Farm.FERTILITY_REPLENISH_MULT_WHEN_ABOVE_100) * 100m;
+        farming.CropDemandAbove100Percent = Ratio(Farm.CROP_FERTILITY_DEMAND_MULT_WHEN_FERTILITY_ABOVE_100) * 100m;
         farming.CropSlots = Farm.CROP_SLOTS_COUNT;
 
         IPropertiesDb properties = _resolver.Resolve<IPropertiesDb>();
@@ -844,6 +910,10 @@ internal sealed class GameReader
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static decimal PerPop(PartialQuantity forManyPops) =>
         decimal.Round(ToDecimal(forManyPops.Value) / PopsForRates, 6);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static decimal PerPop(Fix64 forManyPops) =>
+        decimal.Round((decimal)forManyPops.RawValue / Fix64.One.RawValue / PopsForRates, 6);
 
     // 固定小数の値を，生の値の比で decimal に直す（丸めの決まりに頼らないため）
     [MethodImpl(MethodImplOptions.NoInlining)]

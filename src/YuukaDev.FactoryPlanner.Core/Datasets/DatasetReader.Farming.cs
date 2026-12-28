@@ -35,7 +35,10 @@ public static partial class DatasetReader
             ReadConstant(farming, DatasetFields.ReplenishAbove100Percent, warnings),
             ReadCropSlots(farming, warnings),
             ReadFarmingMultiplier(farming, DatasetFields.YieldMultiplierPercent, warnings),
-            ReadFarmingMultiplier(farming, DatasetFields.WaterMultiplierPercent, warnings));
+            ReadFarmingMultiplier(farming, DatasetFields.WaterMultiplierPercent, warnings))
+        {
+            CropDemandAbove100Percent = ReadConstant(farming, DatasetFields.CropDemandAbove100Percent, warnings),
+        };
     }
 
     private static ImmutableArray<Crop> ReadCrops(JsonElement farming, HashSet<string> productIds, List<string> warnings)
@@ -140,7 +143,7 @@ public static partial class DatasetReader
         return farms.ToImmutable();
     }
 
-    // 農場の中の作物の行．おかしい行だけを外す（警告は，農場につき 1 件）
+    // 農場の中の作物の行．おかしい行だけを外す（警告は，農場につき 1 件）．肥沃度の消費は，負でもよい（肥沃度を戻す作物）
     private static ImmutableArray<FarmCrop> ReadFarmCrops(JsonElement farm, string farmId, HashSet<string> cropIds,
         List<string> warnings)
     {
@@ -152,7 +155,7 @@ public static partial class DatasetReader
             if (ReadId(row, DatasetFields.Crop) is { } crop && cropIds.Contains(crop) && !seen.Contains(crop)
                 && ReadAmount(row, DatasetFields.Yield) is { } yield
                 && ReadAmount(row, DatasetFields.WaterPerDay) is { } water
-                && ReadAmount(row, DatasetFields.FertilityPercentPerDay) is { } fertility)
+                && ReadRational(row, DatasetFields.FertilityPercentPerDay) is { } fertility)
             {
                 seen.Add(crop);
                 rows.Add(new FarmCrop(crop, yield, water, fertility));

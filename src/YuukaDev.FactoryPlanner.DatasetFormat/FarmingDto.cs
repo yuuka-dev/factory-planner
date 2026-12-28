@@ -24,6 +24,9 @@ public sealed class FarmingDto
     /// <summary>肥沃度が 100% を超えているときの，自然に戻る速さの倍率．分からなければ null（書かない）．</summary>
     public decimal? ReplenishAbove100Percent { get; set; }
 
+    /// <summary>肥沃度が 100% を超えた分に応じて，作物の肥沃度の消費が増える倍率．分からなければ null（書かない）．</summary>
+    public decimal? CropDemandAbove100Percent { get; set; }
+
     /// <summary>作付けの枠の数．分からなければ null（書かない）．</summary>
     public int? CropSlots { get; set; }
 

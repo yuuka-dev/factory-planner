@@ -277,6 +277,11 @@ public static class DatasetJsonWriter
             json.Property(DatasetFields.ReplenishAbove100Percent, replenish);
         }
 
+        if (farming.CropDemandAbove100Percent is { } cropDemand)
+        {
+            json.Property(DatasetFields.CropDemandAbove100Percent, cropDemand);
+        }
+
         if (farming.CropSlots is { } cropSlots)
         {
             json.Property(DatasetFields.CropSlots, cropSlots);

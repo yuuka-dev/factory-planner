@@ -28,6 +28,7 @@ public static partial class DatasetAssembler
         var farming = result.Dto;
         farming.SameCropFertilityPenaltyPercent = raw.SameCropFertilityPenaltyPercent;
         farming.ReplenishAbove100Percent = raw.ReplenishAbove100Percent;
+        farming.CropDemandAbove100Percent = raw.CropDemandAbove100Percent;
         farming.CropSlots = raw.CropSlots;
         farming.YieldMultiplierPercent = raw.YieldMultiplierPercent;
         farming.WaterMultiplierPercent = raw.WaterMultiplierPercent;
@@ -100,9 +101,10 @@ public static partial class DatasetAssembler
 
             foreach (var row in UsableById(raw.Crops, static row => row.CropId, $"農場 {farm.Id} の作物の行", notes))
             {
-                if (!cropIds.Contains(row.CropId) || row.Yield < 0 || row.WaterPerDay < 0 || row.FertilityPercentPerDay < 0)
+                // 肥沃度の消費は，負でもよい（肥沃度を戻す作物）
+                if (!cropIds.Contains(row.CropId) || row.Yield < 0 || row.WaterPerDay < 0)
                 {
-                    notes.Add($"農場 {farm.Id} の作物 {row.CropId} の行は，作物が無いか，値が負なので，外しました．");
+                    notes.Add($"農場 {farm.Id} の作物 {row.CropId} の行は，作物が無いか，収量か水が負なので，外しました．");
                     continue;
                 }
 

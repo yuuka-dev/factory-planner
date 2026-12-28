@@ -110,6 +110,7 @@ public static class DatasetFields
     public const string BornPer100PerMonth = "bornPer100PerMonth";
     public const string SameCropFertilityPenaltyPercent = "sameCropFertilityPenaltyPercent";
     public const string ReplenishAbove100Percent = "replenishAbove100Percent";
+    public const string CropDemandAbove100Percent = "cropDemandAbove100Percent";
     public const string CropSlots = "cropSlots";
     public const string WaterMultiplierPercent = "waterMultiplierPercent";
 

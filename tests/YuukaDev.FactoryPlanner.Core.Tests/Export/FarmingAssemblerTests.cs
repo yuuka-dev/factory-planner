@@ -240,13 +240,26 @@ public class FarmingAssemblerTests
         Assert.Empty(result.Notes);
     }
 
-    // 作物が無い（落とした）行と，負の値のある行は外して，農場は残す
+    // 肥沃度の消費が負の行（肥沃度を戻す作物）は，そのまま残す
+    [Fact]
+    public void FarmCrop_NegativeFertility_IsKept()
+    {
+        var raw = new RawFarming();
+        raw.Crops.Add(Crop());
+        raw.Farms.Add(Farm("Sample_Field", Row("Sample_GrainCrop", 0, 1, -1)));
+
+        var (farming, result) = AssembleFarming(raw);
+
+        Assert.Equal(-1m, Assert.Single(Assert.Single(farming.Farms).Crops).FertilityPercentPerDay);
+        Assert.Empty(result.Notes);
+    }
+
+    // 作物が無い（落とした）行と，収量か水が負の行は外して，農場は残す
     [Theory]
     [InlineData("Sample_Unknown", 1, 1, 1)]
     [InlineData("Sample_Dropped", 1, 1, 1)]
     [InlineData("Sample_GrainCrop", -1, 1, 1)]
     [InlineData("Sample_GrainCrop", 1, -1, 1)]
-    [InlineData("Sample_GrainCrop", 1, 1, -1)]
     public void FarmCrop_Unusable_IsRemoved(string cropId, int yield, int water, int fertility)
     {
         var raw = new RawFarming();

@@ -88,4 +88,8 @@ public sealed record AnimalFarm(string Id, LocalizedNames Names, string? ModId, 
 /// <param name="WaterMultiplierPercent">水の消費の倍率（書き出したときの値）．</param>
 public sealed record FarmingData(ImmutableArray<Crop> Crops, ImmutableArray<Farm> Farms, ImmutableArray<Fertilizer> Fertilizers,
     ImmutableArray<AnimalFarm> AnimalFarms, Rational? SameCropFertilityPenaltyPercent, Rational? ReplenishAbove100Percent,
-    int? CropSlots, Rational YieldMultiplierPercent, Rational WaterMultiplierPercent);
+    int? CropSlots, Rational YieldMultiplierPercent, Rational WaterMultiplierPercent)
+{
+    /// <summary>肥沃度が 100% を超えた分に応じて，作物の肥沃度の消費が増える倍率（百分率）．分からなければ null．</summary>
+    public Rational? CropDemandAbove100Percent { get; init; }
+}

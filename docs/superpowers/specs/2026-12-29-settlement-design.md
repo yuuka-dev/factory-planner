@@ -234,6 +234,7 @@
   ],
   "sameCropFertilityPenaltyPercent": 50,
   "replenishAbove100Percent": 200,
+  "cropDemandAbove100Percent": 200,
   "cropSlots": 4,
   "yieldMultiplierPercent": 100,
   "waterMultiplierPercent": 100
@@ -245,7 +246,9 @@
   農場と畜産は，`buildings` には入れない（レシピを持たないため）．
 - `crops[].product` は，何もとれない作物（休ませる枠）では書かない．
 - `animalFarms[].produced` は，無ければ書かない．
-- `sameCropFertilityPenaltyPercent`・`replenishAbove100Percent`・`cropSlots` は，分からなければ書かない．倍率の 2 つは，無ければ 100 として読む．
+- `sameCropFertilityPenaltyPercent`・`replenishAbove100Percent`・`cropDemandAbove100Percent`・`cropSlots` は，分からなければ書かない．倍率の 2 つは，無ければ 100 として読む．
+- 農場の中の `crops[].fertilityPercentPerDay` は，負のこともある（肥沃度を戻す作物）．
+- 集落の電力の施設（変電所）と計算力の施設は，型が別だが，`settlement.modules` に同じ形で入れる．
 - 並びは，どの配列も ID（肥料は製品の ID，農場の中の `crops` は作物の ID）の順（文字コード順）．数は，小数 6 桁までの 10 進の数．
 - 製品（作物の製品・水・肥料・えさ・とれる製品）は，`products` に入れる．
 
@@ -253,7 +256,7 @@
 - ID が空の要素．同じ ID の 2 つ目からあと．
 - 製品が，読んだ製品の一覧に無い作物・肥料．えさ・水・と畜の製品が一覧に無い畜産（`produced` だけが無いときは，`produced` を外して残す）．
 - 育つ日数が 0 以下の作物．飼える数が 0 以下の畜産．
-- 農場の中の `crops` は，作物が `crops` に無い行だけを外す（農場は残す）．`waterProduct` は，一覧に無ければ書かない．
+- 農場の中の `crops` は，作物が `crops` に無い行と，収量か水が負の行だけを外す（農場は残す）．`waterProduct` は，一覧に無ければ書かない．
 
 読み込み（Core）: 集落と同じ考え方．`farming` が無ければ null．おかしい要素は，その要素だけ読み飛ばして警告 1 件．
 
