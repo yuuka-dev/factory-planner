@@ -256,6 +256,31 @@ public sealed class RecipeListViewTests
         }, height: 900);
     }
 
+    // 建物の行に建設コスト（絵と個数）が出る．不明の建物と，ただの建物には出ない．重ねると出る文は製品の名前．
+    [Fact]
+    public void BuildingsTab_ShowsBuildCost_OnlyWhenKnown()
+    {
+        OnScreen(screen =>
+        {
+            screen.View.BuildingsTab.IsChecked = true;
+            screen.Flush();
+
+            var rows = VisibleRows<BuildingRow>(screen.View)
+                .ToDictionary(button => ((BuildingRow)button.CommandParameter).BuildingId);
+            List<string> Shown(string id) =>
+                VisualTree.Descendants<TextBlock>(rows[id]).Where(text => text.IsVisible).Select(text => text.Text).ToList();
+
+            Assert.Equal(["見本の炉", "レシピ 1", "40", "10"], Shown("SampleSmelter"));
+            Assert.Equal(["見本の排気口", "レシピ 1"], Shown("SampleVent"));
+            Assert.Equal(["見本のかくはん機", "レシピ 1"], Shown("SampleMixer"));
+            Assert.Equal(
+                ["見本の板", "見本の部品"],
+                VisualTree.Descendants<StackPanel>(rows["SampleSmelter"]).Select(panel => panel.ToolTip).OfType<string>().ToArray());
+            WindowShot.Save(screen.View, "left-buildcost");
+            Assert.Empty(screen.Watch.Messages);
+        }, height: 900);
+    }
+
     // 素材と建物のタブでも，当てはまる行が無ければ，その旨を出す．
     [Fact]
     public void EmptyText_FollowsTab()

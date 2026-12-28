@@ -265,8 +265,10 @@ internal sealed class RecipeListViewModel : ObservableObject
         var id = usage.Building.Id;
         var name = _state.BuildingName(id);
         var counts = _state.Loc.Format("left.building.recipes", usage.RecipeCount);
+        var cost = DisplayText.BuildCostItems(
+            (usage.Building.BuildCost ?? []).Select(item => (item.ProductId, item.Quantity)), _state);
         var row = new BuildingRow(id, name, _state.BuildingIconPath(id), usage.RecipeCount, counts,
-            IsLocked: usage.Building.IsUnlocked == false);
+            IsLocked: usage.Building.IsUnlocked == false, cost);
         return (row, $"{name}\n{id}");
     }
 

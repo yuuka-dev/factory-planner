@@ -85,6 +85,22 @@ public sealed class BalanceViewTests
         });
     }
 
+    // 建設コストの欄は，出すものがあるときだけ見える．
+    [Fact]
+    public void BuildCost_Renders_OnlyWhenPresent()
+    {
+        OnScreen(ViewPlans.P().Plan, (view, watch) =>
+        {
+            Assert.True(view.BuildCostSection.IsVisible);
+            Assert.Contains("建設コスト", Texts(view).Select(text => text.Text));
+            Assert.Empty(watch.Messages);
+            WindowShot.Save(view, "right-buildcost");
+        });
+        var (mixer, _) = Plans.Machine(ViewPlans.P().Plan, "SampleMixer", "SampleMixGel", count: 3);
+        OnScreen(mixer, (view, _) => WindowShot.Save(view, "right-buildcost-unknown"));
+        OnScreen(Plan.Empty, (view, _) => Assert.False(view.BuildCostSection.IsVisible));
+    }
+
     private static List<TextBlock> Texts(DependencyObject root) =>
         VisualTree.Descendants<TextBlock>(root).Where(text => text.IsVisible).ToList();
 }

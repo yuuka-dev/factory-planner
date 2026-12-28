@@ -41,6 +41,60 @@ public sealed class BalanceTests
         Assert.False(balance.IsEmpty);
     }
 
+    // 建設コストは，個数の多い順 → 名前の順で，3 桁ごとに区切る．不明な機械があるときだけ注記が出る．
+    [Fact]
+    public void BuildCost_ShowsRowsAndUnknownNote()
+    {
+        var (withSmelter, _) = Plans.Machine(Plan.Empty, "SampleSmelter", "SampleSmeltOre", count: 30);
+        var (_, balance) = Create(withSmelter);
+
+        Assert.True(balance.HasBuildCost);
+        Assert.False(balance.HasUnknownCost);
+        Assert.Equal("", balance.UnknownCostNote);
+        Assert.Equal(
+            [("見本の板", "1,200"), ("見本の部品", "300")],
+            balance.BuildCostRows.Select(row => (row.Name, row.QuantityText)).ToArray());
+
+        var (withMixer, _) = Plans.Machine(withSmelter, "SampleMixer", "SampleMixGel", count: 3);
+        (_, balance) = Create(withMixer);
+
+        Assert.True(balance.HasUnknownCost);
+        Assert.Equal("3 台はコストが不明です（MOD を新しくして書き出し直すと出ます）", balance.UnknownCostNote);
+    }
+
+    // 同じ個数なら，いまの言語の名前の順．言語を変えると，名前と並びが変わる．
+    [Fact]
+    public void BuildCost_SameQuantity_FollowsLanguageNames()
+    {
+        // 板と部品が 25 個ずつ
+        var (plan, _) = Plans.Machine(Plan.Empty, "SampleBoiler", "SampleBoil");
+        var (state, balance) = Create(plan);
+
+        Assert.Equal(["見本の板", "見本の部品"], balance.BuildCostRows.Select(row => row.Name).ToArray());
+
+        state.Loc.Language = UiLanguage.English;
+
+        // Sample part → Sample plate の順
+        Assert.Equal(["Sample part", "Sample plate"], balance.BuildCostRows.Select(row => row.Name).ToArray());
+    }
+
+    // ただで建つ機械だけ・空の計画では，欄を出さない．不明な機械だけなら，注記のために出す．
+    [Fact]
+    public void BuildCost_HiddenWhenNothingToShow()
+    {
+        var (_, empty) = Create(Plan.Empty);
+        Assert.False(empty.HasBuildCost);
+
+        var (vent, _) = Plans.Machine(Plan.Empty, "SampleVent", "SampleVentFume");
+        var (_, free) = Create(vent);
+        Assert.False(free.HasBuildCost);
+
+        var (mixer, _) = Plans.Machine(Plan.Empty, "SampleMixer", "SampleMixGel");
+        var (_, unknown) = Create(mixer);
+        Assert.True(unknown.HasBuildCost);
+        Assert.Empty(unknown.BuildCostRows);
+    }
+
     // 行の無い欄は出さない．
     [Fact]
     public void EmptyGroups_AreHidden()

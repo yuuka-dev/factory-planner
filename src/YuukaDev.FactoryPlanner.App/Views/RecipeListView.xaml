@@ -83,6 +83,15 @@
                 </DataTemplate.Triggers>
             </DataTemplate>
 
+            <!-- 建物の行の，建設の資材の 1 つ: 小さい絵と個数．余白は項目の側に付ける（空の行が高さを持たないように） -->
+            <DataTemplate x:Key="BuildCostItem">
+                <StackPanel Orientation="Horizontal" Margin="0,1,8,0" ToolTip="{Binding Name}" Background="Transparent">
+                    <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="16" Height="16" Margin="0,0,2,0" />
+                    <TextBlock Text="{Binding QuantityText}" FontSize="11" VerticalAlignment="Center"
+                               Typography.NumeralAlignment="Tabular" Foreground="{StaticResource MutedBrush}" />
+                </StackPanel>
+            </DataTemplate>
+
             <!-- 素材の行．押すと，その素材を作る・使うレシピに絞る -->
             <DataTemplate x:Key="ProductItem">
                 <Button Style="{StaticResource RowButton}" Padding="5,4" CommandParameter="{Binding}"
@@ -120,6 +129,8 @@
                                            VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed" />
                             </WrapPanel>
                             <TextBlock Text="{Binding Counts}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding Cost}" ItemsPanel="{StaticResource IconRow}"
+                                          ItemTemplate="{StaticResource BuildCostItem}" Focusable="False" />
                         </StackPanel>
                     </Grid>
                 </Button>
