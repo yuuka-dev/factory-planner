@@ -391,22 +391,27 @@ internal sealed class GameReader
     {
         Percent multiplier = ReadConstructionCostMultiplier();
         int failed = 0;
+        Exception? first = null;
         foreach (KeyValuePair<RawBuilding, Proto> target in _costTargets)
         {
             try
             {
                 target.Key.BuildCost = ReadBuildCost(target.Value, multiplier);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 target.Key.BuildCost = null;
                 failed++;
+                first ??= ex;
             }
         }
 
-        if (failed > 0)
+        // 本体の更新でメンバーが変わると，全部の建物で同じ例外が出る．原因を追えるように，最初の 1 件だけを残す
+        if (first != null)
         {
-            _snapshot.Notes.Add("建設コストを読めなかった建物: " + failed + " 件（コストは不明のまま書き出した）");
+            _snapshot.Notes.Add("建設コストを読めなかった建物: " + failed + " 件（コストは不明のまま書き出した）．最初の例外: "
+                + first.GetType().Name + ": " + first.Message);
+            LogFailure(first, "FactoryPlannerExport: 建設コストを読めなかった建物が " + failed + " 件あります．コストを欠いたまま書き出します．");
         }
     }
 
