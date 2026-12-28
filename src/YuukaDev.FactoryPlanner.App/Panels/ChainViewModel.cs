@@ -344,10 +344,8 @@ internal sealed class ChainViewModel : ObservableObject
             return 1;
         }
 
-        var net = process.Outputs.Where(rate => rate.ProductId == productId).Sum(rate => rate.PerMachine)
-            - process.Inputs.Where(rate => rate.ProductId == productId).Sum(rate => rate.PerMachine);
         var most = Rational.FromDecimal(AmountText.MaxAmount);
-        var rounded = Rational.Min(net, most).ToDecimalRounded(4);
+        var rounded = Rational.Min(process.NetOf(productId), most).ToDecimalRounded(4);
         return rounded > 0 ? Rational.FromDecimal(rounded) : 1;
     }
 

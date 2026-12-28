@@ -207,6 +207,9 @@ internal sealed class SettlementViewModel : ObservableObject
     // 欄に書いた，計画の人口．これが変わったときだけ欄を書き直す（打ちかけを消さない）
     private long? _shownPopulation;
 
+    // 画面に映した集落の入力．同じ間は，ほかの編集（箱の移動など）で作り直さない
+    private SettlementInput? _shownInput;
+
     /// <summary>いまの計画の集落の入力を写して作る．</summary>
     public SettlementViewModel(PlannerState state)
     {
@@ -214,7 +217,7 @@ internal sealed class SettlementViewModel : ObservableObject
         CommitPopulationCommand = new RelayCommand(CommitPopulation);
         RevertPopulationCommand = new RelayCommand(ShowPopulation);
         _replaceFarm = new RelayCommand(ReplaceFarm, () => _canReplace);
-        Chain = new ChainResultViewModel(state, Goals, "settlement.chain.empty");
+        Chain = new ChainResultViewModel(state, Goals, "settlement.chain.empty", showsMissingRecipes: false);
         Sync();
         state.Refreshed += OnRefreshed;
     }
@@ -397,7 +400,7 @@ internal sealed class SettlementViewModel : ObservableObject
             ShowLeftCrops(0);
         }
 
-        if (reason != RefreshReason.Filter)
+        if (reason != RefreshReason.Filter && !(reason == RefreshReason.Plan && Input.Equals(_shownInput)))
         {
             Sync();
         }
@@ -413,6 +416,7 @@ internal sealed class SettlementViewModel : ObservableObject
     // 計画の今の状態に，画面を合わせる
     private void Sync()
     {
+        _shownInput = Input;
         if (Input.Population != _shownPopulation)
         {
             ShowPopulation();

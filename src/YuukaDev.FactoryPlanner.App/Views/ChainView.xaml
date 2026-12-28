@@ -122,11 +122,24 @@
                                     BorderThickness="1" CornerRadius="6" Padding="3" Margin="0,3,0,0"
                                     Visibility="{Binding IsPickerOpen, Converter={StaticResource BoolToVisibility}}">
                                 <Grid>
-                                    <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto" Focusable="False">
-                                        <ItemsControl x:Name="Matches" ItemsSource="{Binding Matches}"
-                                                      ItemTemplate="{StaticResource MatchLine}" Focusable="False"
-                                                      KeyboardNavigation.DirectionalNavigation="Contained" />
-                                    </ScrollViewer>
+                                    <!-- 製品は多いので，見える分だけを作る（仮想化） -->
+                                    <ItemsControl x:Name="Matches" ItemsSource="{Binding Matches}"
+                                                  ItemTemplate="{StaticResource MatchLine}" Focusable="False" MaxHeight="190"
+                                                  VirtualizingPanel.IsVirtualizing="True"
+                                                  KeyboardNavigation.DirectionalNavigation="Contained">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <VirtualizingStackPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.Template>
+                                            <ControlTemplate TargetType="ItemsControl">
+                                                <ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="True" Focusable="False">
+                                                    <ItemsPresenter />
+                                                </ScrollViewer>
+                                            </ControlTemplate>
+                                        </ItemsControl.Template>
+                                    </ItemsControl>
                                     <TextBlock Text="{l:Text chain.picker.none}" Margin="6,3" Foreground="{StaticResource MutedBrush}"
                                                Visibility="{Binding HasNoMatch, Converter={StaticResource BoolToVisibility}}" />
                                 </Grid>

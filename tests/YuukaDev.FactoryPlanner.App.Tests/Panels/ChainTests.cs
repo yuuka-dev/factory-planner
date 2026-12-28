@@ -380,6 +380,52 @@ public sealed class ChainTests
         Assert.Equal("見本の穀物 の選択（見本の畑・見本の豆の作物）が使えません．", wrong.Results.Issues[0].Text);
     }
 
+    // 農場の台数は「面」，畜産は「棟」で出す．機械は「台」のまま．
+    [Fact]
+    public void Farm_Units_AreFieldsAndBuildings()
+    {
+        var (state, chain) = Create([("Sample_Grain", 100), ("Sample_Egg", 8), ("Sample_Plate", 24)]);
+        string Unit(string productId) =>
+            chain.Results.Steps.Single(step => step.Assignments[0].ProductId == productId).Machines;
+
+        Assert.EndsWith(" 面", Unit("Sample_Grain"), StringComparison.Ordinal);
+        Assert.Contains(" 面 → ", Unit("Sample_Grain"), StringComparison.Ordinal);
+        Assert.Equal("1 棟 → 1 棟", Unit("Sample_Egg"));
+        Assert.Equal("2 台 → 2 台", Unit("Sample_Plate"));
+
+        state.Loc.Language = UiLanguage.English;
+
+        Assert.EndsWith(" fields", Unit("Sample_Grain"), StringComparison.Ordinal);
+        Assert.Equal("1 → 1 buildings", Unit("Sample_Egg"));
+    }
+
+    // 見えていないページの部品は解かずにおき，そのページを出すときに解く．
+    [Fact]
+    public void HiddenPages_AreSolvedWhenShown()
+    {
+        using var temp = new TempFolder();
+        var viewModel = Launch(temp);
+
+        viewModel.State.Apply(PlanEdits.SetChain(viewModel.State.Plan, Input([("Sample_Plate", 24)])));
+        viewModel.State.Apply(PlanEdits.SetSettlement(viewModel.State.Plan, SettlementTests.Supplied()));
+
+        Assert.Empty(viewModel.Chain.Results.Steps);
+        Assert.Empty(viewModel.Settlement.Chain.Steps);
+        Assert.Single(viewModel.Chain.Targets);    // 目標の編集の行は，いつも合わせる
+
+        viewModel.IsChainPage = true;
+        Assert.Single(viewModel.Chain.Results.Steps);
+        Assert.Empty(viewModel.Settlement.Chain.Steps);
+
+        viewModel.IsSettlementPage = true;
+        Assert.NotEmpty(viewModel.Settlement.Chain.Steps);
+
+        // 隠れている間に言語を変えても，出したときに合っている
+        viewModel.SelectedLanguage = viewModel.Languages.Single(option => option.Language == UiLanguage.English);
+        viewModel.IsChainPage = true;
+        Assert.Equal("Sample plate", viewModel.Chain.Results.Steps[0].Assignments[0].Name);
+    }
+
     // 「計画に入れる」と，農場の工程は手入力の箱になり，題は同じ名前．同じ農場の 2 つの作物も取り違えない．
     [Fact]
     public void Append_FarmStepsBecomeManualBoxesWithTheirNames()

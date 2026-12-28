@@ -92,6 +92,7 @@ internal sealed partial class MainViewModel : ObservableObject
         Settlement.Chain.Appended += ShowAppended;
         Chain = new ChainViewModel(state);
         Chain.Results.Appended += ShowAppended;
+        ActivateShownPage();
         Editor.RequestManualEdit = node => _dialogs.EditManual(new ManualEditorViewModel(state, node));
         Editor.Notice += text => Notice = text;
 
@@ -136,6 +137,7 @@ internal sealed partial class MainViewModel : ObservableObject
         {
             if (Set(ref _page, value))
             {
+                ActivateShownPage();
                 Raise(nameof(IsPlanPage));
                 Raise(nameof(IsChainPage));
                 Raise(nameof(IsSettlementPage));
@@ -338,6 +340,13 @@ internal sealed partial class MainViewModel : ObservableObject
         {
             Page = MainPage.Plan;
         }
+    }
+
+    // 見えていないページの結果の部品は，解かずにおく
+    private void ActivateShownPage()
+    {
+        Chain.Results.IsActive = Page == MainPage.Chain;
+        Settlement.Chain.IsActive = Page == MainPage.Settlement;
     }
 
     // 「計画に入れる」で箱を足したら，「計画」のページで見せる

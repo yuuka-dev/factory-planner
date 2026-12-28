@@ -176,6 +176,8 @@ internal static class Texts
         ["chain.inputs"] = ("入力", "Inputs"),
         ["chain.byproducts"] = ("副産物", "By-products"),
         ["chain.machines"] = ("{0} 台 → {1} 台", "{0} → {1} machines"),
+        ["chain.fields"] = ("{0} 面 → {1} 面", "{0} → {1} fields"),
+        ["chain.barns"] = ("{0} 棟 → {1} 棟", "{0} → {1} buildings"),
         ["chain.step.workers"] = ("労働者 {0}", "Workers {0}"),
         ["chain.step.power"] = ("電力 {0}", "Power {0}"),
         ["chain.step.generated"] = ("発電 {0}", "Generates {0}"),

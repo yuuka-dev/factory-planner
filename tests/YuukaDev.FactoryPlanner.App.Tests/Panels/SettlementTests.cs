@@ -407,7 +407,9 @@ public sealed class SettlementTests
         Assert.Contains(("Sample_Bean", "50"), made);
         Assert.Contains(("Sample_Grain", "80"), made);
         Assert.Contains(("@electricity", "1200 kW"), made);
-        Assert.Contains(chain.Issues, issue => issue.Text == "見本の水 を作るレシピがありません．");
+        // 集落の消費は自分で足した目標ではないので，作るレシピが無くても赤い行にしない（「外から要る物」に出る）
+        Assert.Empty(chain.Issues);
+        Assert.Contains(chain.External, row => row.ProductId == "Sample_Water");
         var surplus = chain.Surplus.Select(row => (row.Name, row.Amount)).ToList();
         Assert.Contains(("見本の汚水", "200"), surplus);
         Assert.Contains(("見本のごみ", "80"), surplus);
@@ -448,6 +450,45 @@ public sealed class SettlementTests
         state.Loc.Language = UiLanguage.English;
 
         Assert.Equal("Enter the population and what you supply to see the production lines here.", settlement.Chain.EmptyText);
+    }
+
+    // 使えない選択の気づきは，集落のページでも出す．
+    [Fact]
+    public void Chain_ShowsUnknownChoice()
+    {
+        var (state, settlement) = Create(Supplied());
+
+        state.Apply(PlanEdits.SetChain(state.Plan, state.Plan.Chain with
+        {
+            Choices = state.Plan.Chain.Choices.Add("Sample_Grain", new ProcessKey("Gone_Farm", "Gone_Recipe")),
+        }));
+
+        var issue = Assert.Single(settlement.Chain.Issues);
+        Assert.True(issue.CanRemove);
+    }
+
+    // 集落の入力に関係の無い編集（箱を足す・動かす，ラインの選択）では，欄を作り直さない．
+    [Fact]
+    public void OtherEdits_DoNotRebuildThePage()
+    {
+        var (state, settlement) = Create(Supplied());
+        var results = settlement.Results;
+        var unity = settlement.UnityRows;
+        var raised = new List<string?>();
+        settlement.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        var (plan, box) = Plans.Machine(state.Plan, "SampleCaster", "SampleCastPlate");
+        state.Apply(plan);
+        state.Apply(PlanEdits.MoveNodes(state.Plan, new Dictionary<string, (double X, double Y)> { [box] = (50, 60) }));
+
+        Assert.Empty(raised);
+        Assert.True(results == settlement.Results);
+        Assert.True(unity == settlement.UnityRows);
+
+        state.History.Undo();
+        state.History.Undo();
+        Population(settlement, "8000");
+        Assert.False(results == settlement.Results);
     }
 
     // ----- 農場と肥料の切り替え -----

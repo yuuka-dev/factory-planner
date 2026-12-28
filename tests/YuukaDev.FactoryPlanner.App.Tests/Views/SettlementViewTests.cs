@@ -65,7 +65,7 @@ public sealed class SettlementViewTests
             ];
             Assert.Empty(below.Except(texts));
             WindowShot.Save(view, "settlement-view");
-        }, height: 1450);
+        }, height: 1700);
     }
 
     // 「農場」「肥料」を選んで「替える」を押すと，作物の工程が入れ替わる．入力が空なら，集落向けの案内文．
