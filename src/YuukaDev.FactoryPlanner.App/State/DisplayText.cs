@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Numerics;
 using YuukaDev.FactoryPlanner.Core.Calculation;
 using YuukaDev.FactoryPlanner.Core.Datasets;
 using YuukaDev.FactoryPlanner.Core.Numerics;
@@ -20,6 +21,28 @@ internal static class DisplayText
     {
         var text = QuantityFormat.Format(value);
         return value.Sign > 0 && text == "0.0" ? Tiny : text;
+    }
+
+    /// <summary>
+    /// 台数（0 以上）の文字．小数は 2 桁まで（四捨五入．末尾の 0 は付けない）．0 より大きいのに 0 になる台数は "&lt;0.01"．
+    /// </summary>
+    public static string Machines(Rational value)
+    {
+        var hundredths = BigInteger.DivRem(value.Numerator * 100, value.Denominator, out var remainder);
+        if (remainder * 2 >= value.Denominator)
+        {
+            hundredths++;
+        }
+
+        if (value.Sign > 0 && hundredths.IsZero)
+        {
+            return "<0.01";
+        }
+
+        var integer = BigInteger.DivRem(hundredths, 100, out var fraction);
+        return fraction.IsZero
+            ? integer.ToString(CultureInfo.InvariantCulture)
+            : string.Create(CultureInfo.InvariantCulture, $"{integer}.{fraction:00}").TrimEnd('0');
     }
 
     /// <summary>決まっていない量（null）は <see cref="Unknown"/>．</summary>

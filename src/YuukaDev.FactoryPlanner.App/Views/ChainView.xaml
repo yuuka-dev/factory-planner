@@ -1,0 +1,145 @@
+<!-- 中央の「ライン」のページ: 目標の編集と，結果の部品．DataContext は ChainViewModel． -->
+<UserControl x:Class="YuukaDev.FactoryPlanner.App.Views.ChainView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:YuukaDev.FactoryPlanner.App.Localization"
+             xmlns:v="clr-namespace:YuukaDev.FactoryPlanner.App.Views"
+             FontFamily="{DynamicResource AppFont}" FontSize="13">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/FactoryPlanner;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+            <!-- 製品の一覧の 1 件（押すと選ぶ） -->
+            <DataTemplate x:Key="MatchLine">
+                <Button Style="{StaticResource RowButton}" Padding="6,2" Click="OnMatchClick"
+                        Command="{Binding DataContext.PickCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}">
+                    <DockPanel>
+                        <ContentControl x:Name="Icon" DockPanel.Dock="Left" Style="{StaticResource IconBox}"
+                                        Content="{Binding IconPath}" Width="18" Height="18" />
+                        <TextBlock Text="{Binding Name}" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </Button>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                        <Setter TargetName="Icon" Property="Visibility" Value="Hidden" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- 目標の 1 行: 絵・名前・量の欄・単位・消す -->
+            <DataTemplate x:Key="TargetLine">
+                <DockPanel Margin="0,3">
+                    <ContentControl x:Name="Icon" DockPanel.Dock="Left" Style="{StaticResource IconBox}" Content="{Binding IconPath}"
+                                    Width="20" Height="20" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="×" Padding="7,0" Margin="8,0,0,0"
+                            Command="{Binding RemoveCommand}" ToolTip="{l:Text chain.remove}" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Unit}" MinWidth="40" Margin="6,0,0,0" VerticalAlignment="Center"
+                               Foreground="{StaticResource MutedBrush}" />
+                    <TextBox DockPanel.Dock="Right" Text="{Binding Amount, UpdateSourceTrigger=PropertyChanged}" Width="90"
+                             TextAlignment="Right"
+                             v:TextBoxCommit.CommitCommand="{Binding CommitCommand}"
+                             v:TextBoxCommit.RevertCommand="{Binding RevertCommand}"
+                             v:TextBoxCommit.SelectAllOnFocus="True" />
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Margin="6,0,8,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                        <Setter TargetName="Icon" Property="Visibility" Value="Hidden" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid TextElement.Foreground="{StaticResource TextBrush}" Background="{StaticResource BgBrush}">
+        <!-- データを選んでいないときは，案内の文だけ -->
+        <TextBlock x:Name="NoData" Text="{l:Text chain.noData}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420"
+                   Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{StaticResource MutedBrush}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasData}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <!-- 欄を Enter で確定したあと，フォーカスはここへ移る -->
+        <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False"
+                      FocusVisualStyle="{x:Null}"
+                      Visibility="{Binding HasData, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel Margin="10" MaxWidth="820">
+                <Border x:Name="Goals" Style="{StaticResource PageCard}">
+                    <StackPanel>
+                        <TextBlock Text="{l:Text chain.targets}" FontWeight="Bold" Margin="0,0,0,6" />
+
+                        <!-- 製品を選ぶ欄: 名前で絞り込める一覧を，欄の下に開く．フォーカスが外れたら閉じる -->
+                        <StackPanel x:Name="Picker">
+                            <DockPanel>
+                                <Button x:Name="AddButton" DockPanel.Dock="Right" Style="{StaticResource BarButton}"
+                                        Content="{l:Text chain.add}" Command="{Binding AddCommand}" Margin="8,0,0,0" />
+                                <ToggleButton x:Name="OpenList" DockPanel.Dock="Right" Content="▾" Width="26" Margin="4,0,0,0"
+                                              IsChecked="{Binding IsPickerOpen}" ToolTip="{l:Text chain.open}">
+                                    <ToggleButton.Template>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource LineBrush}"
+                                                    BorderThickness="1" CornerRadius="6">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                  TextElement.Foreground="{StaticResource TextBrush}" />
+                                            </Border>
+                                        </ControlTemplate>
+                                    </ToggleButton.Template>
+                                </ToggleButton>
+                                <Grid>
+                                    <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             Padding="7,4" />
+                                    <TextBlock Text="{l:Text chain.search}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                               IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SearchText}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DockPanel>
+                            <Border x:Name="MatchList" Background="{StaticResource PopupBrush}" BorderBrush="{StaticResource LineBrush}"
+                                    BorderThickness="1" CornerRadius="6" Padding="3" Margin="0,3,0,0"
+                                    Visibility="{Binding IsPickerOpen, Converter={StaticResource BoolToVisibility}}">
+                                <Grid>
+                                    <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                        <ItemsControl x:Name="Matches" ItemsSource="{Binding Matches}"
+                                                      ItemTemplate="{StaticResource MatchLine}" Focusable="False"
+                                                      KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                    <TextBlock Text="{l:Text chain.picker.none}" Margin="6,3" Foreground="{StaticResource MutedBrush}"
+                                               Visibility="{Binding HasNoMatch, Converter={StaticResource BoolToVisibility}}" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <ItemsControl x:Name="TargetList" ItemsSource="{Binding Targets}" ItemTemplate="{StaticResource TargetLine}"
+                                      Margin="0,4,0,0" Focusable="False" />
+                    </StackPanel>
+                </Border>
+
+                <v:ChainResultView DataContext="{Binding Results}" Margin="0,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

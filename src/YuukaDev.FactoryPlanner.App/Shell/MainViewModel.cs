@@ -32,6 +32,9 @@ internal enum MainPage
     /// <summary>箱と線の編集面．</summary>
     Plan,
 
+    /// <summary>目標の量から組むライン．</summary>
+    Chain,
+
     /// <summary>集落の入力と，要る量．</summary>
     Settlement,
 }
@@ -82,10 +85,12 @@ internal sealed partial class MainViewModel : ObservableObject
 
         Editor = new EditorViewModel(state);
         RecipeList = new RecipeListViewModel(state,
-            (buildingId, recipeId) => Editor.AddMachine(buildingId, recipeId),
-            () => Editor.AddManual());
+            (buildingId, recipeId) => ShowAdded(Editor.AddMachine(buildingId, recipeId)),
+            () => ShowAdded(Editor.AddManual()));
         Balance = new BalanceViewModel(state);
         Settlement = new SettlementViewModel(state);
+        Chain = new ChainViewModel(state);
+        Chain.Results.Appended += ShowAppended;
         Editor.RequestManualEdit = node => _dialogs.EditManual(new ManualEditorViewModel(state, node));
         Editor.Notice += text => Notice = text;
 
@@ -119,6 +124,9 @@ internal sealed partial class MainViewModel : ObservableObject
     /// <summary>中央の「集落」のページ．</summary>
     public SettlementViewModel Settlement { get; }
 
+    /// <summary>中央の「ライン」のページ．</summary>
+    public ChainViewModel Chain { get; }
+
     /// <summary>中央に出しているページ．</summary>
     public MainPage Page
     {
@@ -128,6 +136,7 @@ internal sealed partial class MainViewModel : ObservableObject
             if (Set(ref _page, value))
             {
                 Raise(nameof(IsPlanPage));
+                Raise(nameof(IsChainPage));
                 Raise(nameof(IsSettlementPage));
                 Raise(nameof(ShowsGuide));
             }
@@ -143,6 +152,19 @@ internal sealed partial class MainViewModel : ObservableObject
             if (value)
             {
                 Page = MainPage.Plan;
+            }
+        }
+    }
+
+    /// <summary>「ライン」のページか．true を入れると，そのページにする．</summary>
+    public bool IsChainPage
+    {
+        get => Page == MainPage.Chain;
+        set
+        {
+            if (value)
+            {
+                Page = MainPage.Chain;
             }
         }
     }
@@ -307,8 +329,26 @@ internal sealed partial class MainViewModel : ObservableObject
         ChangeSettings(_settings with { Window = window });
     }
 
-    // 計画が空か（箱も線も無く，集落の入力も無い）
-    private bool IsPlanBlank => State.Plan.Nodes.IsEmpty && State.Plan.Links.IsEmpty && State.Plan.Settlement.IsEmpty;
+    // 左の一覧から箱を足したら，「計画」のページで見せる（ほかのページでは，隠れた編集面に足されて分からない）．
+    // 足さなかったとき（手入力の取り消しなど）は，ページを変えない
+    private void ShowAdded(string? nodeId)
+    {
+        if (nodeId is not null)
+        {
+            Page = MainPage.Plan;
+        }
+    }
+
+    // 「計画に入れる」で箱を足したら，「計画」のページで見せる
+    private void ShowAppended(IReadOnlyList<string> nodeIds)
+    {
+        Page = MainPage.Plan;
+        Editor.ShowNodes([.. nodeIds]);
+    }
+
+    // 計画が空か（箱も線も無く，集落とラインの入力も無い）
+    private bool IsPlanBlank => State.Plan.Nodes.IsEmpty && State.Plan.Links.IsEmpty && State.Plan.Settlement.IsEmpty
+        && State.Plan.Chain.IsEmpty;
 
     // 題と未保存の確認に出す名前
     private string DocumentName => FilePath is { } path ? Path.GetFileName(path) : State.Loc["file.untitled"];

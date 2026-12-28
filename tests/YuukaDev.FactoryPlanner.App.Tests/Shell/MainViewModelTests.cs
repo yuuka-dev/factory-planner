@@ -430,6 +430,25 @@ public sealed partial class MainViewModelTests : IDisposable
 
     private AppSettings ReadSettings() => new SettingsStore(_paths, _log).Load();
 
+    // 左の一覧から箱を足したら，隠れた編集面ではなく「計画」のページで見せる．手入力の取り消しでは，ページを変えない．
+    [Fact]
+    public void AddFromLeftList_SwitchesToThePlanPage()
+    {
+        AddDataset("A-factory");
+        var viewModel = Launch();
+        viewModel.IsSettlementPage = true;
+
+        viewModel.RecipeList.AddManualCommand.Execute(null);
+
+        Assert.Equal(MainPage.Settlement, viewModel.Page);
+        Assert.Single(_dialogs.EditManualCalls);
+
+        viewModel.RecipeList.AddCommand.Execute(viewModel.RecipeList.Rows[0]);
+
+        Assert.Equal(MainPage.Plan, viewModel.Page);
+        Assert.Single(viewModel.State.Plan.Nodes);
+    }
+
     // 炉の箱 1 つの計画
     private static Plan OneSmelter() => Plans.Machine(Plan.Empty, "SampleSmelter", "SampleSmeltOre").Plan;
 
