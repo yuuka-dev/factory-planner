@@ -285,6 +285,55 @@ public sealed class RecipeListViewTests
         }, ManyBuildings(600), height: 600);
     }
 
+    // 行が差し替わったら（素材を開く，検索する），一覧は先頭に戻る．前の位置が残ると，新しい行の先頭（作るレシピ）が隠れる．
+    [Fact]
+    public void NewRows_ScrollBackToTop()
+    {
+        OnScreen(screen =>
+        {
+            var recipes = VisualTree.Descendants<ScrollViewer>(screen.View.RecipeRowsList).First();
+            recipes.ScrollToVerticalOffset(5000);
+            screen.Flush();
+            Assert.True(recipes.VerticalOffset > 1000);
+
+            // 素材のタブから開く．行は 600 のままなので，戻さなければ位置がそのまま残る
+            screen.View.ProductsTab.IsChecked = true;
+            screen.Flush();
+            var ore = VisibleRows<ProductRow>(screen.View)[0];
+            ore.Command.Execute(ore.CommandParameter);
+            screen.Flush();
+
+            Assert.True(screen.View.RecipesTab.IsChecked);
+            Assert.Equal(600, screen.ViewModel.Rows.Length);
+            Assert.Equal(0, recipes.VerticalOffset);
+
+            // 検索で行が減るとき
+            recipes.ScrollToVerticalOffset(5000);
+            screen.Flush();
+            Assert.True(recipes.VerticalOffset > 1000);
+            screen.View.SearchBox.Text = "building00";
+            screen.Flush();
+
+            Assert.Equal(10, screen.ViewModel.Rows.Length);
+            Assert.Equal(0, recipes.VerticalOffset);
+
+            // 建物の一覧も同じ
+            screen.View.SearchBox.Text = "";
+            screen.View.BuildingsTab.IsChecked = true;
+            screen.Flush();
+            var buildings = VisualTree.Descendants<ScrollViewer>(screen.View.BuildingRowsList).First();
+            buildings.ScrollToVerticalOffset(5000);
+            screen.Flush();
+            Assert.True(buildings.VerticalOffset > 1000);
+            screen.View.SearchBox.Text = "building01";
+            screen.Flush();
+
+            Assert.Equal(10, screen.ViewModel.BuildingRows.Length);
+            Assert.Equal(0, buildings.VerticalOffset);
+            Assert.Empty(screen.Watch.Messages);
+        }, ManyBuildings(600), height: 600);
+    }
+
     // 英語でも，タブと行が出る．
     [Fact]
     public void English_TabsAndProductRows()

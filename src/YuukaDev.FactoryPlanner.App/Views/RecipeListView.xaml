@@ -3,6 +3,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:YuukaDev.FactoryPlanner.App.Localization"
+             xmlns:v="clr-namespace:YuukaDev.FactoryPlanner.App.Views"
              FontFamily="{DynamicResource AppFont}" FontSize="13">
 
     <UserControl.Resources>
@@ -27,6 +28,8 @@
                 <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
                 <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
                 <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+                <!-- 行が差し替わったら（検索，絞り込み），先頭に戻す -->
+                <Setter Property="v:ListScroll.ResetKey" Value="{Binding ItemsSource, RelativeSource={RelativeSource Self}}" />
                 <Setter Property="ItemsPanel">
                     <Setter.Value>
                         <ItemsPanelTemplate>
@@ -190,12 +193,13 @@
                    Foreground="{StaticResource MutedBrush}" />
         <!-- 3 つの一覧を重ねて置き，いまのタブのものだけを見せる -->
         <Grid>
-            <ItemsControl Style="{StaticResource LazyList}" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource Row}"
+            <ItemsControl x:Name="RecipeRowsList" Style="{StaticResource LazyList}" ItemsSource="{Binding Rows}"
+                          ItemTemplate="{StaticResource Row}"
                           Visibility="{Binding IsRecipesTab, Converter={StaticResource BoolToVisibility}}" />
-            <ItemsControl Style="{StaticResource LazyList}" ItemsSource="{Binding ProductRows}"
+            <ItemsControl x:Name="ProductRowsList" Style="{StaticResource LazyList}" ItemsSource="{Binding ProductRows}"
                           ItemTemplate="{StaticResource ProductItem}"
                           Visibility="{Binding IsProductsTab, Converter={StaticResource BoolToVisibility}}" />
-            <ItemsControl Style="{StaticResource LazyList}" ItemsSource="{Binding BuildingRows}"
+            <ItemsControl x:Name="BuildingRowsList" Style="{StaticResource LazyList}" ItemsSource="{Binding BuildingRows}"
                           ItemTemplate="{StaticResource BuildingItem}"
                           Visibility="{Binding IsBuildingsTab, Converter={StaticResource BoolToVisibility}}" />
             <TextBlock Text="{Binding EmptyText}" Margin="4,8" TextWrapping="Wrap" VerticalAlignment="Top"
