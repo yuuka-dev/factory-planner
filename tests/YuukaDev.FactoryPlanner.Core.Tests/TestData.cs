@@ -19,9 +19,9 @@ internal static class TestData
             warnings: []);
     }
 
-    /// <summary>建物を作る．解放済みで，名前は無い．</summary>
+    /// <summary>建物を作る．解放済みで，名前は無く，建設コストは不明．</summary>
     public static Building MakeBuilding(string id, int workers, params Recipe[] recipes) =>
-        new(id, LocalizedNames.Empty, ModId: null, Icon: null, IsUnlocked: true, workers, [.. recipes]);
+        new(id, LocalizedNames.Empty, ModId: null, Icon: null, IsUnlocked: true, workers, BuildCost: null, [.. recipes]);
 
     /// <summary>
     /// レシピを作る．名前は無い．入力と出力は "Ore:12, Fuel:3" のように書く．

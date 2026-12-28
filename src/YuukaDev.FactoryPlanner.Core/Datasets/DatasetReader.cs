@@ -77,7 +77,7 @@ public static class DatasetReader
         var warnings = new List<string>();
         var mods = ReadMods(root, warnings);
         var products = ReadProducts(root, warnings);
-        var buildings = ReadBuildings(root, warnings);
+        var buildings = ReadBuildings(root, products.Select(product => product.Id).ToHashSet(StringComparer.Ordinal), warnings);
         var gameName = ReadString(game, DatasetFields.Name);
         return new Dataset(
             folderPath,
@@ -152,7 +152,7 @@ public static class DatasetReader
         return products.ToImmutable();
     }
 
-    private static ImmutableArray<Building> ReadBuildings(JsonElement root, List<string> warnings)
+    private static ImmutableArray<Building> ReadBuildings(JsonElement root, HashSet<string> productIds, List<string> warnings)
     {
         var buildings = ImmutableArray.CreateBuilder<Building>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -177,10 +177,49 @@ public static class DatasetReader
                 ReadString(building, DatasetFields.Icon),
                 ReadBool(building, DatasetFields.IsUnlocked),
                 ReadInt(building, DatasetFields.Workers),
+                ReadBuildCost(building, id, productIds, warnings),
                 ReadRecipes(building, id, warnings)));
         }
 
         return buildings.ToImmutable();
+    }
+
+    // 建設の資材を読む．項目が無ければ null（不明）．配列でないか，1 件でもおかしければ，丸ごと null にして警告する
+    // （一部だけを出すと，少なく見えてしまう）
+    private static ImmutableArray<BuildCostItem>? ReadBuildCost(JsonElement building, string buildingId, HashSet<string> productIds,
+        List<string> warnings)
+    {
+        if (!TryGet(building, DatasetFields.BuildCost, out var cost))
+        {
+            return null;
+        }
+
+        if (cost.ValueKind == JsonValueKind.Array && ReadBuildCostItems(cost, productIds) is { } items)
+        {
+            return items;
+        }
+
+        warnings.Add($"建物 {buildingId} の建設コストは中身がおかしいので，不明にします．");
+        return null;
+    }
+
+    // 配列の中身を読む．どれも「製品の一覧にある ID」と「1 以上の整数の個数」で，製品が重ならなければ並びを，そうでなければ null を返す
+    private static ImmutableArray<BuildCostItem>? ReadBuildCostItems(JsonElement cost, HashSet<string> productIds)
+    {
+        var items = ImmutableArray.CreateBuilder<BuildCostItem>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in cost.EnumerateArray())
+        {
+            if (ReadId(item, DatasetFields.Product) is not { } productId || !productIds.Contains(productId) || !seen.Add(productId)
+                || ReadLong(item, DatasetFields.Quantity) is not { } quantity || quantity < 1)
+            {
+                return null;
+            }
+
+            items.Add(new BuildCostItem(productId, quantity));
+        }
+
+        return items.ToImmutable();
     }
 
     private static ImmutableArray<Recipe> ReadRecipes(JsonElement building, string buildingId, List<string> warnings)
@@ -284,6 +323,9 @@ public static class DatasetReader
 
     private static int? ReadInt(JsonElement owner, string name) =>
         TryGet(owner, name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : null;
+
+    private static long? ReadLong(JsonElement owner, string name) =>
+        TryGet(owner, name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) ? number : null;
 
     private static Rational? ReadRational(JsonElement owner, string name) =>
         TryGet(owner, name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number)

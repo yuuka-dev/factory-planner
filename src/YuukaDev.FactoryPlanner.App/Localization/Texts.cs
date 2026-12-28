@@ -97,6 +97,10 @@ internal static class Texts
         ["right.power.consumed"] = ("電力（消費）", "Power used"),
         ["right.power.generated"] = ("電力（発電）", "Power generated"),
         ["right.kw"] = ("{0} kW", "{0} kW"),
+        ["right.buildcost"] = ("建設コスト", "Construction cost"),
+        ["right.buildcost.unknown"] = (
+            "{0} 台はコストが不明です（MOD を新しくして書き出し直すと出ます）",
+            "Cost unknown for {0} machine(s). Update the mod and export again."),
         ["right.empty"] = ("箱を足すと，ここに収支が出ます．", "Add boxes to see the balance here."),
 
         ["manual.window"] = ("手入力の箱", "Manual box"),

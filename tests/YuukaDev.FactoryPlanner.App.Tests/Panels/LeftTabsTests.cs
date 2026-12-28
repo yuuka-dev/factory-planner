@@ -69,6 +69,20 @@ public sealed class LeftTabsTests
         Assert.Equal(("SampleLab", 1, true), (lab.BuildingId, lab.RecipeCount, lab.IsLocked));
     }
 
+    // 建物の行には 1 台あたりの建設コストが個数の多い順に入り，不明と，ただは空になる．
+    [Fact]
+    public void BuildingRows_ShowBuildCost()
+    {
+        var (_, list) = Create();
+        BuildingRow Row(string id) => list.BuildingRows.Single(row => row.BuildingId == id);
+
+        Assert.Equal(
+            [("見本の板", "40"), ("見本の部品", "10")],
+            Row("SampleSmelter").Cost.Select(item => (item.Name, item.QuantityText)).ToArray());
+        Assert.Empty(Row("SampleVent").Cost);
+        Assert.Empty(Row("SampleMixer").Cost);
+    }
+
     // 検索の文字は，3 つの一覧に効く．素材と建物は，名前と ID に当てる．
     [Fact]
     public void Search_FiltersAllThreeLists()
@@ -365,8 +379,8 @@ public sealed class LeftTabsTests
             [new RecipeItem("Sample_Gel", one, false)], [new RecipeItem("Sample_Gel", Rational.FromDecimal(2), false)]);
         ImmutableArray<Building> buildings =
         [
-            new Building("LoopA", LocalizedNames.Empty, null, null, true, 1, [useGel]),
-            new Building("LoopB", LocalizedNames.Empty, null, null, unlockedB, 1, [regrow]),
+            new Building("LoopA", LocalizedNames.Empty, null, null, true, 1, null, [useGel]),
+            new Building("LoopB", LocalizedNames.Empty, null, null, unlockedB, 1, null, [regrow]),
         ];
         return new Dataset(null, DatasetReader.SupportedFormatVersion, null, "輪", null, [], [], products, buildings, []);
     }

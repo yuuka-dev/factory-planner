@@ -39,6 +39,7 @@ public static class DatasetFields
     public const string Buildings = "buildings";
     public const string IsUnlocked = "isUnlocked";
     public const string Workers = "workers";
+    public const string BuildCost = "buildCost";
     public const string Recipes = "recipes";
     public const string DurationTicks = "durationTicks";
     public const string DestroyReason = "destroyReason";
