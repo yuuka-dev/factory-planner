@@ -48,7 +48,7 @@ public sealed class ProcessCatalog
     }
 
     /// <summary>
-    /// データの建物とレシピから作る．量の決まっていないレシピは，工程にしない．
+    /// データの建物とレシピ，続けて農場と畜産（<see cref="FarmProcesses"/>）から作る．量の決まっていないレシピは，工程にしない．
     /// <paramref name="unlockedOnly"/> が真のときは，未解放のものを候補から外す（<see cref="Find"/> では見つかる）．
     /// </summary>
     public static ProcessCatalog FromDataset(Dataset dataset, bool unlockedOnly) =>
@@ -57,6 +57,7 @@ public sealed class ProcessCatalog
                 .Where(pair => ReferenceEquals(dataset.FindBuilding(pair.Building.Id)!.FindRecipe(pair.Recipe.Id), pair.Recipe))
                 .Select(pair => ToProcess(pair.Building, pair.Recipe))
                 .OfType<ChainProcess>()
+                .Concat(FarmProcesses.Build(dataset))
                 .ToList(),
             unlockedOnly);
 

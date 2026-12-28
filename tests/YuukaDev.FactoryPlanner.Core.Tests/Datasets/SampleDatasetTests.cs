@@ -1,3 +1,5 @@
+using YuukaDev.FactoryPlanner.Core.Chains;
+
 namespace YuukaDev.FactoryPlanner.Core.Tests;
 
 public class SampleDatasetTests
@@ -126,6 +128,21 @@ public class SampleDatasetTests
             .Concat(data.AnimalFarms.SelectMany(farm =>
                 new[] { farm.Food.ProductId, farm.Water.ProductId, farm.Produced!.ProductId, farm.Carcass.ProductId }));
         Assert.All(products, id => Assert.NotNull(dataset.FindProduct(id)));
+    }
+
+    // 見本の農場と畜産から，自動で組む工程ができる（製品の無い作物と，畑に行の無い温室の作物は出ない）
+    [Fact]
+    public void Sample_FarmProcesses()
+    {
+        var keys = FarmProcesses.Build(Load()).Select(process => (process.Key.BuildingId, process.Key.RecipeId)).ToList();
+
+        // 畑 2 作物 × 3（肥料なし・2 種），温室 3 作物 × 3，畜産 1
+        Assert.Equal(16, keys.Count);
+        Assert.Contains(("SampleField", "crop:SampleCropGrain"), keys);
+        Assert.Contains(("SampleGreenhouse", "crop:SampleCropRoot+fert:Sample_Mineral"), keys);
+        Assert.Contains(("SampleCoop", "animals"), keys);
+        Assert.DoesNotContain(keys, key => key.RecipeId.Contains("SampleCropFallow"));
+        Assert.DoesNotContain(keys, key => key.BuildingId == "SampleField" && key.RecipeId.Contains("SampleCropRoot"));
     }
 
     // アイコンは，置いてあるものは場所が引け，わざと置かないものは引けない
