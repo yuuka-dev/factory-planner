@@ -108,6 +108,7 @@ public sealed class ChainViewTests
             var match = Assert.Single(VisualTree.Descendants<Button>(view.Matches));
             view.SearchBox.Text = "見本";
             host.Flush();
+            Assert.Single(VisualTree.Descendants<VirtualizingStackPanel>(view.Matches));    // 見える分だけを作る
             WindowShot.Save(view, "chain-picker");
             view.SearchBox.Text = "板";
             host.Flush();

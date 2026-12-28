@@ -200,8 +200,15 @@ internal sealed class SettlementViewModel : ObservableObject
     private string? _fertilizerId;
     private bool _canReplace;
 
+    // 「替える」で替えられなかった作物の数と，そのときのラインの入力（これが変わったら知らせを消す）
+    private int _leftCrops;
+    private ChainInput _chainAfterReplace = ChainInput.Empty;
+
     // 欄に書いた，計画の人口．これが変わったときだけ欄を書き直す（打ちかけを消さない）
     private long? _shownPopulation;
+
+    // 画面に映した集落の入力．同じ間は，ほかの編集（箱の移動など）で作り直さない
+    private SettlementInput? _shownInput;
 
     /// <summary>いまの計画の集落の入力を写して作る．</summary>
     public SettlementViewModel(PlannerState state)
@@ -210,7 +217,7 @@ internal sealed class SettlementViewModel : ObservableObject
         CommitPopulationCommand = new RelayCommand(CommitPopulation);
         RevertPopulationCommand = new RelayCommand(ShowPopulation);
         _replaceFarm = new RelayCommand(ReplaceFarm, () => _canReplace);
-        Chain = new ChainResultViewModel(state, Goals, "settlement.chain.empty");
+        Chain = new ChainResultViewModel(state, Goals, "settlement.chain.empty", showsMissingRecipes: false);
         Sync();
         state.Refreshed += OnRefreshed;
     }
@@ -336,6 +343,7 @@ internal sealed class SettlementViewModel : ObservableObject
                 _farmId = value.Id;
                 Raise();
                 UpdateReplace();
+                ShowLeftCrops(0);
             }
         }
     }
@@ -354,12 +362,19 @@ internal sealed class SettlementViewModel : ObservableObject
                 _fertilizerId = value.Id;
                 Raise();
                 UpdateReplace();
+                ShowLeftCrops(0);
             }
         }
     }
 
     /// <summary>いまの結果の作物の工程を，選んだ農場・肥料の工程に入れ替える．</summary>
     public ICommand ReplaceFarmCommand => _replaceFarm;
+
+    /// <summary>「替える」で替えられなかった作物があるときの知らせ．無ければ ""．</summary>
+    public string ReplaceNotice => _leftCrops > 0 ? _state.Loc.Format("settlement.farm.left", _leftCrops) : "";
+
+    /// <summary>知らせを出すか．</summary>
+    public bool HasReplaceNotice => _leftCrops > 0;
 
     private SettlementData? Data => _state.Dataset.Settlement;
 
@@ -372,21 +387,36 @@ internal sealed class SettlementViewModel : ObservableObject
         {
             _farmId = null;
             _fertilizerId = null;
+            ShowLeftCrops(0);
             ClearRows();
             _groups.Clear();
             _foodRows.Clear();
             _needRows.Clear();
         }
 
-        if (reason != RefreshReason.Filter)
+        // 元に戻すなどで選択が変わったら，前の「替える」の知らせは合わなくなる
+        if (_leftCrops > 0 && !_state.Plan.Chain.Equals(_chainAfterReplace))
+        {
+            ShowLeftCrops(0);
+        }
+
+        if (reason != RefreshReason.Filter && !(reason == RefreshReason.Plan && Input.Equals(_shownInput)))
         {
             Sync();
         }
     }
 
+    private void ShowLeftCrops(int count)
+    {
+        _leftCrops = count;
+        Raise(nameof(ReplaceNotice));
+        Raise(nameof(HasReplaceNotice));
+    }
+
     // 計画の今の状態に，画面を合わせる
     private void Sync()
     {
+        _shownInput = Input;
         if (Input.Population != _shownPopulation)
         {
             ShowPopulation();
@@ -426,6 +456,7 @@ internal sealed class SettlementViewModel : ObservableObject
         Raise(nameof(HasFarms));
         Raise(nameof(SelectedFarm));
         Raise(nameof(SelectedFertilizer));
+        Raise(nameof(ReplaceNotice));
         UpdateReplace();
     }
 
@@ -714,11 +745,15 @@ internal sealed class SettlementViewModel : ObservableObject
         }
     }
 
-    // 結果に出ている作物の工程を（既定で選ばれている物も）選択に入れてから，農場と肥料を替える．元に戻すのは 1 回
+    // 結果に出ている作物の工程を（既定で選ばれている物も）選択に入れてから，農場と肥料を替える．元に戻すのは 1 回．
+    // 替わらなかった工程は，選択を元のままにする（同じ農場を選んだだけで，既定が固定されないように）
     private void ReplaceFarm()
     {
+        ShowLeftCrops(0);
         var saved = _state.Plan.Chain;
-        var choices = saved.Choices;
+
+        // 製品 → いま結果に出ている作物の工程
+        var shown = new Dictionary<string, ProcessKey>(StringComparer.Ordinal);
         foreach (var step in Chain.Result.Steps)
         {
             var key = step.Process.Key;
@@ -726,16 +761,46 @@ internal sealed class SettlementViewModel : ObservableObject
             {
                 foreach (var productId in step.AssignedProductIds)
                 {
-                    choices = choices.SetItem(productId, key);
+                    shown[productId] = key;
                 }
             }
         }
 
-        var replaced = FarmProcesses.ReplaceFarm(saved with { Choices = choices }, _state.Dataset, _farmId,
+        var choices = FarmProcesses.ReplaceFarm(saved with { Choices = saved.Choices.SetItems(shown) }, _state.Dataset, _farmId,
             fertilizerChange: _fertilizerId is not null,
-            fertilizerProductId: _fertilizerId == NoFertilizer ? null : _fertilizerId);
-        _state.Apply(PlanEdits.SetChain(_state.Plan, replaced));
+            fertilizerProductId: _fertilizerId == NoFertilizer ? null : _fertilizerId).Choices;
+
+        var left = new HashSet<string>(StringComparer.Ordinal);    // 替えられなかった作物の ID
+        foreach (var (productId, current) in shown)
+        {
+            var next = choices[productId];
+            if (FarmProcesses.TryParseCrop(next.RecipeId, out var cropId, out var fertilizer) && !IsRequested(next, fertilizer))
+            {
+                left.Add(cropId);
+            }
+
+            if (next == current)
+            {
+                choices = saved.Choices.TryGetValue(productId, out var original)
+                    ? choices.SetItem(productId, original)
+                    : choices.Remove(productId);
+            }
+        }
+
+        var replaced = saved with { Choices = choices };
+        if (!replaced.Equals(saved))
+        {
+            _state.Apply(PlanEdits.SetChain(_state.Plan, replaced));
+        }
+
+        _chainAfterReplace = _state.Plan.Chain;
+        ShowLeftCrops(left.Count);
     }
+
+    // 選んだ農場・肥料の工程か（「そのまま」の方は問わない）
+    private bool IsRequested(ProcessKey key, string? fertilizerProductId) =>
+        (_farmId is null || key.BuildingId == _farmId)
+        && (_fertilizerId is null || fertilizerProductId == (_fertilizerId == NoFertilizer ? null : _fertilizerId));
 
     // ----- Unity -----
 

@@ -165,6 +165,7 @@ internal sealed record ChainIssueRow(string Text, ICommand? RemoveCommand)
 /// ラインの結果の部品の裏側（工程の行・外から要る物・余る物・合計・気づき）．目標と供給は外から受け取るので，
 /// 「ライン」のページと，ほかの目標の出どころ（集落の需要など）で使える．工程の選択は，計画の <c>Chain.Choices</c> を読み書きする．
 /// 計算が重くなりうるので，データ・「解放済みだけ」・目標・供給・選択が同じ間は解き直さない．
+/// 見えていないページでは（<see cref="IsActive"/> が偽），変わった印だけを付けて，出すときに解く．
 /// </summary>
 internal sealed class ChainResultViewModel : ObservableObject
 {
@@ -175,6 +176,12 @@ internal sealed class ChainResultViewModel : ObservableObject
     private readonly PlannerState _state;
     private readonly Func<ChainGoals> _goals;
     private readonly string _emptyTextKey;
+    private readonly bool _showsMissingRecipes;
+
+    private bool _isActive = true;
+
+    // 見えていない間に起きた変化
+    private RefreshReason _pending;
     private readonly RelayCommand _makeAll;
     private readonly RelayCommand _externalAll;
     private readonly RelayCommand _append;
@@ -191,16 +198,37 @@ internal sealed class ChainResultViewModel : ObservableObject
     /// <param name="state">計画とデータ．</param>
     /// <param name="goals">いまの目標と供給を返す．計画かデータから作ること（<c>Refreshed</c> のたびに読み直す）．</param>
     /// <param name="emptyTextKey">目標も供給も無いときの案内の文言のキー．</param>
-    public ChainResultViewModel(PlannerState state, Func<ChainGoals> goals, string emptyTextKey = "chain.empty")
+    /// <param name="showsMissingRecipes">
+    /// 作るレシピの無い目標を気づきに出すか．目標を利用者が足していないとき（集落の消費）は，「外から要る物」に出れば足りる．
+    /// </param>
+    public ChainResultViewModel(PlannerState state, Func<ChainGoals> goals, string emptyTextKey = "chain.empty",
+        bool showsMissingRecipes = true)
     {
         _state = state;
+        _showsMissingRecipes = showsMissingRecipes;
         _goals = goals;
         _emptyTextKey = emptyTextKey;
         _makeAll = new RelayCommand(MakeAll, () => _enabled.MakeAll);
         _externalAll = new RelayCommand(ExternalAll, () => _enabled.ExternalAll);
         _append = new RelayCommand(Append, () => _enabled.Append);
         Refresh(RefreshReason.Dataset);
-        state.Refreshed += Refresh;
+        state.Refreshed += OnRefreshed;
+    }
+
+    /// <summary>この部品のあるページを出しているか．最初は true．</summary>
+    public bool IsActive
+    {
+        get => _isActive;
+        set
+        {
+            _isActive = value;
+            if (value && _pending != RefreshReason.None)
+            {
+                var reason = _pending;
+                _pending = RefreshReason.None;
+                Refresh(reason);
+            }
+        }
     }
 
     /// <summary>「計画に入れる」で箱を足したあと．足した箱の ID を渡す．</summary>
@@ -300,6 +328,18 @@ internal sealed class ChainResultViewModel : ObservableObject
 
     // ----- 解く -----
 
+    private void OnRefreshed(RefreshReason reason)
+    {
+        if (IsActive)
+        {
+            Refresh(reason);
+        }
+        else
+        {
+            _pending |= reason;
+        }
+    }
+
     private void Refresh(RefreshReason reason)
     {
         var goals = _state.HasDataset ? _goals() : new ChainGoals([], []);
@@ -331,7 +371,9 @@ internal sealed class ChainResultViewModel : ObservableObject
         var targets = input.Targets.Where(target => target.PerMonth.Sign > 0).Select(target => target.ProductId)
             .ToHashSet(StringComparer.Ordinal);
 
-        Issues = [.. Result.Issues.Select(MakeIssue)];
+        Issues = [.. Result.Issues
+            .Where(issue => _showsMissingRecipes || issue.Kind != ChainIssueKind.NoProducer)
+            .Select(MakeIssue)];
         Steps = [.. Result.Steps.Select(step => MakeStep(step, targets))];
         External = [.. Result.External.Select(MakeExternal)];
         var assigned = Result.Steps.SelectMany(step => step.AssignedProductIds).ToHashSet(StringComparer.Ordinal);
@@ -431,7 +473,7 @@ internal sealed class ChainResultViewModel : ObservableObject
         {
             Indent = new Thickness(Math.Min(step.Depth, MaxIndentDepth) * IndentWidth, 0, 0, 0),
             Assignments = [.. assigned.Select(id => MakeAssignment(step, id, targets.Contains(id)))],
-            Machines = _state.Loc.Format("chain.machines", DisplayText.Machines(step.Machines), step.Built),
+            Machines = _state.Loc.Format(MachinesKey(step.Process), DisplayText.Machines(step.Machines), step.Built),
             Workers = isIdle ? "" : _state.Loc.Format("chain.step.workers", WorkersOf(step)),
             Power = PowerText("chain.step.power", step.Inputs),
             Generated = PowerText("chain.step.generated", step.Outputs),
@@ -447,6 +489,12 @@ internal sealed class ChainResultViewModel : ObservableObject
         };
     }
 
+    // 数え方: 機械は「台」，作物は「面」，畜産は「棟」
+    private static string MachinesKey(ChainProcess process) =>
+        process.IsMachineRecipe ? "chain.machines"
+        : process.Key.RecipeId == FarmProcesses.AnimalsRecipeId ? "chain.barns"
+        : "chain.fields";
+
     private string WorkersOf(ChainStep step) => step.Process.Workers is { } perMachine
         ? ((System.Numerics.BigInteger)perMachine * step.Built).ToString(System.Globalization.CultureInfo.InvariantCulture)
         : DisplayText.Unknown;
@@ -461,7 +509,7 @@ internal sealed class ChainResultViewModel : ObservableObject
     {
         // 台数が 0 でも向きが分かるように，1 台あたりの量で見る
         var process = step.Process;
-        var isProcessing = NetPerMachine(process, productId).Sign < 0;
+        var isProcessing = process.NetOf(productId).Sign < 0;
         var net = Sum(step.Outputs, productId) - Sum(step.Inputs, productId);
         var first = isTarget ? "chain.choice.default" : isProcessing ? "chain.choice.surplus" : "chain.choice.external";
         var candidates = isProcessing ? Catalog.Consumers(productId) : Catalog.Producers(productId);
@@ -536,12 +584,7 @@ internal sealed class ChainResultViewModel : ObservableObject
     private bool IsUsableChoice(string productId) =>
         Saved.Choices.TryGetValue(productId, out var key)
         && Catalog.Find(key) is { } process
-        && !NetPerMachine(process, productId).IsZero;
-
-    // 1 台あたりの差し引き（出力 − 入力）．正なら作る側，負なら使う側
-    private static Rational NetPerMachine(ChainProcess process, string productId) =>
-        process.Outputs.Where(rate => rate.ProductId == productId).Sum(rate => rate.PerMachine)
-        - process.Inputs.Where(rate => rate.ProductId == productId).Sum(rate => rate.PerMachine);
+        && !process.NetOf(productId).IsZero;
 
     private ChainAmountRow MakeAmount(ChainFlow flow) => new(flow.ProductId, Name(flow.ProductId),
         IconPath(flow.ProductId), HasIcon(flow.ProductId), DisplayText.Amount(flow.PerMonth));
