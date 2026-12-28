@@ -7,6 +7,11 @@
   - Unzip it and put the `FactoryPlannerExport` folder into `%APPDATA%\Captain of Industry\Mods\`. Restart the game and enable "Factory Planner Export" when you load a save.
   - 展開して，中の `FactoryPlannerExport` フォルダを `%APPDATA%\Captain of Industry\Mods\` に置きます．ゲームを起動し直し，セーブを読み込むときに「Factory Planner Export」を有効にします．
 
+## Updating / 更新するとき
+
+- Replace both the app and the export mod with the same version, then load your save again (with the mod enabled) so the data is exported again. What changed is in the [CHANGELOG](https://github.com/yuuka-dev/factory-planner/blob/main/CHANGELOG.md).
+- アプリと書き出し MOD の両方を，同じ版に入れ替えます．そのあと，MOD を有効にしてセーブを読み込み直すと，データが書き出し直されます．変わった点は [CHANGELOG](https://github.com/yuuka-dev/factory-planner/blob/main/CHANGELOG.md) にあります．
+
 This is an unofficial tool, not affiliated with MaFi Games. It makes no network connections. See the [README](https://github.com/yuuka-dev/factory-planner#readme) for details.
 
 非公式の道具です（MaFi Games とは関係がありません）．外部へは通信しません．詳しくは [README](https://github.com/yuuka-dev/factory-planner#readme) を見てください．
