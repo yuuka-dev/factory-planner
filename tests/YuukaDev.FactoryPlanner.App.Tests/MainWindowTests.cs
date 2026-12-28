@@ -395,13 +395,14 @@ public sealed class MainWindowTests
         Run(fixture =>
         {
             fixture.ViewModel.Start(null);
-            var window = fixture.Show(1000, 700);
+            // 窓の幅は，下は MinWidth（900），上は画面の幅（＋枠）までに抑えられる．CI の画面（1024 × 768）でも動かせる範囲で確かめる
+            var window = fixture.Show(900, 700);
             var before = fixture.ViewModel.Editor.ViewportSize;
 
-            window.Width = 1300;
+            window.Width = 1020;
             fixture.Flush();
 
-            Assert.Equal(before.Width + 300, fixture.ViewModel.Editor.ViewportSize.Width, 1.0);
+            Assert.Equal(before.Width + 120, fixture.ViewModel.Editor.ViewportSize.Width, 1.0);
             Assert.Equal(before.Height, fixture.ViewModel.Editor.ViewportSize.Height, 1.0);
         });
     }
@@ -480,16 +481,17 @@ public sealed class MainWindowTests
             var scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
             var handle = new WindowInteropHelper(window).Handle;
 
-            // Windows の側から動かして大きさを変える（画面の外のまま．前にも出さない）
+            // Windows の側から動かして大きさを変える（画面の外のまま．前にも出さない）．
+            // 大きさは，CI の画面（1024 × 768）でも抑えられないものにする
             Assert.True(SetWindowPos(handle, IntPtr.Zero, (int)(-31000 * scale), (int)(-31000 * scale),
-                (int)(1100 * scale), (int)(750 * scale), 0x0004 | 0x0010));
+                (int)(900 * scale), (int)(650 * scale), 0x0004 | 0x0010));
             fixture.Flush();
 
             var placement = window.CurrentPlacement();
             Assert.Equal(-31000, placement.Left, 1.0);
             Assert.Equal(-31000, placement.Top, 1.0);
-            Assert.Equal(1100, placement.Width, 1.0);
-            Assert.Equal(750, placement.Height, 1.0);
+            Assert.Equal(900, placement.Width, 1.0);
+            Assert.Equal(650, placement.Height, 1.0);
         });
     }
 

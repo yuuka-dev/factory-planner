@@ -17,8 +17,8 @@ jobs:
     env:
       TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - name: Build
@@ -37,7 +37,7 @@ jobs:
           $zips = @(Get-ChildItem -LiteralPath artifacts/release -Filter *.zip | ForEach-Object FullName)
           if ($zips.Count -ne 1) { throw "zip が 1 つではありません: $($zips.Count)" }
           $options = @('--draft', '--verify-tag', '--title', $env:TAG, '--notes-file', 'docs/release-notes.md', '--generate-notes')
-          # v0.1.0-rc1 のような試しの版は，プレリリースにする
+          # v1.0.0-rc1 のような試しの版は，プレリリースにする
           if ($env:TAG -match '-') { $options += '--prerelease' }
           gh release create $env:TAG @zips @options
           if ($LASTEXITCODE -ne 0) { throw 'リリースの下書きを作れませんでした．' }

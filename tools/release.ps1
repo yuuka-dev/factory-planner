@@ -1,7 +1,7 @@
 ﻿# 配るファイル（アプリの zip と，書き出し MOD の zip）を作る．作るだけで，どこにも送らない．
 #   出力: artifacts\release\FactoryPlanner-v<版>-win-x64.zip   FactoryPlanner.exe，LICENSE.txt，THIRD-PARTY-NOTICES.md
 #         artifacts\release\FactoryPlannerExport-v<版>.zip     FactoryPlannerExport\（DLL と manifest.json），LICENSE.txt
-#   -Version     作るつもりの版（例: 0.1.0，v0.1.0，v0.1.0-rc1）．タグの名前をそのまま渡せる．
+#   -Version     作るつもりの版（例: 1.0.0，v1.0.0，v1.0.0-rc1）．タグの名前をそのまま渡せる．
 #                「-」より前が Directory.Build.props の版と違えば，何も作らずに終わる．省くと，Directory.Build.props の版を使う
 #   -Target      All（既定．両方），App（アプリだけ．GitHub Actions はこれを使う），Mod（MOD だけ）
 #   -AllowDirty  コミットしていない変更があっても作る（試すとき用．配るものには使わない）
@@ -57,7 +57,7 @@ $modVersion = [string](Get-Content -LiteralPath (Join-Path $modDir 'manifest.jso
 if ($modVersion -ne $appVersion) {
     throw "版がそろっていません．Directory.Build.props: $appVersion / manifest.json: $modVersion"
 }
-# zip の名前に使う版．v0.1.0-rc1 のような試しの版は，「-」より前を比べる
+# zip の名前に使う版．v1.0.0-rc1 のような試しの版は，「-」より前を比べる
 $label = $appVersion
 if (-not [string]::IsNullOrWhiteSpace($Version)) {
     $label = $Version.Trim() -replace '^v', ''
