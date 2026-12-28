@@ -15,7 +15,7 @@ public sealed class ManualEditorTests
         Assert.Equal("手入力", editor.Title);
         Assert.Empty(editor.Inputs);
         Assert.Empty(editor.Outputs);
-        Assert.Equal(21, editor.Products.Length);
+        Assert.Equal(26, editor.Products.Length);
         Assert.Equal("Sample_Ore", editor.Products[0].ProductId);
         Assert.Equal("見本の鉱石", editor.Products[0].Name);
         Assert.EndsWith("Sample_Ore.png", editor.Products[0].IconPath);
@@ -71,7 +71,7 @@ public sealed class ManualEditorTests
         Assert.Null(editor.Result());
     }
 
-    // 製品の名前か ID で絞る．当たらなければ空になる．検索が空なら全部の 21 個（絞ったあとで消しても戻る）．
+    // 製品の名前か ID で絞る．当たらなければ空になる．検索が空なら全部の 26 個（絞ったあとで消しても戻る）．
     [Theory]
     [InlineData("鉱石", new[] { "Sample_Ore" }, false)]
     [InlineData("sample_f", new[] { "Sample_Fuel", "Sample_Fume" }, false)]
@@ -81,7 +81,7 @@ public sealed class ManualEditorTests
     {
         var editor = Create();
         var all = editor.Products.Select(product => product.ProductId).ToArray();
-        Assert.Equal(21, all.Length);
+        Assert.Equal(26, all.Length);
         editor.SearchText = "zzz";
 
         editor.SearchText = text;
