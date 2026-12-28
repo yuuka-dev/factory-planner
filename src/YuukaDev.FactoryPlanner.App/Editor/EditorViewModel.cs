@@ -159,6 +159,27 @@ internal sealed class EditorViewModel : ObservableObject
         }
     }
 
+    /// <summary>まとめて足した箱を見せる: その ID の箱を選び，いちばん左上が見えるように表示を動かす．</summary>
+    public void ShowNodes(IReadOnlyCollection<string> nodeIds)
+    {
+        var found = Nodes.Where(node => nodeIds.Contains(node.Id)).ToList();
+        if (found.Count == 0)
+        {
+            return;
+        }
+
+        SelectedLinks.Clear();
+        SelectedNodes.Clear();
+        foreach (var node in found)
+        {
+            SelectedNodes.Add(node);
+        }
+
+        const double margin = 40;
+        ViewportLocation = new Point(
+            found.Min(node => node.Location.X) - margin, found.Min(node => node.Location.Y) - margin);
+    }
+
     /// <summary>これから足す機械の箱の大きさ（ヒントはまだ無い）．</summary>
     internal static Size EstimateMachineSize(Recipe recipe) => NodePlacement.EstimateSize(
         PortLookup.RecipePorts(recipe, PortDirection.Input, 1).Length,

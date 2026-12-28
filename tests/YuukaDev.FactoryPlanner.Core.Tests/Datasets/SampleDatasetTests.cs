@@ -1,3 +1,5 @@
+using YuukaDev.FactoryPlanner.Core.Chains;
+
 namespace YuukaDev.FactoryPlanner.Core.Tests;
 
 public class SampleDatasetTests
@@ -14,7 +16,7 @@ public class SampleDatasetTests
         Assert.Equal("見本の工場", dataset.GameName);
         Assert.Equal(1, dataset.ThirdPartyModCount);
         Assert.Equal(9, dataset.Buildings.Length);
-        Assert.Equal(13, dataset.Products.Length);
+        Assert.Equal(26, dataset.Products.Length);
         Assert.Equal(["ja-JP", "en-US"], dataset.Languages);
         Assert.Empty(dataset.Warnings);
     }
@@ -53,6 +55,94 @@ public class SampleDatasetTests
         Assert.Null(dataset.FindBuilding("SampleMixer")!.BuildCost);
         Assert.Empty(dataset.FindBuilding("SampleVent")!.BuildCost!.Value);
         Assert.Equal(8, dataset.Buildings.Count(building => building.BuildCost is not null));
+    }
+
+    // 見本の集落（作り物）が読めて，一通りの要素が入っている
+    [Fact]
+    public void Sample_Settlement()
+    {
+        var dataset = Load();
+        var data = Assert.IsType<SettlementData>(dataset.Settlement);
+
+        Assert.Equal(
+            ["SampleNeedFood", "SampleNeedGoods", "SampleNeedHealth", "SampleNeedPower", "SampleNeedWater"],
+            data.Needs.Select(need => need.Id));
+        Assert.Contains(data.Needs, need => need.Kind == PopNeedKind.Food);
+        Assert.Contains(data.Needs, need => need.Kind == PopNeedKind.Healthcare);
+        Assert.Contains(data.Needs, need => need.ConsumptionMultiplier != Rational.One);
+
+        Assert.Equal(2, data.FoodCategories.Length);
+        Assert.Equal(3, data.Foods.Length);
+        Assert.Contains(data.Foods.GroupBy(food => food.CategoryId), group => group.Count() == 2);
+
+        Assert.Equal(3, data.Modules.Length);
+        Assert.Contains(data.Modules, module => module.Output is not null);
+        Assert.Contains(data.Modules, module => module.Input is null && !module.ElectricityKwPerPop.IsZero);
+        Assert.Equal(2, Assert.Single(data.Hospitals).SupplyProductIds.Length);
+        Assert.Equal(2, data.Housing.Length);
+        Assert.Contains(data.Housing, house => !house.NeedsIncreases.IsEmpty);
+
+        Assert.NotNull(data.LandfillProductId);
+        Assert.NotNull(data.LandfillPerPopPerMonth);
+
+        // 集落で使う製品は，どれも製品の一覧にある
+        var products = data.Foods.Select(food => food.ProductId)
+            .Concat(data.Modules.Select(module => module.Input?.ProductId).OfType<string>())
+            .Concat(data.Modules.Select(module => module.Output?.ProductId).OfType<string>())
+            .Concat(data.Hospitals.SelectMany(hospital => hospital.SupplyProductIds))
+            .Append(data.LandfillProductId!);
+        Assert.All(products, id => Assert.NotNull(dataset.FindProduct(id)));
+    }
+
+    // 見本の農場（作り物）が読めて，一通りの要素が入っている
+    [Fact]
+    public void Sample_Farming()
+    {
+        var dataset = Load();
+        var data = Assert.IsType<FarmingData>(dataset.Farming);
+
+        Assert.Equal(4, data.Crops.Length);
+        Assert.Single(data.Crops, crop => crop.ProductId is null);
+        Assert.Single(data.Crops, crop => crop.RequiresGreenhouse);
+
+        Assert.Equal(["SampleField", "SampleGreenhouse"], data.Farms.Select(farm => farm.Id));
+        Assert.Equal([false, true], data.Farms.Select(farm => farm.IsGreenhouse));
+        var greenhouseOnly = data.Crops.Single(crop => crop.RequiresGreenhouse).Id;
+        Assert.DoesNotContain(data.Farms[0].Crops, row => row.CropId == greenhouseOnly);
+        Assert.Contains(data.Farms[1].Crops, row => row.CropId == greenhouseOnly);
+        Assert.All(data.Farms, farm => Assert.NotNull(farm.BuildCost));
+
+        Assert.Equal(2, data.Fertilizers.Length);
+        Assert.NotNull(Assert.Single(data.AnimalFarms).Produced);
+
+        Assert.NotNull(data.SameCropFertilityPenaltyPercent);
+        Assert.NotNull(data.ReplenishAbove100Percent);
+        Assert.NotNull(data.CropSlots);
+        Assert.NotEqual((Rational)100, data.YieldMultiplierPercent);
+        Assert.NotEqual((Rational)100, data.WaterMultiplierPercent);
+
+        // 農場の情報で使う製品は，どれも製品の一覧にある
+        var products = data.Crops.Select(crop => crop.ProductId).OfType<string>()
+            .Concat(data.Farms.Select(farm => farm.WaterProductId).OfType<string>())
+            .Concat(data.Fertilizers.Select(fertilizer => fertilizer.ProductId))
+            .Concat(data.AnimalFarms.SelectMany(farm =>
+                new[] { farm.Food.ProductId, farm.Water.ProductId, farm.Produced!.ProductId, farm.Carcass.ProductId }));
+        Assert.All(products, id => Assert.NotNull(dataset.FindProduct(id)));
+    }
+
+    // 見本の農場と畜産から，自動で組む工程ができる（製品の無い作物と，畑に行の無い温室の作物は出ない）
+    [Fact]
+    public void Sample_FarmProcesses()
+    {
+        var keys = FarmProcesses.Build(Load()).Select(process => (process.Key.BuildingId, process.Key.RecipeId)).ToList();
+
+        // 畑 2 作物 × 3（肥料なし・2 種），温室 3 作物 × 3，畜産 1
+        Assert.Equal(16, keys.Count);
+        Assert.Contains(("SampleField", "crop:SampleCropGrain"), keys);
+        Assert.Contains(("SampleGreenhouse", "crop:SampleCropRoot+fert:Sample_Mineral"), keys);
+        Assert.Contains(("SampleCoop", "animals"), keys);
+        Assert.DoesNotContain(keys, key => key.RecipeId.Contains("SampleCropFallow"));
+        Assert.DoesNotContain(keys, key => key.BuildingId == "SampleField" && key.RecipeId.Contains("SampleCropRoot"));
     }
 
     // アイコンは，置いてあるものは場所が引け，わざと置かないものは引けない

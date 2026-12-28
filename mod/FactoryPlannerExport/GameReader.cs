@@ -7,6 +7,8 @@ using Mafi.Base.Prototypes.Machines.PowerGenerators;
 using Mafi.Collections.ImmutableCollections;
 using Mafi.Collections.ReadonlyCollections;
 using Mafi.Core;
+using Mafi.Core.Buildings.Farms;
+using Mafi.Core.Buildings.Settlements;
 using Mafi.Core.Economy;
 using Mafi.Core.Entities;
 using Mafi.Core.Factory.Machines;
@@ -14,6 +16,7 @@ using Mafi.Core.Factory.NuclearReactors;
 using Mafi.Core.Factory.Recipes;
 using Mafi.Core.Game;
 using Mafi.Core.Mods;
+using Mafi.Core.Population;
 using Mafi.Core.Products;
 using Mafi.Core.PropertiesDb;
 using Mafi.Core.Prototypes;
@@ -73,7 +76,9 @@ internal sealed class GameReader
         Step("回転力で発電する建物", () => ReadElectricityGeneratorsFromMechPower(protos));
         Step("製品で発電する建物", () => ReadElectricityGeneratorsFromProduct(protos));
         Step("回転力を作る建物", () => ReadMechPowerGeneratorsFromProduct(protos));
+        ReadFarming(protos);
         Step("建設コスト", ReadBuildCosts);
+        ReadSettlement(protos);
         Step("入れなかった建物の一覧", () => NoteOtherBuildings(protos));
         Step("MOD の一覧", ReadMods);
 
@@ -317,7 +322,9 @@ internal sealed class GameReader
         {
             bool hasUiRecipes = proto is IProtoWithUiRecipes || proto is IProtoWithUiRecipe;
             bool isRead = proto is MachineProto || proto is NuclearReactorProto || proto is ElectricityGeneratorFromMechPowerProto
-                || proto is ElectricityGeneratorFromProductProto || proto is MechPowerGeneratorFromProductProto;
+                || proto is ElectricityGeneratorFromProductProto || proto is MechPowerGeneratorFromProductProto
+                || proto is FarmProto || proto is AnimalFarmProto || proto is SettlementModuleProto || proto is HospitalProto
+                || proto is SettlementTransformerProto || proto is SettlementIspModuleProto;
             if (!hasUiRecipes || isRead || !proto.IsAvailable)
             {
                 continue;
@@ -441,6 +448,479 @@ internal sealed class GameReader
 
         return items;
     }
+
+    // ----- 集落 -----
+
+    // 集落のデータは，部分ごとに読む．どれかが読めなくても，ほかの部分と，建物・レシピは残る
+    private void ReadSettlement(ProtosDb protos)
+    {
+        var settlement = new RawSettlement();
+        _snapshot.Settlement = settlement;
+        Step("集落の需要", () => ReadPopNeeds(protos, settlement));
+        Step("食料", () => ReadFoods(protos, settlement));
+        Step("集落の施設", () => ReadSettlementModules(protos, settlement));
+        Step("集落の変電所", () => ReadSettlementTransformers(protos, settlement));
+        Step("集落の計算力の施設", () => ReadSettlementIspModules(protos, settlement));
+        Step("病院", () => ReadHospitals(protos, settlement));
+        Step("住宅", () => ReadHousing(protos, settlement));
+        Step("集落のごみ", () => ReadLandfill(settlement));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadPopNeeds(ProtosDb protos, RawSettlement settlement)
+    {
+        IPropertiesDb properties = _resolver.Resolve<IPropertiesDb>();
+        foreach (PopNeedProto need in protos.All<PopNeedProto>())
+        {
+            settlement.Needs.Add(new RawPopNeed
+            {
+                Id = need.Id.Value ?? "",
+                Name = need.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(need),
+                Kind = need.IsFoodNeed ? "food" : need.IsHealthcareNeed ? "healthcare" : "other",
+                Unity = ToDecimal(need.Unity.Value),
+                ConsumptionMultiplier = MultiplierOf(properties, need.ConsumptionMultiplierProperty),
+                UnityMultiplier = MultiplierOf(properties, need.UnityMultiplierProperty),
+            });
+        }
+    }
+
+    // 倍率の指定が無い需要は，等倍
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static decimal MultiplierOf(IPropertiesDb properties, PropertyId<Percent>? id) =>
+        id.HasValue ? Ratio(properties.GetProperty(id.Value).Value) : 1m;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadFoods(ProtosDb protos, RawSettlement settlement)
+    {
+        foreach (FoodCategoryProto category in protos.All<FoodCategoryProto>())
+        {
+            settlement.FoodCategories.Add(new RawFoodCategory
+            {
+                Id = category.Id.Value ?? "",
+                Name = category.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(category),
+                HasHealthBenefit = category.HasHealthBenefit,
+            });
+        }
+
+        foreach (FoodProto food in protos.All<FoodProto>())
+        {
+            if (!food.Product.IsAvailable)
+            {
+                continue;
+            }
+
+            settlement.Foods.Add(new RawFood
+            {
+                ProductId = Item(food.Product, 0).ProductId,
+                CategoryId = food.FoodCategory.Id.Value ?? "",
+
+                // 100 人が 1 か月（30 日）に食べる量．倍率は掛けない
+                PerHundredPopsPerMonth = ToDecimal(food.GetConsumedQuantityFromPopDays(100 * 30, Percent.Hundred).Value),
+                Unity = ToDecimal(food.GetUnityProvided(Percent.Hundred).Value),
+            });
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadSettlementModules(ProtosDb protos, RawSettlement settlement)
+    {
+        foreach (SettlementModuleProto module in protos.All<SettlementModuleProto>())
+        {
+            if (!module.IsAvailable)
+            {
+                continue;
+            }
+
+            // 1 人あたりの量は小さいので，1 万人ぶんを求めて割る
+            ProductProto input = module.InputProduct;
+            var raw = new RawSettlementModule
+            {
+                Id = module.Id.Value ?? "",
+                ModId = ModIdOf(module),
+                IconPath = module.IconPath,
+                IsUnlocked = module.IsUnlockedAndAvailable,
+                Name = module.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(module),
+                NeedId = module.PopsNeed.Id.Value ?? "",
+                InputProductId = Item(input, 0).ProductId,
+                InputIsElectricity = input.Id == IdsCore.Products.Electricity,
+                InputPerPopPerMonth = PerPop(module.GetConsumedPerPopPerMonth(PopsForRates, Percent.Hundred)),
+            };
+
+            ProductProto? output = module.OutputProduct.ValueOrNull;
+            if (output != null)
+            {
+                raw.OutputProductId = Item(output, 0).ProductId;
+                raw.OutputPerPopPerMonth = PerPop(module.GetProducedPerPopPerMonth(PopsForRates, Percent.Hundred));
+            }
+
+            settlement.Modules.Add(raw);
+        }
+    }
+
+    // 電力の需要を満たす施設．量は，1 人あたりの kW
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadSettlementTransformers(ProtosDb protos, RawSettlement settlement)
+    {
+        foreach (SettlementTransformerProto transformer in protos.All<SettlementTransformerProto>())
+        {
+            if (!transformer.IsAvailable)
+            {
+                continue;
+            }
+
+            settlement.Modules.Add(new RawSettlementModule
+            {
+                Id = transformer.Id.Value ?? "",
+                ModId = ModIdOf(transformer),
+                IconPath = transformer.IconPath,
+                IsUnlocked = transformer.IsUnlockedAndAvailable,
+                Name = transformer.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(transformer),
+                NeedId = transformer.PopsNeed.Id.Value ?? "",
+                InputIsElectricity = true,
+                InputPerPopPerMonth = PerPop(transformer.GetPowerRequired(PopsForRates, Percent.Hundred)),
+            });
+        }
+    }
+
+    // 計算力の需要を満たす施設．量は，1 人あたりの計算力
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadSettlementIspModules(ProtosDb protos, RawSettlement settlement)
+    {
+        Option<ProductProto> computing = protos.Get<ProductProto>(IdsCore.Products.Computing);
+        if (computing.IsNone)
+        {
+            return;
+        }
+
+        foreach (SettlementIspModuleProto module in protos.All<SettlementIspModuleProto>())
+        {
+            if (!module.IsAvailable)
+            {
+                continue;
+            }
+
+            settlement.Modules.Add(new RawSettlementModule
+            {
+                Id = module.Id.Value ?? "",
+                ModId = ModIdOf(module),
+                IconPath = module.IconPath,
+                IsUnlocked = module.IsUnlockedAndAvailable,
+                Name = module.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(module),
+                NeedId = module.PopsNeed.Id.Value ?? "",
+                InputProductId = Item(computing.Value, 0).ProductId,
+                InputPerPopPerMonth = PerPop(module.GetComputingRequired(PopsForRates, Percent.Hundred)),
+            });
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadHospitals(ProtosDb protos, RawSettlement settlement)
+    {
+        foreach (HospitalProto hospital in protos.All<HospitalProto>())
+        {
+            if (!hospital.IsAvailable)
+            {
+                continue;
+            }
+
+            var raw = new RawHospital
+            {
+                Id = hospital.Id.Value ?? "",
+                ModId = ModIdOf(hospital),
+                IconPath = hospital.IconPath,
+                IsUnlocked = hospital.IsUnlockedAndAvailable,
+                Name = hospital.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(hospital),
+                NeedId = hospital.PopsNeed.Id.Value ?? "",
+                PerHundredPopsPerMonth = ToDecimal(hospital.GetSuppliesConsumedQuantityFromPopDays(100 * 30, Percent.Hundred).Value),
+            };
+            foreach (ProductProto supply in hospital.SupportedProducts)
+            {
+                raw.SupplyProductIds.Add(Item(supply, 0).ProductId);
+            }
+
+            settlement.Hospitals.Add(raw);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadHousing(ProtosDb protos, RawSettlement settlement)
+    {
+        foreach (SettlementHousingModuleProto housing in protos.All<SettlementHousingModuleProto>())
+        {
+            if (!housing.IsAvailable)
+            {
+                continue;
+            }
+
+            var raw = new RawHousing
+            {
+                Id = housing.Id.Value ?? "",
+                ModId = ModIdOf(housing),
+                IconPath = housing.IconPath,
+                IsUnlocked = housing.IsUnlockedAndAvailable,
+                Name = housing.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(housing),
+                Capacity = housing.Capacity,
+            };
+            foreach (KeyValuePair<PopNeedProto, Percent> increase in housing.NeedsIncreases)
+            {
+                raw.NeedsIncreases.Add(new RawNeedIncrease
+                {
+                    NeedId = increase.Key.Id.Value ?? "",
+                    Percent = Ratio(increase.Value) * 100m,
+                });
+            }
+
+            foreach (KeyValuePair<ImmutableArray<PopNeedProto>, Percent> increase in housing.UnityIncreases)
+            {
+                var unity = new RawUnityIncrease { Percent = Ratio(increase.Value) * 100m };
+                foreach (PopNeedProto need in increase.Key)
+                {
+                    unity.NeedIds.Add(need.Id.Value ?? "");
+                }
+
+                raw.UnityIncreases.Add(unity);
+            }
+
+            settlement.Housing.Add(raw);
+        }
+    }
+
+    // ごみの基本の量は，いまある集落から読む（難易度の設定を反映した値）．集落が無ければ，不明のまま
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadLandfill(RawSettlement settlement)
+    {
+        Option<ProductProto> waste = _resolver.Resolve<ProtosDb>().Get<ProductProto>(IdsCore.Products.Waste);
+        if (waste.HasValue)
+        {
+            settlement.LandfillProductId = Item(waste.Value, 0).ProductId;
+        }
+
+        foreach (Settlement live in _resolver.Resolve<SettlementsManager>().Settlements)
+        {
+            settlement.LandfillPerPopPerMonth = decimal.Round(ToDecimal(live.BaseLandfillPerPopPerDay.Value) * 30m, 6);
+            return;
+        }
+    }
+
+    // ----- 農場・作物・畜産 -----
+
+    // 建設コストの読み取りより前に呼ぶ（農場も，建設コストを読む対象に入れるため）
+    private void ReadFarming(ProtosDb protos)
+    {
+        var farming = new RawFarming();
+        _snapshot.Farming = farming;
+        Step("作物", () => ReadCrops(protos, farming));
+        Step("農場", () => ReadFarms(protos, farming));
+        Step("肥料", () => ReadFertilizers(protos, farming));
+        Step("畜産の建物", () => ReadAnimalFarms(protos, farming));
+        Step("農場の定数と倍率", () => ReadFarmingConstants(farming));
+        Step("設置済みの農場の見積もり", ReadLiveFarmEstimates);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadCrops(ProtosDb protos, RawFarming farming)
+    {
+        foreach (CropProto crop in protos.All<CropProto>())
+        {
+            if (!crop.IsAvailable)
+            {
+                continue;
+            }
+
+            farming.Crops.Add(new RawCrop
+            {
+                Id = crop.Id.Value ?? "",
+                ModId = ModIdOf(crop),
+                IconPath = crop.IconPath,
+                IsUnlocked = crop.IsUnlockedAndAvailable,
+                Name = crop.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(crop),
+                ProductId = HasNoProduct(crop) ? null : Item(crop.ProductProduced.Product, 0).ProductId,
+                DaysToGrow = crop.DaysToGrow,
+                MinFertilityPercent = Ratio(crop.MinFertilityToStartGrowth) * 100m,
+                RequiresGreenhouse = crop.RequiresGreenhouse,
+            });
+        }
+    }
+
+    // 何もとれない作物か（休ませる枠と，肥沃度を戻すための作物）
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool HasNoProduct(CropProto crop) => crop.IsEmptyCrop || crop.ProductProduced.Product.IsPhantom;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadFarms(ProtosDb protos, RawFarming farming)
+    {
+        foreach (FarmProto farm in protos.All<FarmProto>())
+        {
+            if (!farm.IsAvailable)
+            {
+                continue;
+            }
+
+            var raw = new RawFarm
+            {
+                Building = NewBuilding(farm, farm.Costs.Workers, farm.IconPath),
+                IsGreenhouse = farm.IsGreenhouse,
+                HasIrrigationAndFertilizer = farm.HasIrrigationAndFertilizerSupport,
+                FertilityReplenishPercentPerDay = Ratio(farm.FertilityReplenishPerDay) * 100m,
+                YieldMultiplierPercent = Ratio(farm.YieldMultiplier) * 100m,
+                DemandsMultiplierPercent = Ratio(farm.DemandsMultiplier) * 100m,
+                WaterProductId = Item(farm.WaterCollectedPerDay.Product, 0).ProductId,
+                RainWaterPerDay = ToDecimal(farm.WaterCollectedPerDay.Quantity.Value),
+                EvaporationPerDay = ToDecimal(farm.WaterEvaporationPerDay.Value),
+            };
+            foreach (CropProto crop in protos.All<CropProto>())
+            {
+                if (!crop.IsAvailable || (crop.RequiresGreenhouse && !farm.IsGreenhouse))
+                {
+                    continue;
+                }
+
+                raw.Crops.Add(new RawFarmCrop
+                {
+                    CropId = crop.Id.Value ?? "",
+                    Yield = HasNoProduct(crop) ? 0m : ToDecimal(crop.GetProductProduced(farm).Quantity.Value),
+                    WaterPerDay = ToDecimal(crop.GetConsumedWaterPerDay(farm).Value),
+                    FertilityPercentPerDay = Ratio(crop.GetConsumedFertilityPerDay(farm)) * 100m,
+                });
+            }
+
+            farming.Farms.Add(raw);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadFertilizers(ProtosDb protos, RawFarming farming)
+    {
+        foreach (ProductProto product in protos.All<ProductProto>())
+        {
+            if (!product.IsAvailable || !product.TryGetParam(out FertilizerProductParam param))
+            {
+                continue;
+            }
+
+            farming.Fertilizers.Add(new RawFertilizer
+            {
+                ProductId = Item(product, 0).ProductId,
+                FertilityPercentPerQuantity = Ratio(param.FertilityPerQuantity) * 100m,
+                MaxFertilityPercent = Ratio(param.MaxFertility) * 100m,
+            });
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadAnimalFarms(ProtosDb protos, RawFarming farming)
+    {
+        foreach (AnimalFarmProto farm in protos.All<AnimalFarmProto>())
+        {
+            if (!farm.IsAvailable)
+            {
+                continue;
+            }
+
+            var raw = new RawAnimalFarm
+            {
+                Building = NewBuilding(farm, farm.Costs.Workers, farm.IconPath),
+                Capacity = farm.AnimalsCapacity,
+                FoodProductId = Item(farm.FoodPerAnimalPerMonth.Product, 0).ProductId,
+                FoodPerAnimalPerMonth = ToDecimal(farm.FoodPerAnimalPerMonth.Quantity.Value),
+                WaterProductId = Item(farm.WaterPerAnimalPerMonth.Product, 0).ProductId,
+                WaterPerAnimalPerMonth = ToDecimal(farm.WaterPerAnimalPerMonth.Quantity.Value),
+                CarcassProductId = Item(farm.CarcassProto, 0).ProductId,
+                CarcassPerAnimal = ToDecimal(farm.CarcassMultiplier),
+                BornPer100PerMonth = ToDecimal(farm.AnimalsBornPer100AnimalsPerMonth),
+            };
+            if (farm.ProducedPerAnimalPerMonth.HasValue)
+            {
+                PartialProductQuantity produced = farm.ProducedPerAnimalPerMonth.Value;
+                raw.ProducedProductId = Item(produced.Product, 0).ProductId;
+                raw.ProducedPerAnimalPerMonth = ToDecimal(produced.Quantity.Value);
+            }
+
+            farming.AnimalFarms.Add(raw);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadFarmingConstants(RawFarming farming)
+    {
+        farming.SameCropFertilityPenaltyPercent = Ratio(Farm.FERTILITY_PENALTY_FOR_SAME_CROP) * 100m;
+        farming.ReplenishAbove100Percent = Ratio(Farm.FERTILITY_REPLENISH_MULT_WHEN_ABOVE_100) * 100m;
+        farming.CropDemandAbove100Percent = Ratio(Farm.CROP_FERTILITY_DEMAND_MULT_WHEN_FERTILITY_ABOVE_100) * 100m;
+        farming.CropSlots = Farm.CROP_SLOTS_COUNT;
+
+        IPropertiesDb properties = _resolver.Resolve<IPropertiesDb>();
+        farming.YieldMultiplierPercent = Ratio(properties.GetProperty(IdsCore.PropertyIds.FarmYieldMultiplier).Value) * 100m;
+        farming.WaterMultiplierPercent =
+            Ratio(properties.GetProperty(IdsCore.PropertyIds.FarmWaterConsumptionMultiplier).Value) * 100m;
+    }
+
+    // 設置済みの農場について，ゲームが出している見積もりを，報告のファイルに書く（計算の式を確かめるため．データには入れない）
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadLiveFarmEstimates()
+    {
+        int written = 0;
+        foreach (Farm farm in _resolver.Resolve<IEntitiesManager>().GetAllEntitiesOfType<Farm>())
+        {
+            if (written >= MaxLiveFarmNotes)
+            {
+                break;
+            }
+
+            var crops = new List<string>();
+            foreach (Option<CropProto> slot in farm.Schedule)
+            {
+                crops.Add(slot.HasValue ? slot.Value.Id.Value ?? "" : "-");
+            }
+
+            var yields = new List<string>();
+            foreach (ProductQuantity yield in farm.AvgYieldPerYear)
+            {
+                yields.Add((yield.Product.Id.Value ?? "") + "=" + Number(yield.Quantity.Value));
+            }
+
+            _snapshot.Notes.Add("農場の見積もり: " + (farm.Prototype.Id.Value ?? "")
+                + " 作付け=[" + string.Join(",", crops) + "]"
+                + " 肥沃度=" + Number(Ratio(farm.Fertility) * 100m)
+                + " 目標=" + Number(Ratio(farm.FertilityTargetValue) * 100m)
+                + " 自然のつり合い=" + Number(Ratio(farm.NaturalFertilityEquilibrium) * 100m)
+                + " 自然に戻る/日=" + Number(Ratio(farm.NaturalReplenishPerDay) * 100m)
+                + " 肥料で要る/日=" + Number(Ratio(farm.FertilityNeededPerDay) * 100m)
+                + " 肥料の上限=" + Number(Ratio(farm.MaxFertilityProvidedByFertilizer) * 100m)
+                + " 水/月=" + Number(ToDecimal(farm.AvgWaterNeedPerMonth.Value))
+                + " 一巡の日数=" + farm.TotalRotationDurationDays
+                + " 収量/年=[" + string.Join(",", yields) + "]");
+            written++;
+        }
+    }
+
+    private const int MaxLiveFarmNotes = 40;
+
+    private static string Number(decimal value) => value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+
+    private const int PopsForRates = 10000;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static decimal PerPop(PartialQuantity forManyPops) =>
+        decimal.Round(ToDecimal(forManyPops.Value) / PopsForRates, 6);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static decimal PerPop(Fix64 forManyPops) =>
+        decimal.Round((decimal)forManyPops.RawValue / Fix64.One.RawValue / PopsForRates, 6);
+
+    // 固定小数の値を，生の値の比で decimal に直す（丸めの決まりに頼らないため）
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static decimal ToDecimal(Fix32 value) => decimal.Round((decimal)value.RawValue / Fix32.One.RawValue, 6);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static decimal Ratio(Percent percent) => decimal.Round((decimal)percent.RawValue / Percent.Hundred.RawValue, 6);
 
     // 「月あたりに直さない」は，製品の印を見る．機械的な動力は，印が無くても直さない（単位が kW の値のため）
     [MethodImpl(MethodImplOptions.NoInlining)]

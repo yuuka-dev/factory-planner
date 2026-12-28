@@ -30,6 +30,9 @@ Target game version: Captain of Industry v0.8.9 (Update 4).
 - **Suggestions**: click a port to see the recipes that make or use that product, and add a node with the required machine count.
 - **Product and building lists**: the "Products" and "Buildings" tabs on the left show, per product, how many recipes make it and use it, and per building, how many recipes it has. Click a row to narrow the recipe list to that product or building.
 - **Construction cost**: the panel on the right totals the materials needed to build the machines in the plan, and the "Buildings" tab shows the cost per building. This needs data exported by the updated mod.
+- **Build a line from a target**: on the "Line" page, enter a product and an amount per month, and the app works out the machines needed back to raw materials. Choose per product whether to make it or bring it in, switch between alternative recipes, and send the result to the plan as nodes.
+- **Settlement needs**: on the "Settlement" page, enter the population, housing, foods and services, and see what the settlement uses per month, what it gives back (waste water, waste), an estimate of Unity, and the production line that supplies it.
+- **Farms and crops**: farms and animal farms are part of the line, with yield, water and fertilizer per field. The app also suggests a crop rotation for the fields.
 - **Manual nodes**: place nodes with a fixed amount, such as "brought in from outside" or "sent elsewhere".
 - **Balance**: the panel on the right shows, for the whole plan, shortages, required imports, surpluses and discarded amounts, plus total machines, workers and electricity.
 - **Saving**: save a plan to a file (`*.fplan`) and open it later. Undo and redo are supported.
@@ -145,6 +148,9 @@ Without the game or any data, click "Try the sample data" in the guide shown aft
 - **候補**: 丸を押すと，その製品を作るレシピ・使うレシピの候補が出て，必要な台数つきで箱を足せます．
 - **素材と建物の一覧**: 左の欄の「素材」「建物」のタブで，素材ごとの「作るレシピの数・使うレシピの数」と，建物ごとのレシピの数を見られます．行を押すと，その素材を作る・使うレシピ（その建物のレシピ）だけに絞れます．
 - **建設コスト**: 右の欄に，計画の機械を建てるのに要る資材の合計が出ます．「建物」のタブには 1 台あたりが出ます．新しい MOD で書き出したデータが要ります．
+- **目標から自動で組む**: 「ライン」のページで，製品と月あたりの量を入れると，原料までさかのぼって，要る機械と台数を出します．製品ごとに「作る／外から持ってくる」を選び，別のレシピに替え，結果を計画に箱として入れられます．
+- **集落の必要量**: 「集落」のページで，人口・住宅・食料・施設を入れると，集落が月あたりに使う量，出てくる物（下水・ごみ），Unity の目安，それをまかなう生産ラインが出ます．
+- **農場と作物**: 農場と畜産もラインに入ります（1 面あたりの収量・水・肥料）．畑の作付け（輪作）の一例も出します．
 - **手入力の箱**: 「外から持ってくる」「ほかへ出す」のように，量を手で決める箱を置けます．
 - **収支**: 右の欄に，計画全体の不足・外から要る量・余る量・捨てる量と，機械の台数・労働者・電力の合計が出ます．
 - **保存**: 計画をファイル（`*.fplan`）に保存して，あとで開けます．元に戻す・やり直しができます．

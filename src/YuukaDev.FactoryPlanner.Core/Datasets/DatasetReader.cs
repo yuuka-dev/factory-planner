@@ -10,7 +10,7 @@ namespace YuukaDev.FactoryPlanner.Core.Datasets;
 /// 知らない項目は無視し，無い項目は「不明」とする（型の違う値や，表せない数も「無い」と同じ）．
 /// 使えない 1 件（ID が無い，所要時間が 0 以下，など）は，それだけを読み飛ばして <see cref="Dataset.Warnings"/> に残す．
 /// </summary>
-public static class DatasetReader
+public static partial class DatasetReader
 {
     /// <summary>読める形式の版．</summary>
     public const int SupportedFormatVersion = DatasetFields.CurrentFormatVersion;
@@ -77,7 +77,10 @@ public static class DatasetReader
         var warnings = new List<string>();
         var mods = ReadMods(root, warnings);
         var products = ReadProducts(root, warnings);
-        var buildings = ReadBuildings(root, products.Select(product => product.Id).ToHashSet(StringComparer.Ordinal), warnings);
+        var productIds = products.Select(product => product.Id).ToHashSet(StringComparer.Ordinal);
+        var buildings = ReadBuildings(root, productIds, warnings);
+        var settlement = ReadSettlement(root, productIds, warnings);
+        var farming = ReadFarming(root, productIds, warnings);
         var gameName = ReadString(game, DatasetFields.Name);
         return new Dataset(
             folderPath,
@@ -89,7 +92,11 @@ public static class DatasetReader
             mods,
             products,
             buildings,
-            [.. warnings]);
+            [.. warnings])
+        {
+            Settlement = settlement,
+            Farming = farming,
+        };
     }
 
     private static string FolderName(string? folderPath) =>
