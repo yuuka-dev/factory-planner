@@ -14,7 +14,9 @@ public class ChainToPlanTests
         Machine("Refinery", "Crude:10", "Fuel:10, Sludge:4"),
         Machine("Burner", "Sludge:8", "Heat:1"),
         Machine("Plant", "Coal:10", "", generatedKw: 1000),
-        Machine("Vat", "Yeast:2", "Yeast:5"));
+        Machine("Vat", "Yeast:2", "Yeast:5"),
+        Machine("Flush", "Acid:20", "Resin:10, Water:50"),
+        Machine("Washer", "Grit:2", "Gas:1, Sludge:2"));
 
     private static Building Machine(string id, string inputs, string outputs, int electricityKw = 0, int generatedKw = 0) =>
         TestData.MakeBuilding(id, 0,
@@ -66,9 +68,9 @@ public class ChainToPlanTests
         Assert.Equal(input, plan.Chain);
     }
 
-    // 副産物が足りていて 0 台の工程は，箱にしない．作る工程の無い入力には線が無い
+    // 出す箱と使う箱の両方がある製品は全部つなぐ: 副産物の箱からも引くので，入口 1 つに 2 本入る
     [Fact]
-    public void ZeroMachines_AreSkipped()
+    public void Byproducts_AreLinkedToTheirUsers()
     {
         var result = Solve("Resin", 10, ("Acid", "Acidifier"), ("Water", "Pump"));
 
@@ -76,14 +78,56 @@ public class ChainToPlanTests
 
         Assert.Equal(["Reactor", "Acidifier", "Pump"], plan.Nodes.Cast<MachineNode>().Select(node => node.BuildingId));
         Assert.Equal([1, 2, 2], plan.Nodes.Cast<MachineNode>().Select(node => node.Count));
-        Assert.Equal([Link("n2", "n1", "Acid"), Link("n3", "n2", "Water")], plan.Links);
+        // 順は，使う側の箱 → その入力の製品 → 出す側の箱
+        Assert.Equal([Link("n2", "n1", "Acid"), Link("n1", "n2", "Water"), Link("n3", "n2", "Water")], plan.Links);
 
-        var steps = result.Steps.Select(step => step.Process.Key.BuildingId == "Pump"
-            ? step with { Machines = Rational.Zero, Built = 0 }
-            : step).ToImmutableArray();
-        var without = ChainToPlan.Append(Plan.Empty, result with { Steps = steps });
-        Assert.Equal(2, without.Nodes.Count);
-        Assert.Equal([Link("n2", "n1", "Acid")], without.Links);
+        var calculated = PlanCalculator.Calculate(plan, Data);
+        Assert.Empty(calculated.Balance.Shortages);
+        Assert.Equal(["Salt"], calculated.Balance.External.Select(row => row.ProductId));
+    }
+
+    // 副産物で足りていて 0 台の工程は箱にしない．使い手には，副産物の箱から線が来る
+    [Fact]
+    public void ZeroMachines_AreSkipped_AndTheByproductSupplies()
+    {
+        var result = Solve("Resin", 10, ("Acid", "Acidifier"), ("Water", "Pump"));
+        var flushed = ChainSolver.Solve(Catalog, new ChainInput([new ChainTarget("Resin", 10)],
+            ChainInput.Empty.Choices.Add("Acid", new ProcessKey("Acidifier", "Acidifier"))
+                .Add("Water", new ProcessKey("Pump", "Pump"))
+                .Add("Resin", new ProcessKey("Flush", "Flush"))));
+        Assert.Equal(0, flushed.Steps.Single(step => step.Process.Key.BuildingId == "Pump").Built);
+
+        var plan = ChainToPlan.Append(Plan.Empty, flushed);
+
+        Assert.Equal(["Flush", "Acidifier"], plan.Nodes.Cast<MachineNode>().Select(node => node.BuildingId));
+        Assert.Equal([Link("n2", "n1", "Acid"), Link("n1", "n2", "Water")], plan.Links);
+        var calculated = PlanCalculator.Calculate(plan, Data);
+        Assert.Empty(calculated.Balance.Shortages);
+        Assert.Equal(["Salt"], calculated.Balance.External.Select(row => row.ProductId));
+        Assert.Equal(3, result.Steps.Length);
+    }
+
+    // 水に選択が無くても，出す箱と使う箱があれば線を引く
+    [Fact]
+    public void ByproductWithoutAChoice_IsLinked()
+    {
+        var plan = ChainToPlan.Append(Plan.Empty, Solve("Resin", 10, ("Acid", "Acidifier")));
+
+        Assert.Equal([Link("n2", "n1", "Acid"), Link("n1", "n2", "Water")], plan.Links);
+    }
+
+    // 「処理する」の箱には，その製品を出す箱の全部から入る
+    [Fact]
+    public void Processing_TakesFromEveryProducer()
+    {
+        var input = new ChainInput([new ChainTarget("Fuel", 20), new ChainTarget("Gas", 4)],     // Sludge は 8 + 8．処理は 2 台ちょうど
+            ChainInput.Empty.Choices.Add("Sludge", new ProcessKey("Burner", "Burner")));
+
+        var plan = ChainToPlan.Append(Plan.Empty, ChainSolver.Solve(Catalog, input));
+
+        Assert.Equal(["Refinery", "Washer", "Burner"], plan.Nodes.Cast<MachineNode>().Select(node => node.BuildingId));
+        Assert.Equal([Link("n1", "n3", "Sludge"), Link("n2", "n3", "Sludge")], plan.Links);
+        Assert.Empty(PlanCalculator.Calculate(plan, Data).Balance.Shortages);
     }
 
     // 「処理する」は，余りの出口から処理の入口へ

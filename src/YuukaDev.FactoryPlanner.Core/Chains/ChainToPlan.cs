@@ -14,7 +14,8 @@ public static class ChainToPlan
     private const int Decimals = 6;
 
     /// <summary>
-    /// 建てる数が 1 以上の工程を箱にして，計画に足し，割り当てに沿って線を引く．箱は，いまある箱の下に置き，深いほど左にする．
+    /// 建てる数が 1 以上の工程を箱にして，計画に足し，線を引く．箱は，いまある箱の下に置き，深いほど左にする．
+    /// 線は，足した箱どうしで，入力の製品を出す箱の全部から引く（副産物も含む．電力は引かない）．
     /// 機械のレシピの工程は機械の箱（台数 = 建てる数），それ以外は手入力の箱（量は月あたり．電力は入れない）になる．
     /// 計算できていない結果と，足す工程が無いときは，<paramref name="plan"/> そのものを返す．
     /// </summary>
@@ -40,23 +41,19 @@ public static class ChainToPlan
             boxes.Add((step, id));
         }
 
-        foreach (var (step, id) in boxes)
+        // 入力の製品を出す箱の全部（割り当てた工程も，副産物として出す工程も）から線を引く．
+        // 順は，使う側の箱 → その入力の製品 → 出す側の箱
+        foreach (var (user, userId) in boxes)
         {
-            foreach (var productId in step.AssignedProductIds.Where(product => product != ChainProducts.Electricity))
+            foreach (var productId in user.Process.Inputs.Select(rate => rate.ProductId)
+                .Where(product => product != ChainProducts.Electricity))
             {
-                // 「作る」は，この箱の出口から，使う箱の入口へ．「処理する」は，出す箱の出口から，この箱の入口へ
-                var isMaking = step.Process.NetOf(productId).Sign > 0;
-                foreach (var (other, otherId) in boxes)
+                foreach (var (maker, makerId) in boxes)
                 {
-                    var rates = isMaking ? other.Process.Inputs : other.Process.Outputs;
-                    if (!rates.Any(rate => rate.ProductId == productId))
-                    {
-                        continue;
-                    }
-
-                    var from = new PortRef(isMaking ? id : otherId, productId);
-                    var to = new PortRef(isMaking ? otherId : id, productId);
-                    if (PlanEdits.CanAddLink(plan, from, to))    // 自分への線と，同じ線は引かない
+                    var from = new PortRef(makerId, productId);
+                    var to = new PortRef(userId, productId);
+                    if (maker.Process.Outputs.Any(rate => rate.ProductId == productId)
+                        && PlanEdits.CanAddLink(plan, from, to))    // 自分への線と，同じ線は引かない
                     {
                         plan = PlanEdits.AddLink(plan, from, to);
                     }
