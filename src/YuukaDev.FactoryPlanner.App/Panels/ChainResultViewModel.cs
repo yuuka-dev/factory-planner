@@ -5,6 +5,7 @@ using YuukaDev.FactoryPlanner.App.Mvvm;
 using YuukaDev.FactoryPlanner.App.State;
 using YuukaDev.FactoryPlanner.Core.Chains;
 using YuukaDev.FactoryPlanner.Core.Datasets;
+using YuukaDev.FactoryPlanner.Core.Farming;
 using YuukaDev.FactoryPlanner.Core.Numerics;
 using YuukaDev.FactoryPlanner.Core.Plans;
 
@@ -121,6 +122,35 @@ internal sealed record ChainFlowRow(string ProductId, string Name, string? IconP
     /// <summary>「処理」の欄を出すか．</summary>
     public bool HasChoice => Choice is not null;
 }
+
+/// <summary>作付けの 1 行: 同じ作付けの面をまとめたもの．</summary>
+/// <param name="Label">「面 1」の形．番号は，まとめた面の最初のもの．</param>
+/// <param name="Crops">枠の順の作物の名前（「A → B」）．</param>
+/// <param name="FieldCount">まとめた面の数．</param>
+internal sealed record ChainFieldRow(string Label, string Crops, int FieldCount)
+{
+    /// <summary>「× 3」の形．1 面なら ""．</summary>
+    public string Count => FieldCount > 1 ? $"× {FieldCount}" : "";
+}
+
+/// <summary>作付けの，作物ごとの行．</summary>
+/// <param name="Name">作物の名前．</param>
+/// <param name="Needed">必要な面数．</param>
+/// <param name="Actual">実際の面数．</param>
+/// <param name="Demand">需要（月あたり）．</param>
+/// <param name="Output">できる量（月あたり）．</param>
+/// <param name="IsShort">できる量が需要に足りないか．</param>
+internal sealed record ChainRotationCropRow(string Name, string Needed, string Actual, string Demand, string Output, bool IsShort);
+
+/// <summary>農場と肥料の 1 組の作付け．</summary>
+/// <param name="Title">農場の名前と肥料．</param>
+/// <param name="Fields">面ごとの作付け．</param>
+/// <param name="Crops">作物ごとの行．</param>
+/// <param name="Fertilizer">肥料の量の文字．肥料を使わなければ ""．</param>
+/// <param name="Water">水の量の文字．</param>
+/// <param name="IsShort">足りない作物があるか．</param>
+internal sealed record ChainRotationGroup(string Title, ImmutableArray<ChainFieldRow> Fields,
+    ImmutableArray<ChainRotationCropRow> Crops, string Fertilizer, string Water, bool IsShort);
 
 /// <summary>気づきの 1 行．</summary>
 /// <param name="Text">文．</param>
@@ -248,6 +278,15 @@ internal sealed class ChainResultViewModel : ObservableObject
         ? _state.Loc.Format("right.buildcost.unknown", Result.Totals.BuildCost.UnknownMachines)
         : "";
 
+    /// <summary>農場と肥料の組ごとの作付け．</summary>
+    public ImmutableArray<FarmRotationGroup> Rotations { get; private set; } = [];
+
+    /// <summary>作付けの欄の行（いまの言語）．</summary>
+    public ImmutableArray<ChainRotationGroup> RotationRows { get; private set; } = [];
+
+    /// <summary>作付けの欄を出すか（作物の工程があるか）．</summary>
+    public bool HasRotations => !RotationRows.IsEmpty;
+
     /// <summary>全部作る: 外から要る物が無くなるまで，既定の工程を選ぶ．</summary>
     public ICommand MakeAllCommand => _makeAll;
 
@@ -272,6 +311,9 @@ internal sealed class ChainResultViewModel : ObservableObject
             var hasGoals = !goals.Targets.IsEmpty || !goals.Supplies.IsEmpty;
             IsEmpty = !hasGoals;
             Result = hasGoals ? ChainSolver.Solve(Catalog, input, goals.Supplies) : ChainResult.Empty;
+
+            // 作付けは結果から決める（計画には保存しない）．解き直したときだけ決め直す
+            Rotations = hasGoals ? FarmRotations.FromChain(_state.Dataset, Result) : [];
             _solved = (Catalog, input, goals.Supplies);
         }
         else if (reason == RefreshReason.Plan)
@@ -296,13 +338,14 @@ internal sealed class ChainResultViewModel : ObservableObject
         Surplus = [.. Result.Surplus.Select(flow => MakeSurplus(flow, targets.Contains(flow.ProductId) || assigned.Contains(flow.ProductId)))];
         BuildCostRows = DisplayText.BuildCostItems(
             Result.Totals.BuildCost.Rows.Select(row => (row.ProductId, row.Quantity)), _state);
+        RotationRows = [.. Rotations.Select(MakeRotation)];
 
         foreach (var name in (string[])
                  [
                      nameof(IsEmpty), nameof(EmptyText), nameof(Issues), nameof(Steps), nameof(External), nameof(Surplus), nameof(HasExternal),
                      nameof(HasSurplus), nameof(HasTotals), nameof(Built), nameof(Workers), nameof(PowerConsumed),
                      nameof(PowerGenerated), nameof(BuildCostRows), nameof(HasUnknownCost), nameof(HasBuildCost),
-                     nameof(UnknownCostNote),
+                     nameof(UnknownCostNote), nameof(RotationRows), nameof(HasRotations),
                  ])
         {
             Raise(name);
@@ -548,6 +591,46 @@ internal sealed class ChainResultViewModel : ObservableObject
             default:
                 return new ChainIssueRow(_state.Loc["chain.issue.unsolvable"], null);
         }
+    }
+
+    // ----- 作付け -----
+
+    private ChainRotationGroup MakeRotation(FarmRotationGroup group)
+    {
+        var farm = group.Farm.Names.Resolve(_state.Loc.DataLanguage, group.Farm.Id);
+        var rotation = group.Rotation;
+        var cropNames = _state.Dataset.Farming!.Crops.ToDictionary(
+            crop => crop.Id, crop => crop.Names.Resolve(_state.Loc.DataLanguage, crop.Id), StringComparer.Ordinal);
+
+        // 同じ作付けの面は続けて並んでいるので，まとめて 1 行にする
+        var fields = new List<ChainFieldRow>();
+        for (var first = 0; first < rotation.Fields.Length;)
+        {
+            var crops = rotation.Fields[first].CropIds;
+            var next = first + 1;
+            while (next < rotation.Fields.Length && rotation.Fields[next].CropIds.SequenceEqual(crops))
+            {
+                next++;
+            }
+
+            fields.Add(new ChainFieldRow(_state.Loc.Format("chain.rotation.field", first + 1),
+                string.Join(" → ", crops.Select(id => cropNames[id])), next - first));
+            first = next;
+        }
+
+        return new ChainRotationGroup(
+            group.Fertilizer is { } fertilizer
+                ? _state.Loc.Format("chain.rotation.group", farm, _state.ProductName(fertilizer.ProductId))
+                : _state.Loc.Format("chain.rotation.group.none", farm),
+            [.. fields],
+            [.. rotation.Crops.Select(row => new ChainRotationCropRow(cropNames[row.CropId],
+                DisplayText.Machines(row.FieldsNeeded), DisplayText.Machines(row.FieldsActual),
+                DisplayText.Amount(row.Demand), DisplayText.Amount(row.Output), IsShort: row.Output < row.Demand))],
+            group.Fertilizer is null
+                ? ""
+                : _state.Loc.Format("chain.rotation.fertilizer", DisplayText.Amount(rotation.FertilizerPerMonth)),
+            _state.Loc.Format("chain.rotation.water", DisplayText.Amount(rotation.WaterPerMonth)),
+            IsShort: !rotation.IsSatisfied);
     }
 
     // ----- 製品 -----
