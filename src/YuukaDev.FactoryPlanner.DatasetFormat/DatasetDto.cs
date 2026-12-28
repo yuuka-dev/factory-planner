@@ -24,7 +24,7 @@ public sealed class DatasetDto
     /// <summary>そのゲームで有効な MOD（本体と DLC を含む）．</summary>
     public List<ModDto> Mods { get; } = new();
 
-    /// <summary>レシピの入出力，建設の資材，集落に出てくる製品．</summary>
+    /// <summary>レシピの入出力，建設の資材，集落，農場に出てくる製品．</summary>
     public List<ProductDto> Products { get; } = new();
 
     /// <summary>レシピのある建物（解放していないものも含む）．</summary>
@@ -32,6 +32,9 @@ public sealed class DatasetDto
 
     /// <summary>集落のデータ．読めなければ null（<c>settlement</c> を書かない）．</summary>
     public SettlementDto? Settlement { get; set; }
+
+    /// <summary>農場・作物・肥料・畜産のデータ．読めなければ null（<c>farming</c> を書かない）．</summary>
+    public FarmingDto? Farming { get; set; }
 }
 
 /// <summary>有効な MOD の 1 つ．</summary>
@@ -69,8 +72,8 @@ public sealed class ProductDto
     public SortedDictionary<string, string> Names { get; } = new(StringComparer.Ordinal);
 }
 
-/// <summary>建物の 1 つ．</summary>
-public sealed class BuildingDto
+/// <summary>建物・農場・畜産の建物に共通の項目．</summary>
+public abstract class BuildingBaseDto
 {
     /// <summary>建物の ID．</summary>
     public string Id { get; set; } = "";
@@ -92,7 +95,11 @@ public sealed class BuildingDto
 
     /// <summary>言語コードごとの名前．</summary>
     public SortedDictionary<string, string> Names { get; } = new(StringComparer.Ordinal);
+}
 
+/// <summary>建物の 1 つ．</summary>
+public sealed class BuildingDto : BuildingBaseDto
+{
     /// <summary>この建物のレシピ（解放していないものも含む）．</summary>
     public List<RecipeDto> Recipes { get; } = new();
 }

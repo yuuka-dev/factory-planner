@@ -78,6 +78,41 @@ public static class DatasetFields
     public const string LandfillProduct = "landfillProduct";
     public const string LandfillPerPopPerMonth = "landfillPerPopPerMonth";
 
+    // 項目の名前: 農場・作物・肥料・畜産（ほかと同じ名前の項目は，上の定数を使う）
+    public const string Farming = "farming";
+    public const string Crops = "crops";
+    public const string Farms = "farms";
+    public const string Fertilizers = "fertilizers";
+    public const string AnimalFarms = "animalFarms";
+    public const string DaysToGrow = "daysToGrow";
+    public const string MinFertilityPercent = "minFertilityPercent";
+    public const string RequiresGreenhouse = "requiresGreenhouse";
+    public const string IsGreenhouse = "isGreenhouse";
+    public const string HasIrrigationAndFertilizer = "hasIrrigationAndFertilizer";
+    public const string FertilityReplenishPercentPerDay = "fertilityReplenishPercentPerDay";
+    public const string YieldMultiplierPercent = "yieldMultiplierPercent";
+    public const string DemandsMultiplierPercent = "demandsMultiplierPercent";
+    public const string WaterProduct = "waterProduct";
+    public const string RainWaterPerDay = "rainWaterPerDay";
+    public const string EvaporationPerDay = "evaporationPerDay";
+    public const string Crop = "crop";
+    public const string Yield = "yield";
+    public const string WaterPerDay = "waterPerDay";
+    public const string FertilityPercentPerDay = "fertilityPercentPerDay";
+    public const string FertilityPercentPerQuantity = "fertilityPercentPerQuantity";
+    public const string MaxFertilityPercent = "maxFertilityPercent";
+    public const string Food = "food";
+    public const string Water = "water";
+    public const string Produced = "produced";
+    public const string Carcass = "carcass";
+    public const string PerAnimalPerMonth = "perAnimalPerMonth";
+    public const string PerAnimal = "perAnimal";
+    public const string BornPer100PerMonth = "bornPer100PerMonth";
+    public const string SameCropFertilityPenaltyPercent = "sameCropFertilityPenaltyPercent";
+    public const string ReplenishAbove100Percent = "replenishAbove100Percent";
+    public const string CropSlots = "cropSlots";
+    public const string WaterMultiplierPercent = "waterMultiplierPercent";
+
     // 決まった値: MOD の kind
     public const string ModKindCore = "core";
     public const string ModKindDlc = "dlc";

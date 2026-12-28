@@ -49,14 +49,18 @@ public static partial class DatasetAssembler
             static building => building.Id,
             id => notes.Add($"建物 {id} が 2 回以上あるので，先のものだけを使いました．"));
 
-        // 製品は，残った建物のレシピと建設の資材，集落に出てくるものだけなので，建物と集落を先に組み立てる
+        // 製品は，残った建物のレシピと建設の資材，集落と農場に出てくるものだけなので，それらを先に組み立てる
         AddBuildings(dataset, rawBuildings.Values, rawProducts, language, notes);
         var settlement = snapshot.Settlement is { } rawSettlement
             ? ToSettlement(rawSettlement, rawProducts, language, notes)
             : null;
         dataset.Settlement = settlement?.Dto;
+        var farming = snapshot.Farming is { } rawFarming
+            ? ToFarming(rawFarming, rawProducts, language, notes)
+            : null;
+        dataset.Farming = farming?.Dto;
         AddProducts(dataset, rawProducts, language, notes);
-        var icons = AssignIcons(dataset, rawProducts, rawBuildings, settlement);
+        var icons = AssignIcons(dataset, rawProducts, rawBuildings, settlement, farming);
 
         return new AssembledDataset(dataset, icons, notes);
     }
@@ -121,8 +125,8 @@ public static partial class DatasetAssembler
     // レシピの順はそのまま．レシピの ID は，この建物の中で重ならないようにする
     private static BuildingDto ToBuilding(RawBuilding raw, Dictionary<string, RawProduct> rawProducts, string language, List<string> notes)
     {
-        var building = new BuildingDto { Id = raw.Id, Mod = raw.ModId, IsUnlocked = raw.IsUnlocked, Workers = raw.Workers };
-        AddNames(building.Names, language, raw.Name, raw.EnglishName);
+        var building = new BuildingDto();
+        FillBuildingHead(building, raw, language);
 
         var usedIds = new HashSet<string>(StringComparer.Ordinal);   // 入れなかったレシピの ID は，含めない
         foreach (var rawRecipe in raw.Recipes)
@@ -153,6 +157,16 @@ public static partial class DatasetAssembler
         }
 
         return building;
+    }
+
+    // 建物・農場・畜産の建物に共通の項目を詰める（アイコンと建設コストは，別に決める）
+    private static void FillBuildingHead(BuildingBaseDto building, RawBuilding raw, string language)
+    {
+        building.Id = raw.Id;
+        building.Mod = raw.ModId;
+        building.IsUnlocked = raw.IsUnlocked;
+        building.Workers = raw.Workers;
+        AddNames(building.Names, language, raw.Name, raw.EnglishName);
     }
 
     // 建設の資材を，製品の ID の順に並べる（同じ製品は足す）．1 つでもおかしければ，丸ごと不明（null）にする．
@@ -247,7 +261,7 @@ public static partial class DatasetAssembler
         return electricityKw;
     }
 
-    // 残った建物の，レシピの入出力と建設の資材，それに集落に出てくる製品を，ID の順に詰める
+    // 残った建物の，レシピの入出力と建設の資材，それに集落と農場に出てくる製品を，ID の順に詰める
     private static void AddProducts(DatasetDto dataset, Dictionary<string, RawProduct> rawProducts, string language, List<string> notes)
     {
         var inRecipes = dataset.Buildings
@@ -255,9 +269,12 @@ public static partial class DatasetAssembler
             .SelectMany(static recipe => recipe.Inputs.Concat(recipe.Outputs))
             .Select(static item => item.Product);
         var inBuildCosts = dataset.Buildings
+            .Concat<BuildingBaseDto>(FarmingBuildings(dataset.Farming))
             .SelectMany(static building => building.BuildCost ?? Enumerable.Empty<BuildCostItemDto>())
             .Select(static item => item.Product);
-        var ids = inRecipes.Concat(inBuildCosts).Concat(SettlementProductIds(dataset.Settlement))
+        var ids = inRecipes.Concat(inBuildCosts)
+            .Concat(SettlementProductIds(dataset.Settlement))
+            .Concat(FarmingProductIds(dataset.Farming))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(static id => id, StringComparer.Ordinal);
         foreach (var id in ids)
@@ -278,9 +295,10 @@ public static partial class DatasetAssembler
         }
     }
 
-    // アイコンの名前を，製品，建物，集落の施設・病院・住宅（それぞれ ID の順）の順に割り当てる．絵の無いものには割り当てない
+    // アイコンの名前を，製品，建物，集落の施設・病院・住宅，作物・農場・畜産（それぞれ ID の順）の順に割り当てる．
+    // 絵の無いものには割り当てない
     private static List<IconRequest> AssignIcons(DatasetDto dataset, Dictionary<string, RawProduct> rawProducts,
-        Dictionary<string, RawBuilding> rawBuildings, AssembledSettlement? settlement)
+        Dictionary<string, RawBuilding> rawBuildings, AssembledSettlement? settlement, AssembledFarming? farming)
     {
         var icons = new List<IconRequest>();
         var names = new IconNameAllocator();
@@ -310,6 +328,11 @@ public static partial class DatasetAssembler
         if (settlement is not null)
         {
             AssignSettlementIcons(settlement, Request);
+        }
+
+        if (farming is not null)
+        {
+            AssignFarmingIcons(farming, Request);
         }
 
         return icons;
@@ -347,7 +370,7 @@ public sealed class AssembledDataset
     /// <summary><c>dataset.json</c> に書く中身．</summary>
     public DatasetDto Dataset { get; }
 
-    /// <summary>書くべきアイコン．製品，建物，集落の施設・病院・住宅（それぞれ ID の順）の順．</summary>
+    /// <summary>書くべきアイコン．製品，建物，集落の施設・病院・住宅，作物・農場・畜産（それぞれ ID の順）の順．</summary>
     public IReadOnlyList<IconRequest> Icons { get; }
 
     /// <summary>飛ばしたもの，付け替えた ID など（報告に書く）．<see cref="RawSnapshot.Notes"/> は含まない．</summary>
