@@ -49,7 +49,7 @@ public static class DatasetAssembler
             static building => building.Id,
             id => notes.Add($"建物 {id} が 2 回以上あるので，先のものだけを使いました．"));
 
-        // 製品は，残ったレシピに出てくるものだけなので，建物を先に組み立てる
+        // 製品は，残った建物のレシピと建設の資材に出てくるものだけなので，建物を先に組み立てる
         AddBuildings(dataset, rawBuildings.Values, rawProducts, language, notes);
         AddProducts(dataset, rawProducts, language, notes);
         var icons = AssignIcons(dataset, rawProducts, rawBuildings);
@@ -142,7 +142,39 @@ public static class DatasetAssembler
             building.Recipes.Add(recipe);
         }
 
+        // レシピの無い建物は入れないので，資材も見ない
+        if (building.Recipes.Count > 0)
+        {
+            building.BuildCost = ToBuildCost(raw, rawProducts, notes);
+        }
+
         return building;
+    }
+
+    // 建設の資材を，製品の ID の順に並べる（同じ製品は足す）．1 つでもおかしければ，丸ごと不明（null）にする．
+    // 一部だけを出すと，少なく見えてしまうため
+    private static List<BuildCostItemDto>? ToBuildCost(RawBuilding raw, Dictionary<string, RawProduct> rawProducts, List<string> notes)
+    {
+        if (raw.BuildCost is null)
+        {
+            return null;
+        }
+
+        var quantities = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        foreach (var item in raw.BuildCost)
+        {
+            // 電力の製品は products に入れないので，資材にもできない
+            if (item.Quantity <= 0 || !rawProducts.TryGetValue(item.ProductId, out var product) || product.IsElectricity)
+            {
+                notes.Add($"建物 {raw.Id} の建設コストは，資材 {item.ProductId}（個数 {item.Quantity}）が使えないので，不明にしました．");
+                return null;
+            }
+
+            quantities.TryGetValue(item.ProductId, out var total);
+            quantities[item.ProductId] = total + item.Quantity;
+        }
+
+        return quantities.Select(static pair => new BuildCostItemDto { Product = pair.Key, Quantity = pair.Value }).ToList();
     }
 
     // 入れないレシピは null を返し，理由を notes に書く．ID の重なりは，呼ぶ側が直す
@@ -211,13 +243,17 @@ public static class DatasetAssembler
         return electricityKw;
     }
 
-    // 残ったレシピの入出力に出てくる製品を，ID の順に詰める
+    // 残った建物の，レシピの入出力と建設の資材に出てくる製品を，ID の順に詰める
     private static void AddProducts(DatasetDto dataset, Dictionary<string, RawProduct> rawProducts, string language, List<string> notes)
     {
-        var ids = dataset.Buildings
+        var inRecipes = dataset.Buildings
             .SelectMany(static building => building.Recipes)
             .SelectMany(static recipe => recipe.Inputs.Concat(recipe.Outputs))
-            .Select(static item => item.Product)
+            .Select(static item => item.Product);
+        var inBuildCosts = dataset.Buildings
+            .SelectMany(static building => building.BuildCost ?? Enumerable.Empty<BuildCostItemDto>())
+            .Select(static item => item.Product);
+        var ids = inRecipes.Concat(inBuildCosts)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(static id => id, StringComparer.Ordinal);
         foreach (var id in ids)
