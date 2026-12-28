@@ -223,7 +223,7 @@ public class FarmProcessesTests
         Assert.Equal([new ChainFlow("Water", new Rational(16, 3)), new ChainFlow("Compost", new Rational(8, 3))], result.External);
         Assert.Equal(11, result.Totals.Workers);
 
-        var plan = ChainToPlan.Append(Plan.Empty, result, id => "農場 " + id);
+        var plan = ChainToPlan.Append(Plan.Empty, result, key => "農場 " + key.BuildingId);
 
         var manual = Assert.IsType<ManualNode>(plan.FindNode("n2"));
         Assert.Equal("農場 Field", manual.Title);

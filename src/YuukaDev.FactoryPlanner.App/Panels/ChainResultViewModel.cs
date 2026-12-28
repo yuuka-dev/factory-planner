@@ -409,14 +409,8 @@ internal sealed class ChainResultViewModel : ObservableObject
     {
         var before = _state.Plan;
 
-        // 手入力の箱（農場と畜産）の題は，建物の ID からしか作れないので，同じ農場の工程には，工程の順に名前を渡す
-        var titles = Result.Steps.Where(step => step.Built >= 1 && !step.Process.IsMachineRecipe)
-            .GroupBy(step => step.Process.Key.BuildingId, StringComparer.Ordinal)
-            .ToDictionary(farm => farm.Key,
-                farm => new Queue<string>(farm.Select(step => ProcessText.Describe(step.Process.Key, _state).Name)),
-                StringComparer.Ordinal);
-        var next = ChainToPlan.Append(before, Result, farmId =>
-            titles.TryGetValue(farmId, out var names) && names.Count > 0 ? names.Dequeue() : _state.BuildingName(farmId));
+        // 手入力の箱（農場と畜産）の題は，工程ごとの名前（農場・作物 など）にする
+        var next = ChainToPlan.Append(before, Result, key => ProcessText.Describe(key, _state).Name);
         if (ReferenceEquals(next, before))
         {
             return;

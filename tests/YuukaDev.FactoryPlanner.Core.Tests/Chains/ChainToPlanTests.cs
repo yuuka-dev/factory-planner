@@ -251,7 +251,7 @@ public class ChainToPlanTests
 
     // 機械のレシピでない工程は，手入力の箱（量は月あたり．割り切れなければ小数 6 桁．電力は入れない）
     [Theory]
-    [InlineData(true, "Named Field")]
+    [InlineData(true, "Named Field/Reed")]
     [InlineData(false, "Field")]
     public void OtherProcesses_BecomeManualNodes(bool hasTitle, string title)
     {
@@ -263,7 +263,7 @@ public class ChainToPlanTests
             ChainInput.Empty.Choices.Add("Water", new ProcessKey("Pump", "Pump")));
 
         var plan = ChainToPlan.Append(Plan.Empty, ChainSolver.Solve(catalog, input),
-            hasTitle ? id => "Named " + id : null);
+            hasTitle ? key => $"Named {key.BuildingId}/{key.RecipeId}" : null);
 
         var manual = Assert.IsType<ManualNode>(plan.Nodes[0]);
         Assert.Equal(title, manual.Title);

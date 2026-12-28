@@ -22,8 +22,8 @@ public static class ChainToPlan
     /// </summary>
     /// <param name="plan">足す先の計画．</param>
     /// <param name="result">ラインの計算の結果．</param>
-    /// <param name="manualTitle">手入力の箱の題を，建物の ID から作る．無ければ ID をそのまま題にする．</param>
-    public static Plan Append(Plan plan, ChainResult result, Func<string, string>? manualTitle = null)
+    /// <param name="manualTitle">手入力の箱の題を，工程（建物とレシピの ID）から作る．無ければ建物の ID をそのまま題にする．</param>
+    public static Plan Append(Plan plan, ChainResult result, Func<ProcessKey, string>? manualTitle = null)
     {
         var steps = result.Steps.Where(step => step.Built >= 1).ToList();
         if (!result.IsSolved || steps.Count == 0)
@@ -185,7 +185,7 @@ public static class ChainToPlan
     }
 
     private static (Plan Plan, string NodeId) AddNode(Plan plan, ChainStep step, double x, double y,
-        Func<string, string>? manualTitle)
+        Func<ProcessKey, string>? manualTitle)
     {
         var key = step.Process.Key;
         if (step.Process.IsMachineRecipe)
@@ -194,7 +194,7 @@ public static class ChainToPlan
             return PlanEdits.AddMachineNode(plan, key.BuildingId, key.RecipeId, count, x, y);
         }
 
-        return PlanEdits.AddManualNode(plan, manualTitle?.Invoke(key.BuildingId) ?? key.BuildingId,
+        return PlanEdits.AddManualNode(plan, manualTitle?.Invoke(key) ?? key.BuildingId,
             ManualRows(step.Inputs), ManualRows(step.Outputs), x, y);
     }
 
