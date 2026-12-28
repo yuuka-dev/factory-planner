@@ -332,6 +332,7 @@ public sealed class RecipeListViewTests
             Assert.Equal(100, tab == "buildings" ? screen.ViewModel.BuildingRows.Length : screen.ViewModel.Rows.Length);
             Assert.True(scroll.ExtentHeight > scroll.ViewportHeight + 1000);
             Assert.Equal(0, scroll.VerticalOffset);
+            Assert.Empty(screen.Watch.Messages);
         }, ManyBuildings(600), height: 600);
     }
 
@@ -346,19 +347,20 @@ public sealed class RecipeListViewTests
             screen.Flush();
             var plate = VisibleRows<ProductRow>(screen.View).Single(row => ((ProductRow)row.DataContext).ProductId == "Sample_Plate");
 
-            Assert.False(Press(plate, clickCount: 1));
+            // 本物のマウスでは，押した所は行の中の文字や絵になる．ボタンそのものではなく，中の部品に知らせを上げる
+            Assert.False(Press(TextIn(plate), clickCount: 1));
             plate.Command.Execute(plate.CommandParameter);   // 1 回目で開く
             screen.Flush();
             var recipe = VisibleRows<RecipeRow>(screen.View)[0];
 
-            Assert.True(Press(recipe, clickCount: 2));        // 2 回目は，別のボタンの上
-            Assert.True(Press(recipe, clickCount: 3));
-            Assert.False(Press(recipe, clickCount: 1));       // 間をおいた次の押しは，通る
-            Assert.False(Press(recipe, clickCount: 2));       // 同じボタンのダブルクリックは，いままでどおり通る
+            Assert.True(Press(TextIn(recipe), clickCount: 2));                                   // 2 回目は，別のボタンの上
+            Assert.True(Press(VisualTree.Descendants<Image>(recipe).First(), clickCount: 3));    // 絵の上でも同じ
+            Assert.False(Press(TextIn(recipe), clickCount: 1));                                  // 間をおいた次の押しは，通る
+            Assert.False(Press(VisualTree.Descendants<Image>(recipe).First(), clickCount: 2));   // 同じボタンのダブルクリックは，いままでどおり通る
 
             // 絞り込みの × の 2 回目が，上がってきた行に当たるときも同じ
-            Assert.False(Press(screen.View.ClearFocusButton, clickCount: 1));
-            Assert.True(Press(recipe, clickCount: 2));
+            Assert.False(Press(TextIn(screen.View.ClearFocusButton), clickCount: 1));
+            Assert.True(Press(TextIn(recipe), clickCount: 2));
 
             // ボタンでないもの（検索の欄，タブ，チェック）のダブルクリックは，そのまま
             foreach (var other in new UIElement[]
@@ -381,6 +383,9 @@ public sealed class RecipeListViewTests
         Assert.True(scroll.VerticalOffset > 1000);
         return scroll;
     }
+
+    // ボタンの中の，最初の文字の部品
+    private static TextBlock TextIn(Button button) => VisualTree.Descendants<TextBlock>(button).First();
 
     // マウスの左を押した知らせを上げて，捨てられたか（Handled）を返す．clickCount は，ダブルクリックの何回目か．
     private static bool Press(UIElement target, int clickCount)
