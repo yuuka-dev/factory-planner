@@ -132,7 +132,7 @@ internal sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<DatasetOption> Datasets { get; } = [];
 
     /// <summary>
-    /// 選んでいるデータセット．入れると読み込む．使えないもの・読めないものは選ばず（前のまま），知らせる．
+    /// 選んでいるデータセット．入れると読み込み，知らせを空にする．使えないもの・読めないものは選ばず（前のまま），知らせる．
     /// null を入れても何もしない．
     /// </summary>
     public DatasetOption? SelectedDataset
@@ -146,7 +146,12 @@ internal sealed partial class MainViewModel : ObservableObject
                 return;
             }
 
-            if (!TryUse(value))
+            if (TryUse(value))
+            {
+                // 前に選べなかったときの知らせを残さない
+                Notice = "";
+            }
+            else
             {
                 Notice = State.Loc.Format("notice.dataset.unusable", value.Label);
 

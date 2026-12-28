@@ -159,6 +159,24 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal(a, ReadSettings().LastDatasetFolder);
     }
 
+    // 使えないものを選んだ知らせは，使えるものを選び直すと消える．
+    [Fact]
+    public void SelectDataset_Usable_ClearsTheUnusableNotice()
+    {
+        var bad = AddBrokenDataset("0-bad");
+        var a = AddDataset("A-factory");
+        var b = AddDataset("B-factory");
+        var viewModel = Launch(lastDataset: a);
+
+        viewModel.SelectedDataset = Option(viewModel, bad);
+        Assert.StartsWith("このデータは使えません", viewModel.Notice);
+
+        viewModel.SelectedDataset = Option(viewModel, b);
+
+        Assert.Equal(b, viewModel.SelectedDataset?.Choice.FolderPath);
+        Assert.Equal("", viewModel.Notice);
+    }
+
     // 一覧では使えても，読めなければ選ばない（一覧を作ったあとで消えた場合など）．
     [Fact]
     public void SelectDataset_LoadFails_KeepsCurrent_AndNotices()
