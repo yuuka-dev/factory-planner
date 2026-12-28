@@ -171,7 +171,7 @@ public sealed class RawItem     { ProductId, long Quantity, bool IsRate }
 </Project>
 ```
 
-`Local.props.example`（`GameManagedDir` に，Steam の既定の場所 `C:\Program Files (x86)\Steam\steamapps\common\Captain of Industry\Captain of Industry_Data\Managed` を書く）．この PC 用の `Local.props` は `E:\SteamLibrary\steamapps\common\Captain of Industry\Captain of Industry_Data\Managed`（`.gitignore` 済み．コミットしない）．
+`Local.props.example`（`GameManagedDir` に，Steam の既定の場所 `C:\Program Files (x86)\Steam\steamapps\common\Captain of Industry\Captain of Industry_Data\Managed` を書く）．この PC 用の `Local.props` には，この PC の Steam ライブラリの中の同じフォルダを書く（`.gitignore` 済み．コミットしない）．
 
 `manifest.json`:
 
