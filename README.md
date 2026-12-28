@@ -37,41 +37,6 @@ Target game version: Captain of Industry v0.8.9 (Update 4).
 
 Amounts are per month.
 
-### Tech stack
-
-| Category | Technology |
-|---|---|
-| Language | C# |
-| App | .NET 11, WPF, Nodify 7.3.0 (node editor) |
-| Export mod | .NET Framework 4.8 (required by the game's mod system) |
-| Tests | xUnit v3 (Microsoft Testing Platform), coverlet |
-| Development | Visual Studio 2026 Insiders, .NET SDK 11 |
-| Scripts | PowerShell 7 |
-
-### Architecture
-
-```
-Game (with mods)
- └ Export mod (FactoryPlannerExport. C#, net48)
-      writes after a save is loaded and when research changes
-            │ writes
-            ▼
- %LOCALAPPDATA%\FactoryPlanner\datasets\<game name>\
-   ├ dataset.json        buildings, recipes, products, names, mod list
-   └ icons\*.png         product and building icons
-            ▲
-            │ reads only
- App (FactoryPlanner.exe. C#, .NET 11)
-   ├ Core   dataset loading, plans, calculation, plan files (no UI dependency)
-   └ App    UI (WPF + Nodify)
-
- Plan files (*.fplan) ... saved wherever you choose
-```
-
-The mod and the app are connected only through files. Neither assumes the other is running.
-
-See the [design document](docs/superpowers/specs/2026-12-27-factory-planner-foundation-design.md) for details (in Japanese).
-
 ### Getting started
 
 #### Requirements
@@ -111,22 +76,6 @@ To remove the mod, delete that folder. The exported data stays in `%LOCALAPPDATA
    To remove it, use `tools\uninstall.ps1` (it does not delete the exported data).
 
 The scripts print their messages in Japanese.
-
-#### Tests / coverage
-
-```powershell
-dotnet test --solution FactoryPlanner.slnx
-```
-
-Coverage (Core, which handles calculation and saving):
-
-```powershell
-dotnet test --project tests/YuukaDev.FactoryPlanner.Core.Tests --coverlet --coverlet-include "[YuukaDev.FactoryPlanner.Core]*"
-```
-
-The coverage result is written to `TestResults\coverage.cobertura.*.xml`.
-
-The tests use only a hand-made, fictional sample dataset (`tests/data/sample`). The game is not required.
 
 ### Demo
 
@@ -202,41 +151,6 @@ Without the game or any data, click "Try the sample data" in the guide shown aft
 
 量の単位は，月あたりです．
 
-### 技術スタック
-
-| カテゴリ | 技術 |
-|---|---|
-| 言語 | C# |
-| アプリ | .NET 11，WPF，Nodify 7.3.0（箱と線の編集面） |
-| 書き出し MOD | .NET Framework 4.8（ゲームの MOD の仕組みに合わせる） |
-| テスト | xUnit v3（Microsoft Testing Platform），coverlet |
-| 開発環境 | Visual Studio 2026 Insiders，.NET SDK 11 |
-| スクリプト | PowerShell 7 |
-
-### アーキテクチャ
-
-```
-ゲーム（MOD 入り）
- └ 書き出し MOD（FactoryPlannerExport．C#，net48）
-      セーブを読み込んだあとと，解放が変わったときに書く
-            │ 書く
-            ▼
- %LOCALAPPDATA%\FactoryPlanner\datasets\<ゲーム名>\
-   ├ dataset.json        建物・レシピ・製品・名前・MOD の一覧
-   └ icons\*.png         製品と建物のアイコン
-            ▲
-            │ 読むだけ
- アプリ（FactoryPlanner.exe．C#，.NET 11）
-   ├ Core   データの読み込み，計画，計算，計画ファイル（画面に依存しない）
-   └ App    画面（WPF + Nodify）
-
- 計画ファイル（*.fplan）… 自分で選んだ場所に保存
-```
-
-MOD とアプリは，ファイルだけでつながります．どちらも，相手が動いていることを前提にしません．
-
-詳細は [設計書](docs/superpowers/specs/2026-12-27-factory-planner-foundation-design.md) を参照．
-
 ### はじめ方
 
 #### 前提条件
@@ -274,22 +188,6 @@ MOD を外すときは，そのフォルダを消します．書き出したデ�
    MOD は `%APPDATA%\Captain of Industry\Mods\FactoryPlannerExport\` に置かれます．ゲームを起動し直し，セーブを読み込むときに，MOD の一覧で「Factory Planner Export」を有効にします．
 
    外すときは `tools\uninstall.ps1` を使います（書き出したデータは消しません）．
-
-#### テスト/カバレッジ
-
-```powershell
-dotnet test --solution FactoryPlanner.slnx
-```
-
-カバレッジ（計算と保存を受け持つ Core）:
-
-```powershell
-dotnet test --project tests/YuukaDev.FactoryPlanner.Core.Tests --coverlet --coverlet-include "[YuukaDev.FactoryPlanner.Core]*"
-```
-
-カバレッジの結果は，`TestResults\coverage.cobertura.*.xml` に出ます．
-
-テストは，手で作った架空の見本のデータ（`tests/data/sample`）だけを使います．ゲームは要りません．
 
 ### デモ
 
