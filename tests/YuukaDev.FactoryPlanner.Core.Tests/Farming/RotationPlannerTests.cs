@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using YuukaDev.FactoryPlanner.Core.Chains;
 using YuukaDev.FactoryPlanner.Core.Farming;
 
 namespace YuukaDev.FactoryPlanner.Core.Tests;
@@ -42,7 +43,7 @@ public class RotationPlannerTests
     // どんな結果でも成り立つこと
     private static void AssertConsistent(FarmingData data, Farm farm, Fertilizer? fertilizer, RotationResult result)
     {
-        var total = Sum(result.Crops.Select(row => row.FieldsNeeded)).Ceiling();
+        var total = ChainRounding.Built(Sum(result.Crops.Select(row => row.FieldsNeeded)));
         Assert.InRange(result.Fields.Length, (int)total, ((int)total * 2) + 3);
 
         foreach (var field in result.Fields)
@@ -63,7 +64,23 @@ public class RotationPlannerTests
 
         Assert.Equal(Sum(result.Fields.Select(field => field.Estimate.FertilizerPerMonth)), result.FertilizerPerMonth);
         Assert.Equal(Sum(result.Fields.Select(field => field.Estimate.WaterPerMonth)), result.WaterPerMonth);
-        Assert.Equal(result.Crops.All(row => row.Output >= row.Demand), result.IsSatisfied);
+        // 需要の 0.1% までの不足は，足りているとみなす（ChainRounding）
+        Assert.Equal(result.Crops.All(row => row.Output >= row.Demand * ChainRounding.Slack), result.IsSatisfied);
+    }
+
+    // ゲームの値の端数で，必要な面数が整数をわずかに超えても，面を足さない
+    [Fact]
+    public void TinyExcess_DoesNotAddAField()
+    {
+        // A は 1 面あたり月 60．需要 120.01 は 2.0002 面
+        var result = RotationPlanner.Plan(Data, Field, Compost, [new RotationDemand("A", Rational.FromDecimal(120.01m))]);
+
+        Assert.Equal(2, result.Fields.Length);
+        Assert.True(result.IsSatisfied);
+        Assert.Equal(new Rational(120, 1), Assert.Single(result.Crops).Output);
+
+        // 0.1% を超える分は，足す
+        Assert.Equal(3, RotationPlanner.Plan(Data, Field, Compost, [new RotationDemand("A", Rational.FromDecimal(120.5m))]).Fields.Length);
     }
 
     // 枠の中で同じ作物が隣り合う数（一巡してつながる向きも数える）．枠が 1 つなら数えない
@@ -151,7 +168,7 @@ public class RotationPlannerTests
         var result = Plan(Compost, ("A", a), ("B", b), ("C", c));
 
         Assert.True(result.IsSatisfied);
-        Assert.All(result.Crops, row => Assert.True(row.Output >= row.Demand));
+        Assert.All(result.Crops, row => Assert.True(row.Output >= row.Demand * ChainRounding.Slack));
         AssertConsistent(Data, Field, Compost, result);
     }
 

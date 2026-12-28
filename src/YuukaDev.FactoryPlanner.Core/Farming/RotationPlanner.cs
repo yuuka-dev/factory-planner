@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Numerics;
 using YuukaDev.FactoryPlanner.Core.Chains;
 using YuukaDev.FactoryPlanner.Core.Datasets;
 using YuukaDev.FactoryPlanner.Core.Numerics;
@@ -61,7 +62,7 @@ public static class RotationPlanner
             return RotationResult.Empty;
         }
 
-        var minimum = Sum(crops.Select(crop => crop.Needed)).Ceiling();
+        var minimum = ChainRounding.Built(Sum(crops.Select(crop => crop.Needed)));
         if (minimum > MaxFields)
         {
             return ToResult(crops, []);
@@ -162,7 +163,7 @@ public static class RotationPlanner
         return new RotationResult(fields, rows,
             Sum(fields.Select(field => field.Estimate.FertilizerPerMonth)),
             Sum(fields.Select(field => field.Estimate.WaterPerMonth)),
-            rows.All(row => row.Output >= row.Demand));
+            rows.All(row => row.Output >= row.Demand * ChainRounding.Slack));
     }
 
     private static Rational Sum(IEnumerable<Rational> values) =>
@@ -172,7 +173,10 @@ public static class RotationPlanner
     private sealed record Wish(string CropId, int Days, Rational Demand, Rational PerField, Rational Needed)
     {
         // 足りない量を面数にしたもの．足りていれば 0
-        public Rational Shortfall(Rational output) => Demand > output ? (Demand - output) / PerField : Rational.Zero;
+        public Rational Shortfall(Rational output) => Goal > output ? (Goal - output) / PerField : Rational.Zero;
+
+        // 足りたとみなす量．需要の 0.1% までの不足は，数えない（ラインの台数の切り上げと同じ決まり）
+        private Rational Goal => Demand * ChainRounding.Slack;
     }
 
     // 作付け 1 通りと，その見積もり．Slots は枠の作物の番号（番号の順．同じ番号は枠の数だけ並ぶ）．

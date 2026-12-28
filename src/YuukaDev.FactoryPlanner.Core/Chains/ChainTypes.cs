@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Numerics;
 using YuukaDev.FactoryPlanner.Core.Calculation;
 using YuukaDev.FactoryPlanner.Core.Datasets;
 using YuukaDev.FactoryPlanner.Core.Numerics;
@@ -16,6 +17,31 @@ public static class ChainProducts
 /// <param name="BuildingId">建物の ID．</param>
 /// <param name="RecipeId">レシピの ID．</param>
 public sealed record ProcessKey(string BuildingId, string RecipeId);
+
+/// <summary>
+/// 台数・面数の切り上げの決まり．ゲームの値には固定小数の端数（3.15 が 3.150391 など）があり，
+/// そのままだと「2.0002 台 → 3 台」になる．台数の 0.1% まで（多くても 0.01 台まで）の端数は，切り上げない．
+/// </summary>
+public static class ChainRounding
+{
+    private static readonly Rational Relative = new(1, 1000);
+    private static readonly Rational Absolute = new(1, 100);
+
+    /// <summary>足りたとみなす量の係数（1000/1001）．需要の 0.1% までの不足は，足りているとみなす．</summary>
+    public static Rational Slack { get; } = new(1000, 1001);
+
+    /// <summary>建てる数．端数が台数の 0.1% 以内（多くても 0.01 台）なら切り上げない．正の台数は，少なくとも 1．</summary>
+    public static BigInteger Built(Rational machines)
+    {
+        if (machines.Sign <= 0)
+        {
+            return BigInteger.Zero;
+        }
+
+        var slack = machines * Relative;
+        return BigInteger.Max(BigInteger.One, (machines - (slack < Absolute ? slack : Absolute)).Ceiling());
+    }
+}
 
 /// <summary>工程の入力か出力の 1 つ．</summary>
 /// <param name="ProductId">製品の ID．</param>

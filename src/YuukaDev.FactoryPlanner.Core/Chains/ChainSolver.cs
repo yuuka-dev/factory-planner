@@ -419,7 +419,7 @@ public static class ChainSolver
     private static ChainStep ToStep(Node node, Rational machines, int depth) => new(
         node.Process,
         machines,
-        Clamp(machines.Ceiling()),
+        Clamp(ChainRounding.Built(machines)),
         depth,
         [.. node.Assigned],
         [.. node.Process.Inputs.Select(rate => new ChainFlow(rate.ProductId, rate.PerMachine * machines))],

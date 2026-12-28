@@ -63,6 +63,20 @@ public class ChainSolverTests
         Assert.True(ChainResult.Empty.IsSolved);
     }
 
+    // 建てる数は，0.1% までの端数なら切り上げない（ゲームの値の固定小数の端数）．それより大きければ切り上げる．少なくとも 1
+    [Theory]
+    [InlineData("20.004", 2)]
+    [InlineData("20.02", 2)]
+    [InlineData("20.03", 3)]
+    [InlineData("20", 2)]
+    [InlineData("0.001", 1)]
+    public void Built_IgnoresTinyFractions(string amount, long built)
+    {
+        var result = ChainSolver.Solve(Catalog(Machine("Press", "Sheet:20", "Cap:10")), Input("Cap:" + amount));
+
+        Assert.Equal(built, Assert.Single(result.Steps).Built);
+    }
+
     // 1 段: 目標だけ．選択の無い目標は既定の工程を使い，入力は外から．入力の Choices には書き戻さない
     [Fact]
     public void SingleStep_UsesDefault_AndInputsAreExternal()
