@@ -27,6 +27,11 @@
     { "id": "Sample_Goods", "names": { "ja-JP": "見本の日用品", "en-US": "Sample goods" }, "kind": "countable", "mod": "sample-base", "icon": null },
     { "id": "Sample_Sewage", "names": { "ja-JP": "見本の汚水", "en-US": "Sample sewage" }, "kind": "fluid", "mod": "sample-base", "icon": null },
     { "id": "Sample_Trash", "names": { "ja-JP": "見本のごみ", "en-US": "Sample trash" }, "kind": "loose", "mod": "sample-base", "icon": null },
+    { "id": "Sample_Compost", "names": { "ja-JP": "見本の堆肥", "en-US": "Sample compost" }, "kind": "loose", "mod": "sample-base", "icon": null },
+    { "id": "Sample_Mineral", "names": { "ja-JP": "見本の鉱物肥料", "en-US": "Sample mineral fertilizer" }, "kind": "loose", "mod": "sample-base", "icon": null },
+    { "id": "Sample_AnimalFeed", "names": { "ja-JP": "見本のえさ", "en-US": "Sample feed" }, "kind": "loose", "mod": "sample-base", "icon": null },
+    { "id": "Sample_Egg", "names": { "ja-JP": "見本の卵", "en-US": "Sample egg" }, "kind": "countable", "mod": "sample-base", "icon": null },
+    { "id": "Sample_Meat", "names": { "ja-JP": "見本の肉", "en-US": "Sample meat" }, "kind": "countable", "mod": "sample-base", "icon": null },
     { "id": "Sample_Gel", "names": { "ja-JP": "見本のゲル", "en-US": "Sample gel" }, "kind": "fluid", "mod": "sample-extra", "icon": "Sample_Gel.png" },
     { "id": "Sample_Lump", "names": { "ja-JP": "見本のかたまり" }, "kind": "countable", "mod": "sample-extra", "icon": null }
   ],
@@ -128,5 +133,58 @@
     ],
     "landfillProduct": "Sample_Trash",
     "landfillPerPopPerMonth": 0.02
+  },
+  "farming": {
+    "crops": [
+      { "id": "SampleCropBean", "names": { "ja-JP": "見本の豆の作物", "en-US": "Sample bean crop" }, "mod": "sample-base", "isUnlocked": true,
+        "product": "Sample_Bean", "daysToGrow": 60, "minFertilityPercent": 30, "requiresGreenhouse": false },
+      { "id": "SampleCropFallow", "names": { "ja-JP": "見本の休閑", "en-US": "Sample fallow" }, "mod": "sample-base", "isUnlocked": true,
+        "daysToGrow": 30, "minFertilityPercent": 0, "requiresGreenhouse": false },
+      { "id": "SampleCropGrain", "names": { "ja-JP": "見本の穀物の作物", "en-US": "Sample grain crop" }, "mod": "sample-base", "isUnlocked": true,
+        "product": "Sample_Grain", "daysToGrow": 90, "minFertilityPercent": 20, "requiresGreenhouse": false },
+      { "id": "SampleCropRoot", "names": { "ja-JP": "見本の根菜の作物", "en-US": "Sample root crop" }, "mod": "sample-base", "isUnlocked": false,
+        "product": "Sample_Root", "daysToGrow": 45, "minFertilityPercent": 40, "requiresGreenhouse": true }
+    ],
+    "farms": [
+      { "id": "SampleField", "names": { "ja-JP": "見本の畑", "en-US": "Sample field" }, "icon": null, "mod": "sample-base", "isUnlocked": true, "workers": 12,
+        "buildCost": [ { "product": "Sample_Plate", "quantity": 15 } ],
+        "isGreenhouse": false, "hasIrrigationAndFertilizer": true,
+        "fertilityReplenishPercentPerDay": 1, "yieldMultiplierPercent": 100, "demandsMultiplierPercent": 100,
+        "waterProduct": "Sample_Water", "rainWaterPerDay": 0.5, "evaporationPerDay": 0.2,
+        "crops": [
+        { "crop": "SampleCropBean", "yield": 8, "waterPerDay": 0.9, "fertilityPercentPerDay": 0.3 },
+        { "crop": "SampleCropFallow", "yield": 0, "waterPerDay": 0, "fertilityPercentPerDay": 0 },
+        { "crop": "SampleCropGrain", "yield": 12, "waterPerDay": 1.2, "fertilityPercentPerDay": 0.5 }
+        ] },
+      { "id": "SampleGreenhouse", "names": { "ja-JP": "見本の温室", "en-US": "Sample greenhouse" }, "icon": null, "mod": "sample-base", "isUnlocked": false, "workers": 18,
+        "buildCost": [ { "product": "Sample_Part", "quantity": 30 }, { "product": "Sample_Plate", "quantity": 60 } ],
+        "isGreenhouse": true, "hasIrrigationAndFertilizer": true,
+        "fertilityReplenishPercentPerDay": 1.5, "yieldMultiplierPercent": 125, "demandsMultiplierPercent": 110,
+        "waterProduct": "Sample_Water", "rainWaterPerDay": 0, "evaporationPerDay": 0.1,
+        "crops": [
+        { "crop": "SampleCropBean", "yield": 10, "waterPerDay": 0.9, "fertilityPercentPerDay": 0.3 },
+        { "crop": "SampleCropFallow", "yield": 0, "waterPerDay": 0, "fertilityPercentPerDay": 0 },
+        { "crop": "SampleCropGrain", "yield": 15, "waterPerDay": 1.2, "fertilityPercentPerDay": 0.5 },
+        { "crop": "SampleCropRoot", "yield": 20, "waterPerDay": 1.5, "fertilityPercentPerDay": 0.6 }
+        ] }
+    ],
+    "fertilizers": [
+      { "product": "Sample_Compost", "fertilityPercentPerQuantity": 2, "maxFertilityPercent": 100 },
+      { "product": "Sample_Mineral", "fertilityPercentPerQuantity": 3.5, "maxFertilityPercent": 140 }
+    ],
+    "animalFarms": [
+      { "id": "SampleCoop", "names": { "ja-JP": "見本の飼育小屋", "en-US": "Sample coop" }, "icon": null, "mod": "sample-base", "isUnlocked": true, "workers": 8,
+        "buildCost": [ { "product": "Sample_Plate", "quantity": 25 } ], "capacity": 400,
+        "food": { "product": "Sample_AnimalFeed", "perAnimalPerMonth": 0.05 },
+        "water": { "product": "Sample_Water", "perAnimalPerMonth": 0.04 },
+        "produced": { "product": "Sample_Egg", "perAnimalPerMonth": 0.02 },
+        "carcass": { "product": "Sample_Meat", "perAnimal": 1.5 },
+        "bornPer100PerMonth": 2.5 }
+    ],
+    "sameCropFertilityPenaltyPercent": 40,
+    "replenishAbove100Percent": 200,
+    "cropSlots": 4,
+    "yieldMultiplierPercent": 110,
+    "waterMultiplierPercent": 90
   }
 }

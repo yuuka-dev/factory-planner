@@ -80,6 +80,7 @@ public static partial class DatasetReader
         var productIds = products.Select(product => product.Id).ToHashSet(StringComparer.Ordinal);
         var buildings = ReadBuildings(root, productIds, warnings);
         var settlement = ReadSettlement(root, productIds, warnings);
+        var farming = ReadFarming(root, productIds, warnings);
         var gameName = ReadString(game, DatasetFields.Name);
         return new Dataset(
             folderPath,
@@ -94,6 +95,7 @@ public static partial class DatasetReader
             [.. warnings])
         {
             Settlement = settlement,
+            Farming = farming,
         };
     }
 

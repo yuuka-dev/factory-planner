@@ -40,7 +40,9 @@ public sealed class LeftTabsTests
                 ("Sample_Fume", 2, 1), ("Sample_Plate", 2, 1), ("Sample_Part", 1, 1), ("Sample_Haze", 1, 0),
                 ("Sample_Water", 0, 2), ("Sample_Steam", 1, 1), ("Sample_Torque", 1, 1), ("Sample_Bean", 0, 0),
                 ("Sample_Grain", 0, 0), ("Sample_Root", 0, 0), ("Sample_Tonic", 0, 0), ("Sample_Salve", 0, 0),
-                ("Sample_Goods", 0, 0), ("Sample_Sewage", 0, 0), ("Sample_Trash", 0, 0), ("Sample_Gel", 1, 1),
+                ("Sample_Goods", 0, 0), ("Sample_Sewage", 0, 0), ("Sample_Trash", 0, 0), ("Sample_Compost", 0, 0),
+                ("Sample_Mineral", 0, 0), ("Sample_AnimalFeed", 0, 0), ("Sample_Egg", 0, 0), ("Sample_Meat", 0, 0),
+                ("Sample_Gel", 1, 1),
                 ("Sample_Lump", 1, 0),
             ],
             list.ProductRows.Select(row => (row.ProductId, row.MadeBy, row.UsedBy)).ToArray());

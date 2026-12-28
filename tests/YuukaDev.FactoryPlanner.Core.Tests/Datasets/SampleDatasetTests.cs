@@ -14,7 +14,7 @@ public class SampleDatasetTests
         Assert.Equal("見本の工場", dataset.GameName);
         Assert.Equal(1, dataset.ThirdPartyModCount);
         Assert.Equal(9, dataset.Buildings.Length);
-        Assert.Equal(21, dataset.Products.Length);
+        Assert.Equal(26, dataset.Products.Length);
         Assert.Equal(["ja-JP", "en-US"], dataset.Languages);
         Assert.Empty(dataset.Warnings);
     }
@@ -89,6 +89,42 @@ public class SampleDatasetTests
             .Concat(data.Modules.Select(module => module.Output?.ProductId).OfType<string>())
             .Concat(data.Hospitals.SelectMany(hospital => hospital.SupplyProductIds))
             .Append(data.LandfillProductId!);
+        Assert.All(products, id => Assert.NotNull(dataset.FindProduct(id)));
+    }
+
+    // 見本の農場（作り物）が読めて，一通りの要素が入っている
+    [Fact]
+    public void Sample_Farming()
+    {
+        var dataset = Load();
+        var data = Assert.IsType<FarmingData>(dataset.Farming);
+
+        Assert.Equal(4, data.Crops.Length);
+        Assert.Single(data.Crops, crop => crop.ProductId is null);
+        Assert.Single(data.Crops, crop => crop.RequiresGreenhouse);
+
+        Assert.Equal(["SampleField", "SampleGreenhouse"], data.Farms.Select(farm => farm.Id));
+        Assert.Equal([false, true], data.Farms.Select(farm => farm.IsGreenhouse));
+        var greenhouseOnly = data.Crops.Single(crop => crop.RequiresGreenhouse).Id;
+        Assert.DoesNotContain(data.Farms[0].Crops, row => row.CropId == greenhouseOnly);
+        Assert.Contains(data.Farms[1].Crops, row => row.CropId == greenhouseOnly);
+        Assert.All(data.Farms, farm => Assert.NotNull(farm.BuildCost));
+
+        Assert.Equal(2, data.Fertilizers.Length);
+        Assert.NotNull(Assert.Single(data.AnimalFarms).Produced);
+
+        Assert.NotNull(data.SameCropFertilityPenaltyPercent);
+        Assert.NotNull(data.ReplenishAbove100Percent);
+        Assert.NotNull(data.CropSlots);
+        Assert.NotEqual((Rational)100, data.YieldMultiplierPercent);
+        Assert.NotEqual((Rational)100, data.WaterMultiplierPercent);
+
+        // 農場の情報で使う製品は，どれも製品の一覧にある
+        var products = data.Crops.Select(crop => crop.ProductId).OfType<string>()
+            .Concat(data.Farms.Select(farm => farm.WaterProductId).OfType<string>())
+            .Concat(data.Fertilizers.Select(fertilizer => fertilizer.ProductId))
+            .Concat(data.AnimalFarms.SelectMany(farm =>
+                new[] { farm.Food.ProductId, farm.Water.ProductId, farm.Produced!.ProductId, farm.Carcass.ProductId }));
         Assert.All(products, id => Assert.NotNull(dataset.FindProduct(id)));
     }
 
