@@ -16,7 +16,10 @@ public class ChainToPlanTests
         Machine("Plant", "Coal:10", "", generatedKw: 1000),
         Machine("Vat", "Yeast:2", "Yeast:5"),
         Machine("Flush", "Acid:20", "Resin:10, Water:50"),
-        Machine("Washer", "Grit:2", "Gas:1, Sludge:2"));
+        Machine("Washer", "Grit:2", "Gas:1, Sludge:2"),
+        Machine("Digger", "", "Ore:10"),
+        Machine("Grower", "Seed:2", "Crop:10"),
+        Machine("Seeder", "Crop:1", "Seed:4"));
 
     private static Building Machine(string id, string inputs, string outputs, int electricityKw = 0, int generatedKw = 0) =>
         TestData.MakeBuilding(id, 0,
@@ -31,7 +34,11 @@ public class ChainToPlanTests
     private static PlanLink Link(string from, string to, string product) =>
         new(new PortRef(from, product), new PortRef(to, product));
 
-    // 工程は機械の箱（台数は建てる数）．入力を作る工程から線を引く．深いほど左に置く
+    // 箱の建物と位置
+    private static (string, double, double)[] Places(Plan plan) =>
+        [.. plan.Nodes.Cast<MachineNode>().Select(node => (node.BuildingId, node.X, node.Y))];
+
+    // 工程は機械の箱（台数は建てる数）．入力を作る工程から線を引く．作る側を左に置く
     [Fact]
     public void Steps_BecomeMachinesAndLinks()
     {
@@ -137,7 +144,89 @@ public class ChainToPlanTests
         var plan = ChainToPlan.Append(Plan.Empty, Solve("Fuel", 20, ("Sludge", "Burner")));
 
         Assert.Equal([Link("n1", "n2", "Sludge")], plan.Links);
-        Assert.Equal([(0d, 0d), (-340d, 0d)], plan.Nodes.Select(node => (node.X, node.Y)));
+        // 処理の工程は，元の工程より右
+        Assert.Equal([("Refinery", -340d, 0d), ("Burner", 0d, 0d)], Places(plan));
+    }
+
+    // 3 段の鎖は，原料から順に左から並ぶ
+    [Fact]
+    public void Chain_GoesFromLeftToRight()
+    {
+        var plan = ChainToPlan.Append(Plan.Empty, Solve("Cap", 10, ("Sheet", "Roller"), ("Ore", "Digger")));
+
+        Assert.Equal([("Press", 0d, 0d), ("Roller", -340d, 0d), ("Digger", -680d, 0d)], Places(plan));
+    }
+
+    // 副産物を別の工程が使うときは，使う側が右
+    [Fact]
+    public void ByproductUser_IsToTheRight()
+    {
+        var input = new ChainInput([new ChainTarget("Heat", 1), new ChainTarget("Fuel", 20)], ChainInput.Empty.Choices);
+
+        var plan = ChainToPlan.Append(Plan.Empty, ChainSolver.Solve(Catalog, input));
+
+        Assert.Equal([("Burner", 0d, 0d), ("Refinery", -340d, 0d)], Places(plan));
+        Assert.Equal([Link("n2", "n1", "Sludge")], plan.Links);
+    }
+
+    // 目標を作る箱は，ほかの長い鎖に合わせて右へ寄せる（処理の箱があれば，その分だけ手前）．同じ列は下へ並ぶ
+    [Fact]
+    public void Targets_AreAsFarRightAsPossible()
+    {
+        var input = new ChainInput([new ChainTarget("Cap", 10), new ChainTarget("Fuel", 20), new ChainTarget("Water", 10)],
+            ChainInput.Empty.Choices.Add("Sheet", new ProcessKey("Roller", "Roller"))
+                .Add("Ore", new ProcessKey("Digger", "Digger"))
+                .Add("Sludge", new ProcessKey("Burner", "Burner")));
+
+        var plan = ChainToPlan.Append(Plan.Empty, ChainSolver.Solve(Catalog, input));
+
+        Assert.Equal(
+            [("Press", 0d, 0d), ("Refinery", -340d, 0d), ("Pump", 0d, 220d), ("Roller", -340d, 220d), ("Burner", 0d, 440d),
+                ("Digger", -680d, 0d)],
+            Places(plan));
+    }
+
+    // 輪になっていても終わる．目標の側が右で，戻る線は 1 本だけ
+    [Fact]
+    public void Cycle_Terminates_WithOneBackwardLink()
+    {
+        var result = Solve("Crop", 19, ("Seed", "Seeder"));
+
+        var plan = ChainToPlan.Append(Plan.Empty, result);
+
+        Assert.Equal([("Grower", 0d, 0d), ("Seeder", -340d, 0d)], Places(plan));
+        Assert.Equal([Link("n2", "n1", "Seed"), Link("n1", "n2", "Crop")], plan.Links);
+    }
+
+    // 3 つの輪でも，戻る線は 1 本だけ
+    [Fact]
+    public void LongerCycle_HasOneBackwardLink()
+    {
+        var catalog = ProcessCatalog.FromDataset(TestData.MakeDataset(
+            Machine("A", "Cee:1", "Aye:10"), Machine("B", "Aye:1", "Bee:10"), Machine("C", "Bee:1", "Cee:10")), unlockedOnly: true);
+        var input = new ChainInput([new ChainTarget("Aye", 100)],
+            ChainInput.Empty.Choices.Add("Cee", new ProcessKey("C", "C")).Add("Bee", new ProcessKey("B", "B")));
+
+        var plan = ChainToPlan.Append(Plan.Empty, ChainSolver.Solve(catalog, input));
+
+        Assert.Equal([("A", 0d, 0d), ("C", -340d, 0d), ("B", -680d, 0d)], Places(plan));
+        var x = plan.Nodes.ToDictionary(node => node.Id, node => node.X);
+        Assert.Equal([Link("n1", "n3", "Aye")], plan.Links.Where(link => x[link.From.NodeId] >= x[link.To.NodeId]));
+    }
+
+    // 同じ入力なら，同じ結果
+    [Fact]
+    public void SameInput_SameLayout()
+    {
+        var result = Solve("Resin", 10, ("Acid", "Acidifier"), ("Water", "Pump"));
+
+        var first = ChainToPlan.Append(Plan.Empty, result);
+        var second = ChainToPlan.Append(Plan.Empty, result);
+
+        Assert.Equal(first.Nodes, second.Nodes);
+        Assert.Equal(first.Links, second.Links);
+        // 反応炉 ⇄ 酸の輪は，目標の反応炉から出る副産物の線が戻る向き
+        Assert.Equal([("Reactor", 0d, 0d), ("Acidifier", -340d, 0d), ("Pump", -680d, 0d)], Places(first));
     }
 
     // 自分の出力を自分の入力にする工程に，線は引かない

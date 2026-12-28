@@ -6,15 +6,16 @@ namespace YuukaDev.FactoryPlanner.Core.Chains;
 /// <summary>ラインの計算の結果を，計画の箱と線にする．</summary>
 public static class ChainToPlan
 {
-    private const double ColumnWidth = 340;     // 深さ 1 段ごとに，左へずらす幅
+    private const double ColumnWidth = 340;     // 列の間隔
     private const double GapBelow = 300;        // いまある箱のいちばん下との間
-    private const double RowHeight = 220;       // 同じ深さの中で，下へずらす幅
+    private const double RowHeight = 220;       // 同じ列の中で，下へずらす幅
 
     // 割り切れない量を書くときの，小数の桁数
     private const int Decimals = 6;
 
     /// <summary>
-    /// 建てる数が 1 以上の工程を箱にして，計画に足し，線を引く．箱は，いまある箱の下に置き，深いほど左にする．
+    /// 建てる数が 1 以上の工程を箱にして，計画に足し，線を引く．箱は，いまある箱の下に置く．列は線の向きに沿って決め，作る箱が左，使う箱が右（目標の箱はできるだけ右）．
+    /// 線が輪になるときは，戻る線が右から左へ向く．
     /// 線は，足した箱どうしで，入力の製品を出す箱の全部から引く（副産物も含む．電力は引かない）．
     /// 機械のレシピの工程は機械の箱（台数 = 建てる数），それ以外は手入力の箱（量は月あたり．電力は入れない）になる．
     /// 計算できていない結果と，足す工程が無いときは，<paramref name="plan"/> そのものを返す．
@@ -30,38 +31,131 @@ public static class ChainToPlan
             return plan;
         }
 
+        var links = Links(steps);
+        var places = Places(steps, links);
         var top = plan.Nodes.IsEmpty ? 0 : plan.Nodes.Max(node => node.Y) + GapBelow;
-        var rows = new Dictionary<int, int>();      // 深さ → そこに置いた箱の数
-        var boxes = new List<(ChainStep Step, string NodeId)>();
-        foreach (var step in steps)
+        var rows = new Dictionary<int, int>();      // 列 → そこに置いた箱の数
+        var ids = new string[steps.Count];
+        for (var i = 0; i < steps.Count; i++)
         {
-            var row = rows.GetValueOrDefault(step.Depth);
-            rows[step.Depth] = row + 1;
-            (plan, var id) = AddNode(plan, step, -step.Depth * ColumnWidth, top + row * RowHeight, manualTitle);
-            boxes.Add((step, id));
+            var row = rows.GetValueOrDefault(places[i]);
+            rows[places[i]] = row + 1;
+            (plan, ids[i]) = AddNode(plan, steps[i], places[i] * ColumnWidth, top + row * RowHeight, manualTitle);
         }
 
-        // 入力の製品を出す箱の全部（割り当てた工程も，副産物として出す工程も）から線を引く．
-        // 順は，使う側の箱 → その入力の製品 → 出す側の箱
-        foreach (var (user, userId) in boxes)
+        foreach (var (maker, user, productId) in links)
         {
-            foreach (var productId in user.Process.Inputs.Select(rate => rate.ProductId)
+            var from = new PortRef(ids[maker], productId);
+            var to = new PortRef(ids[user], productId);
+            if (PlanEdits.CanAddLink(plan, from, to))    // 同じ線は引かない
+            {
+                plan = PlanEdits.AddLink(plan, from, to);
+            }
+        }
+
+        return plan;
+    }
+
+    // 引く線（番号は steps の中の位置）: 入力の製品を出す箱の全部（割り当てた工程も，副産物として出す工程も）から引く．
+    // 自分へは引かない．順は，使う側の箱 → その入力の製品 → 出す側の箱
+    private static List<(int Maker, int User, string ProductId)> Links(List<ChainStep> steps)
+    {
+        var links = new List<(int Maker, int User, string ProductId)>();
+        for (var user = 0; user < steps.Count; user++)
+        {
+            foreach (var productId in steps[user].Process.Inputs.Select(rate => rate.ProductId)
                 .Where(product => product != ChainProducts.Electricity))
             {
-                foreach (var (maker, makerId) in boxes)
+                for (var maker = 0; maker < steps.Count; maker++)
                 {
-                    var from = new PortRef(makerId, productId);
-                    var to = new PortRef(userId, productId);
-                    if (maker.Process.Outputs.Any(rate => rate.ProductId == productId)
-                        && PlanEdits.CanAddLink(plan, from, to))    // 自分への線と，同じ線は引かない
+                    if (maker != user && steps[maker].Process.Outputs.Any(rate => rate.ProductId == productId))
                     {
-                        plan = PlanEdits.AddLink(plan, from, to);
+                        links.Add((maker, user, productId));
                     }
                 }
             }
         }
 
-        return plan;
+        return links;
+    }
+
+    // 箱ごとの列．いちばん右が 0 で，左へ行くほど小さい．
+    // 列は，左の端からの，線をたどったいちばん長い道のり．目標の箱（深さ 0）は，先につながる箱が入る範囲で右へ寄せる．
+    // 線の無い箱は，深さのぶん左に置く
+    private static int[] Places(List<ChainStep> steps, List<(int Maker, int User, string ProductId)> links)
+    {
+        var makers = steps.Select(_ => new List<int>()).ToArray();    // 箱 → その箱へ線を引く箱
+        var linked = new bool[steps.Count];
+        foreach (var (maker, user, _) in links)
+        {
+            makers[user].Add(maker);
+            linked[maker] = linked[user] = true;
+        }
+
+        var (order, forward) = BreakCycles(makers);
+        var columns = new int[steps.Count];
+        foreach (var box in order)
+        {
+            columns[box] = forward[box].Select(maker => columns[maker] + 1).DefaultIfEmpty(0).Max();
+        }
+
+        var last = columns.Max();
+        var heights = new int[steps.Count];     // 右の端の箱までの，いちばん長い道のり
+        foreach (var box in Enumerable.Reverse(order))
+        {
+            foreach (var maker in forward[box])
+            {
+                heights[maker] = Math.Max(heights[maker], heights[box] + 1);
+            }
+        }
+
+        // 目標の箱を右へ寄せると，その先の箱も右へずれる（右の端は超えない）
+        foreach (var box in order)
+        {
+            var start = steps[box].Depth == 0 ? last - heights[box] : columns[box];
+            columns[box] = forward[box].Select(maker => columns[maker] + 1).Append(start).Max();
+        }
+
+        return [.. steps.Select((step, box) => linked[box] ? columns[box] - last : -step.Depth)];
+    }
+
+    // 輪を切る: 箱の順に，線を使う側から作る側へ深さ優先でたどり，たどっている途中の箱へ戻る線を外す．
+    // 目標の箱が先に並ぶので，輪の中では，目標の箱から出る線が「戻る線」になる．
+    // Order は作る側が必ず先になる並び，Forward は残した線（箱 → その箱へ線を引く箱）
+    private static (List<int> Order, List<int>[] Forward) BreakCycles(List<int>[] makers)
+    {
+        var order = new List<int>();
+        var forward = makers.Select(_ => new List<int>()).ToArray();
+        var state = new int[makers.Length];     // 0: まだ，1: たどっている途中，2: 終わった
+        for (var box = 0; box < makers.Length; box++)
+        {
+            Walk(box);
+        }
+
+        return (order, forward);
+
+        void Walk(int box)
+        {
+            if (state[box] != 0)
+            {
+                return;
+            }
+
+            state[box] = 1;
+            foreach (var maker in makers[box])
+            {
+                if (state[maker] == 1)
+                {
+                    continue;   // 戻る線
+                }
+
+                Walk(maker);
+                forward[box].Add(maker);
+            }
+
+            state[box] = 2;
+            order.Add(box);
+        }
     }
 
     // 量を 10 進の数にする．割り切れないときは丸め，decimal に入らない大きさは上限で止める．
