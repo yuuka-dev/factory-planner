@@ -82,8 +82,8 @@ internal sealed partial class MainViewModel : ObservableObject
 
         Editor = new EditorViewModel(state);
         RecipeList = new RecipeListViewModel(state,
-            (buildingId, recipeId) => Editor.AddMachine(buildingId, recipeId),
-            () => Editor.AddManual());
+            (buildingId, recipeId) => ShowAdded(Editor.AddMachine(buildingId, recipeId)),
+            () => ShowAdded(Editor.AddManual()));
         Balance = new BalanceViewModel(state);
         Settlement = new SettlementViewModel(state);
         Editor.RequestManualEdit = node => _dialogs.EditManual(new ManualEditorViewModel(state, node));
@@ -305,6 +305,16 @@ internal sealed partial class MainViewModel : ObservableObject
         // 有限でない値（出していない窓の NaN など）がある窓は，null と同じに扱う
         var window = placement is { IsFinite: true } ? placement : _settings.Window;
         ChangeSettings(_settings with { Window = window });
+    }
+
+    // 左の一覧から箱を足したら，「計画」のページで見せる（ほかのページでは，隠れた編集面に足されて分からない）．
+    // 足さなかったとき（手入力の取り消しなど）は，ページを変えない
+    private void ShowAdded(string? nodeId)
+    {
+        if (nodeId is not null)
+        {
+            Page = MainPage.Plan;
+        }
     }
 
     // 計画が空か（箱も線も無く，集落の入力も無い）
