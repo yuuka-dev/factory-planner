@@ -14,6 +14,28 @@ internal static class AmountText
     /// <summary>量の上限．</summary>
     public const decimal MaxAmount = 999999999m;
 
+    /// <summary>人口の上限．</summary>
+    public const long MaxPopulation = 1_000_000_000;
+
+    /// <summary>人口を読む．数字だけ（符号・小数点・指数は不可）で，0〜<see cref="MaxPopulation"/>．</summary>
+    /// <returns>読めたら true．読めなければ false（<paramref name="population"/> は 0）．</returns>
+    public static bool TryParsePopulation(string? text, out long population)
+    {
+        population = 0;
+        var digits = Clean(text);
+
+        // long.TryParse は末尾の NUL 文字を読み飛ばすので，先に「数字だけ」を確かめる．
+        if (!digits.All(char.IsAsciiDigit)
+            || !long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+            || value > MaxPopulation)
+        {
+            return false;
+        }
+
+        population = value;
+        return true;
+    }
+
     /// <summary>台数を読む．数字だけ（符号・小数点・指数は不可）で，1〜<see cref="MaxCount"/>．</summary>
     /// <returns>読めたら true．読めなければ false（<paramref name="count"/> は 0）．</returns>
     public static bool TryParseCount(string? text, out int count)
