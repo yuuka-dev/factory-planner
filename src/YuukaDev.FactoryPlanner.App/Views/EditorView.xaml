@@ -424,27 +424,32 @@
 
         <!-- 地が無いので，空いた所はマウスを下の編集面へ通す -->
         <Canvas x:Name="Overlay">
-            <Border x:Name="CandidatesPanel" DataContext="{Binding Candidates}" Width="238" MaxHeight="340"
-                    Visibility="Collapsed" Background="{StaticResource PopupBrush}" BorderBrush="{StaticResource AccentBrush}"
-                    BorderThickness="1" CornerRadius="9" Padding="8" TextElement.Foreground="{StaticResource TextBrush}">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="18" ShadowDepth="6" Direction="270" Opacity="0.5" />
-                </Border.Effect>
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="2,0,2,4">
-                        <ContentControl Style="{StaticResource IconBox}" Content="{Binding ProductIconPath}" Width="18" Height="18" />
-                        <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Margin="5,0,0,0"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Grid x:Name="CandidatesPanel" DataContext="{Binding Candidates}" Width="238" MaxHeight="340"
+                  Visibility="Collapsed" TextElement.Foreground="{StaticResource TextBrush}">
+                <!-- 影は後ろの板だけに付ける（中身ごと効果を掛けると，文字がにじむ） -->
+                <Border Background="{StaticResource PopupBrush}" CornerRadius="9">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="18" ShadowDepth="6" Direction="270" Opacity="0.5" />
+                    </Border.Effect>
+                </Border>
+                <Border Background="{StaticResource PopupBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
+                        CornerRadius="9" Padding="8">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="2,0,2,4">
+                            <ContentControl Style="{StaticResource IconBox}" Content="{Binding ProductIconPath}" Width="18" Height="18" />
+                            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Margin="5,0,0,0"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Margin="2,4,2,0">
+                            <TextBlock Text="{Binding Hint}" Style="{StaticResource CandidateNote}" />
+                            <TextBlock Text="{Binding HiddenText}" Style="{StaticResource CandidateNote}" />
+                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource Candidate}" Focusable="False" />
+                        </ScrollViewer>
                     </DockPanel>
-                    <StackPanel DockPanel.Dock="Bottom" Margin="2,4,2,0">
-                        <TextBlock Text="{Binding Hint}" Style="{StaticResource CandidateNote}" />
-                        <TextBlock Text="{Binding HiddenText}" Style="{StaticResource CandidateNote}" />
-                    </StackPanel>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                        <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource Candidate}" Focusable="False" />
-                    </ScrollViewer>
-                </DockPanel>
-            </Border>
+                </Border>
+            </Grid>
         </Canvas>
     </Grid>
 </UserControl>

@@ -187,9 +187,12 @@ internal sealed class NodeViewModel : ObservableObject
                 ShowMachine(machine, state);
                 break;
             case ManualNode manual:
+                // 絵は，出す製品の最初のもの．出すものが無ければ，使う製品の最初のもの
+                var shown = manual.Outputs.FirstOrDefault() ?? manual.Inputs.FirstOrDefault();
                 ShowPlain(
                     string.IsNullOrWhiteSpace(manual.Title) ? state.Loc["node.manual.defaultTitle"] : manual.Title,
-                    state.Loc["node.manual.subtitle"]);
+                    state.Loc["node.manual.subtitle"],
+                    shown is null ? null : state.ProductIconPath(shown.ProductId));
                 break;
             case UnknownNode unknown:
                 ShowPlain(unknown.Kind, state.Loc["node.missing"]);
@@ -218,13 +221,13 @@ internal sealed class NodeViewModel : ObservableObject
         CountText = PlannedCountText;
     }
 
-    // 機械でない箱（手入力，知らない種類）は，見出しと説明だけ．
-    private void ShowPlain(string title, string subtitle)
+    // 機械でない箱（手入力，知らない種類）は，見出しと説明と絵だけ．
+    private void ShowPlain(string title, string subtitle, string? iconPath = null)
     {
         Title = title;
         Subtitle = subtitle;
         Detail = "";
-        IconPath = null;
+        IconPath = iconPath;
         HasCount = false;
         IsCountEditable = false;
         CountText = PlannedCountText;

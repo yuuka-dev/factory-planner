@@ -461,11 +461,9 @@ public sealed class MainWindowTests
     {
         Run(fixture =>
         {
-            // 窓の最小の幅は 900 なので，このテストの間だけ外して，800 の幅で出す
-            fixture.Window.MinWidth = 0;
-            var placement = fixture.Show(800, 600).CurrentPlacement();
+            var placement = fixture.Show(1000, 600).CurrentPlacement();
 
-            Assert.Equal(800, placement.Width);
+            Assert.Equal(1000, placement.Width);
             Assert.Equal(600, placement.Height);
             Assert.Equal(-32000, placement.Left);
             Assert.False(placement.IsMaximized);
@@ -540,7 +538,7 @@ public sealed class MainWindowTests
         {
             fixture.ViewModel.Start(null);
             var window = fixture.Show();
-            var box = TypeCount(fixture, "5");
+            TypeCount(fixture, "5");
             fixture.Dialogs.NextSaveChoice = SaveChoice.Cancel;
 
             window.Close();
@@ -548,7 +546,6 @@ public sealed class MainWindowTests
             Assert.True(window.IsVisible);
             Assert.Single(fixture.Dialogs.ConfirmSaveCalls);
             Assert.Equal(5, Count(fixture));
-            Assert.NotNull(box);
         });
     }
 

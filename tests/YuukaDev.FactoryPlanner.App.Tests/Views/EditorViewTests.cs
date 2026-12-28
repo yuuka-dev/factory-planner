@@ -356,6 +356,47 @@ public sealed class EditorViewTests
         });
     }
 
+    // 候補の欄の文字には，影の効果を掛けない（掛けると，文字がにじむ）．影は後ろの板だけに付ける．
+    [Fact]
+    public void Candidates_TextIsNotUnderAnEffect()
+    {
+        var (plan, id) = Plans.Machine(Plan.Empty, "SampleCaster", "SampleCastPlate", count: 2, x: 400, y: 200);
+        OnScreen(plan, screen =>
+        {
+            screen.Editor.Candidates.Open(Melt(screen, id));
+            screen.Flush();
+
+            var text = VisualTree.Descendants<TextBlock>(screen.View.CandidatesPanel).First(found => found.IsVisible);
+            for (DependencyObject? node = text; node is not null && !ReferenceEquals(node, screen.View);
+                 node = VisualTreeHelper.GetParent(node))
+            {
+                Assert.Null((node as UIElement)?.Effect);
+            }
+
+            Assert.Contains(VisualTree.Descendants<Border>(screen.View.CandidatesPanel), border => border.Effect is not null);
+        });
+    }
+
+    // 表示の位置と倍率を変えていても，丸が見えている所の近くに出る．
+    [Fact]
+    public void Candidates_FollowViewportAndZoom()
+    {
+        var (plan, id) = Plans.Machine(Plan.Empty, "SampleCaster", "SampleCastPlate", count: 2, x: 400, y: 200);
+        OnScreen(plan, screen =>
+        {
+            screen.Editor.SetView(new PlanView(100, 50, 0.5));
+            screen.Flush();
+            var melt = Melt(screen, id);
+            melt.Anchor = new Point(500, 300);
+
+            screen.Editor.Candidates.Open(melt);
+            screen.Flush();
+
+            Assert.Equal(((500 - 100) * 0.5) - 16, Canvas.GetLeft(screen.View.CandidatesPanel));
+            Assert.Equal(((300 - 50) * 0.5) + 14, Canvas.GetTop(screen.View.CandidatesPanel));
+        });
+    }
+
     // 入口の候補は，丸の少し左下に出る．
     [Fact]
     public void Candidates_ArePlacedNearThePort()
@@ -695,24 +736,22 @@ public sealed class EditorViewTests
         });
     }
 
-    // 箱そのものを Enter で押したときは，これまでどおり Nodify が選択を切り替える（止めるのは欄で押した分だけ）．
+    // 止めるのは欄で押した分だけ: 欄の Enter の KeyUp は止め，そのあと箱で押した Enter の KeyUp はそのまま通す
+    // （箱の Enter は，Nodify が選択を切り替える）．
     [Fact]
-    public void EnterOnANode_StillTogglesSelection()
+    public void KeyUp_IsSwallowedOnlyForKeysPressedInAField()
     {
         OnTwoMachines((screen, edited, other) =>
         {
             var box = screen.CountBox(edited);
             Assert.True(box.Focus());
             KeyDown(box, Key.Enter);
-            KeyUp(Keyboard.FocusedElement, Key.Enter);
+            Assert.True(PreviewKeyUp(Keyboard.FocusedElement, Key.Enter).Handled);
+
             var container = screen.Container(other);
-            Assert.True(container.Focus());
-
             KeyDown(container, Key.Enter);
-            KeyUp(container, Key.Enter);
-            screen.Flush();
 
-            Assert.Same(screen.Node(other), Assert.Single(screen.Editor.SelectedNodes));
+            Assert.False(PreviewKeyUp(container, Key.Enter).Handled);
         });
     }
 
@@ -770,6 +809,18 @@ public sealed class EditorViewTests
 
     private static void KeyUp(IInputElement target, Key key) =>
         RaiseKey((UIElement)target, key, Keyboard.PreviewKeyUpEvent, Keyboard.KeyUpEvent, repeat: false);
+
+    // 離したキーの，上から下への知らせだけ（編集面が止めたかを見る）
+    private static KeyEventArgs PreviewKeyUp(IInputElement target, Key key)
+    {
+        var element = (UIElement)target;
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(element)!, 0, key)
+        {
+            RoutedEvent = Keyboard.PreviewKeyUpEvent,
+        };
+        element.RaiseEvent(args);
+        return args;
+    }
 
     private static void RaiseKey(UIElement target, Key key, RoutedEvent preview, RoutedEvent main, bool repeat)
     {

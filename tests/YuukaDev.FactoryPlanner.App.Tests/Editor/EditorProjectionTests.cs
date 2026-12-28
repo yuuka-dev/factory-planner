@@ -142,7 +142,7 @@ public sealed class EditorProjectionTests
         AssertPort(Output(Node(editor, smelterId), "Sample_Fume"), "48", BadgeKind.Surplus, "余り +3");
     }
 
-    // 手入力の箱は，題と説明と口を出す．台数と絵は無い．
+    // 手入力の箱は，題と説明と口を出す．台数は無く，絵は出す製品のもの．
     [Fact]
     public void Manual_ShowsTitleSubtitleAndPorts()
     {
@@ -160,9 +160,32 @@ public sealed class EditorProjectionTests
         Assert.Equal("買う", manual.Title);
         Assert.Equal("製品と量を手で入れる箱", manual.Subtitle);
         Assert.False(manual.HasCount);
-        Assert.Null(manual.IconPath);
+        Assert.EndsWith(@"icons\Sample_Ore.png", manual.IconPath);
         AssertPort(Output(manual, "Sample_Ore"), "60", BadgeKind.Surplus, "余り +12");
         AssertPort(Input(Node(editor, smelterId), "Sample_Ore"), "48", BadgeKind.None, "");
+    }
+
+    // 手入力の箱の絵は，出口の最初の製品．出口が無ければ，入口の最初の製品．行が無ければ無い．
+    [Theory]
+    [InlineData("Sample_Melt:10, Sample_Ore:5", "Sample_Fuel:1", "Sample_Melt")]
+    [InlineData("", "Sample_Fuel:1, Sample_Ore:5", "Sample_Fuel")]
+    [InlineData("", "", null)]
+    public void Manual_IconIsTheFirstProductItSupplies(string outputs, string inputs, string? product)
+    {
+        var state = CreateState();
+        var (plan, id) = Plans.Manual(state.Plan, "買う", outputs, inputs);
+        state.Apply(plan);
+
+        var node = Node(new EditorViewModel(state), id);
+
+        if (product is null)
+        {
+            Assert.Null(node.IconPath);
+        }
+        else
+        {
+            Assert.EndsWith($@"icons\{product}.png", node.IconPath);
+        }
     }
 
     // 題が空白だけなら既定の題を出し，同じ製品の行は 1 つの口にまとめる．

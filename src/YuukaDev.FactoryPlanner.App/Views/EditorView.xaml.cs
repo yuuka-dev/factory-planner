@@ -214,6 +214,9 @@ public sealed class LabeledConnection : Connection
         set => SetValue(TextBorderBrushProperty, value);
     }
 
+    // 縁を描くペン．線は端が動くたびに描き直すので，縁の色が変わるまで同じものを使う
+    private Pen? _edgePen;
+
     /// <inheritdoc />
     protected override void DrawTextBackground(DrawingContext drawingContext, Rect bounds)
     {
@@ -221,8 +224,25 @@ public sealed class LabeledConnection : Connection
         var padding = TextPadding;
         var area = new Rect(bounds.X - padding.Left, bounds.Y - padding.Top,
             bounds.Width + padding.Left + padding.Right, bounds.Height + padding.Top + padding.Bottom);
-        drawingContext.DrawRoundedRectangle(TextBackground,
-            TextBorderBrush is { } edge ? new Pen(edge, 1) : null,
-            area, TextCornerRadius, TextCornerRadius);
+        drawingContext.DrawRoundedRectangle(TextBackground, EdgePen(), area, TextCornerRadius, TextCornerRadius);
+    }
+
+    private Pen? EdgePen()
+    {
+        if (TextBorderBrush is not { } brush)
+        {
+            return null;
+        }
+
+        if (!ReferenceEquals(_edgePen?.Brush, brush))
+        {
+            _edgePen = new Pen(brush, 1);
+            if (_edgePen.CanFreeze)
+            {
+                _edgePen.Freeze();
+            }
+        }
+
+        return _edgePen;
     }
 }
