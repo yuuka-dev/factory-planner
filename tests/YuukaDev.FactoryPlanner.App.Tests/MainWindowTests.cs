@@ -727,11 +727,14 @@ public sealed class MainWindowTests
         };
     }
 
-    private static void Press(UIElement target) =>
+    private static void Press(UIElement target)
+    {
+        ThreadKeys.ReleaseAll();
         target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
         {
             RoutedEvent = UIElement.PreviewMouseDownEvent,
         });
+    }
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);

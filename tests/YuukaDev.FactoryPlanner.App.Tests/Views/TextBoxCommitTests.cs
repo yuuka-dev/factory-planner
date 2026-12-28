@@ -218,6 +218,7 @@ public sealed class TextBoxCommitTests
         {
             RoutedEvent = Keyboard.KeyDownEvent,
         };
+        ThreadKeys.ReleaseAll();
         target.RaiseEvent(args);
         return args;
     }

@@ -85,6 +85,8 @@ public static class Sta
         {
             try
             {
+                // 作者が押しているキーが，このスレッドの押下の表に写っていても，何も押していない状態から始める
+                ThreadKeys.ReleaseAll();
                 body();
             }
             catch (Exception e)

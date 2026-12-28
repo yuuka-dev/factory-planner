@@ -147,6 +147,7 @@ public sealed class ManualEditorWindowTests
                 RoutedEvent = Keyboard.KeyDownEvent,
             };
 
+            ThreadKeys.ReleaseAll();
             search.RaiseEvent(args);
 
             Assert.True(args.Handled);
@@ -170,6 +171,7 @@ public sealed class ManualEditorWindowTests
             var pressed = false;
 
             // 入力の仕組みを通す（IsDefault のボタンは，ここで押される）．このプロセスの中だけで，実際の入力には触らない
+            ThreadKeys.ReleaseAll();
             try
             {
                 InputManager.Current.ProcessInput(args);

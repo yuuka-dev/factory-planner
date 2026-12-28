@@ -567,6 +567,43 @@ public sealed class EditorViewTests
         });
     }
 
+    // 作者が同じ PC でキーを押している最中でも，結果が変わらない．
+    // キーの割り当ては，上げた知らせではなく，このスレッドの押下の表で Shift・Ctrl・Alt を見るので，補助が，上げる前に表を空にする．
+    [Fact]
+    public void DeleteKey_Works_WhileTheAuthorHoldsModifierKeys()
+    {
+        var (plan, id) = Plans.Machine(Plan.Empty, "SampleSmelter", "SampleSmeltOre", x: 100, y: 100);
+        OnScreen(plan, screen =>
+        {
+            screen.Editor.SelectOnly(id);
+            Assert.True(screen.View.Editor.Focus());
+            ThreadKeys.HoldModifiers();
+            Assert.NotEqual(ModifierKeys.None, Keyboard.Modifiers);
+
+            PressKey(screen.View.Editor, Key.Delete);
+
+            Assert.Empty(screen.State.Plan.Nodes);
+        });
+    }
+
+    // 同じく，Esc で候補が閉じる．
+    [Fact]
+    public void EscapeKey_Works_WhileTheAuthorHoldsModifierKeys()
+    {
+        var (plan, id) = Plans.Machine(Plan.Empty, "SampleCaster", "SampleCastPlate", count: 2, x: 400, y: 200);
+        OnScreen(plan, screen =>
+        {
+            screen.Editor.Candidates.Open(Melt(screen, id));
+            screen.Flush();
+            Assert.True(screen.View.Editor.Focus());
+            ThreadKeys.HoldModifiers();
+
+            PressKey(screen.View.Editor, Key.Escape);
+
+            Assert.False(screen.Editor.Candidates.IsOpen);
+        });
+    }
+
     // 台数の欄で Delete を押しても，箱は消えない．
     [Fact]
     public void DeleteKey_InsideCountBox_KeepsNodes()
@@ -818,6 +855,7 @@ public sealed class EditorViewTests
         {
             RoutedEvent = Keyboard.PreviewKeyUpEvent,
         };
+        ThreadKeys.ReleaseAll();
         element.RaiseEvent(args);
         return args;
     }
@@ -833,6 +871,8 @@ public sealed class EditorViewTests
             SetRepeat.Invoke(args, [true]);
         }
 
+        // 割り当ては，このスレッドの押下の表で Shift・Ctrl・Alt を見る．作者が押しているキーに左右されないように，空にしてから上げる
+        ThreadKeys.ReleaseAll();
         target.RaiseEvent(args);
         args.RoutedEvent = main;
         target.RaiseEvent(args);
@@ -866,15 +906,21 @@ public sealed class EditorViewTests
     private static List<string> VisibleTexts(DependencyObject root) =>
         VisualTree.Descendants<TextBlock>(root).Where(text => text.IsVisible).Select(text => text.Text).ToList();
 
-    private static void PressMouse(UIElement target) =>
+    private static void PressMouse(UIElement target)
+    {
+        ThreadKeys.ReleaseAll();
         target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
         {
             RoutedEvent = UIElement.PreviewMouseDownEvent,
         });
+    }
 
-    private static void PressKey(UIElement target, Key key) =>
+    private static void PressKey(UIElement target, Key key)
+    {
+        ThreadKeys.ReleaseAll();
         target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target)!, 0, key)
         {
             RoutedEvent = Keyboard.KeyDownEvent,
         });
+    }
 }
