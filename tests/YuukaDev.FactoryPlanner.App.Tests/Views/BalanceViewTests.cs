@@ -1,0 +1,90 @@
+using System.Windows.Controls;
+using System.Windows.Media;
+using YuukaDev.FactoryPlanner.App.Localization;
+using YuukaDev.FactoryPlanner.App.Panels;
+using YuukaDev.FactoryPlanner.App.State;
+using YuukaDev.FactoryPlanner.App.Views;
+
+namespace YuukaDev.FactoryPlanner.App.Tests;
+
+/// <summary>右の収支の画面のテスト．幅は窓の中と同じ 266．</summary>
+public sealed class BalanceViewTests
+{
+    private static void OnScreen(Plan plan, Action<BalanceView, BindingErrorWatch> body) => Sta.Run(() =>
+    {
+        Loc.Instance.Language = UiLanguage.Japanese;
+        try
+        {
+            using var watch = new BindingErrorWatch();
+            var state = new PlannerState(Loc.Instance);
+            state.SetDataset(SampleData.Load());
+            state.Apply(plan);
+            var view = new BalanceView { DataContext = new BalanceViewModel(state) };
+            using var host = new ViewHost(view, 266, 640);
+            body(view, watch);
+        }
+        finally
+        {
+            Loc.Instance.Language = UiLanguage.Japanese;
+        }
+    });
+
+    // 計画 P の収支が出る．
+    [Fact]
+    public void PlanP_Renders()
+    {
+        OnScreen(ViewPlans.P().Plan, (view, watch) =>
+        {
+            Assert.Empty(watch.Messages);
+            var texts = Texts(view).Select(text => text.Text).ToList();
+            foreach (var expected in new[]
+                     {
+                         "収支", "月あたり・全台フル稼働の前提", "不足", "−18", "作る 30・使う 48", "外から要る", "手入力の箱から",
+                         "余る・できる", "+48", "捨てる", "余力 21", "7 台", "20 人", "160 kW",
+                     })
+            {
+                Assert.Contains(expected, texts);
+            }
+        });
+    }
+
+    // 量の色は，欄の種類ごと．数字は右にそろう．
+    [Fact]
+    public void Values_AreColouredAndRightAligned()
+    {
+        OnScreen(ViewPlans.P().Plan, (view, _) =>
+        {
+            Color Brush(string key) => ((SolidColorBrush)view.FindResource(key)).Color;
+            var texts = Texts(view);
+
+            foreach (var (value, key) in new[] { ("−18", "WarnBrush"), ("30", "AccentBrush"), ("+48", "OkBrush"), ("24", "DumpBrush") })
+            {
+                var text = texts.First(found => found.Text == value);
+                Assert.Equal(Brush(key), ((SolidColorBrush)text.Foreground).Color);
+            }
+
+            var rights = new[] { "−18", "+48", "24", "7 台", "160 kW" }
+                .Select(value => texts.First(found => found.Text == value))
+                .Select(text => text.TranslatePoint(new Point(text.ActualWidth, 0), view).X)
+                .ToList();
+            Assert.All(rights, right => Assert.Equal(rights[0], right, 1.0));
+        });
+    }
+
+    // 箱が無ければ，案内の文と，0 の合計を出す．
+    [Fact]
+    public void Empty_ShowsHint_AndTotals()
+    {
+        OnScreen(Plan.Empty, (view, watch) =>
+        {
+            var texts = Texts(view).Select(text => text.Text).ToList();
+
+            Assert.Contains("箱を足すと，ここに収支が出ます．", texts);
+            Assert.Contains("0 台", texts);
+            Assert.Empty(watch.Messages);
+        });
+    }
+
+    private static List<TextBlock> Texts(DependencyObject root) =>
+        VisualTree.Descendants<TextBlock>(root).Where(text => text.IsVisible).ToList();
+}

@@ -1,0 +1,305 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Windows.Input;
+using YuukaDev.FactoryPlanner.App.Editor;
+using YuukaDev.FactoryPlanner.App.Localization;
+using YuukaDev.FactoryPlanner.App.Mvvm;
+using YuukaDev.FactoryPlanner.App.Panels;
+using YuukaDev.FactoryPlanner.App.Services;
+using YuukaDev.FactoryPlanner.App.State;
+
+namespace YuukaDev.FactoryPlanner.App.Shell;
+
+/// <summary>上の一覧に出す，データセットの 1 件．</summary>
+/// <param name="Choice">データセット．</param>
+/// <param name="Label">一覧に出す文字（いまの言語）．</param>
+internal sealed record DatasetOption(DatasetChoice Choice, string Label);
+
+/// <summary>言語の一覧の 1 件．</summary>
+/// <param name="Language">言語．</param>
+/// <param name="Label">その言語で書いた，言語の名前．</param>
+internal sealed record LanguageOption(UiLanguage Language, string Label);
+
+/// <summary>最近開いたファイルの 1 件．</summary>
+/// <param name="Path">ファイルの場所．</param>
+/// <param name="Label">ファイルの名前．</param>
+internal sealed record RecentFileItem(string Path, string Label);
+
+/// <summary>
+/// 窓の全体の裏側．編集面・左の一覧・右の収支をつなぎ，開く・保存・データの切り替え・言語・設定をまとめる．
+/// UI のスレッドからだけ使う．
+/// </summary>
+internal sealed partial class MainViewModel : ObservableObject
+{
+    // 題の区切り（U+2014 の長い横棒）
+    private const string TitleSeparator = " \u2014 ";
+
+    private readonly DatasetLibrary _library;
+    private readonly SettingsStore _settingsStore;
+    private readonly IconCache _icons;
+    private readonly AppLog _log;
+    private readonly IDialogs _dialogs;
+    private readonly RelayCommand _undoCommand;
+    private readonly RelayCommand _redoCommand;
+
+    // いまの設定．言語・最後のデータ・最近開いたファイルは，変えたらすぐ書く
+    private AppSettings _settings = AppSettings.Default;
+
+    // 一覧を作ったときの，置いてあるものの印（DatasetLibrary.Signature）．起動の前は null
+    private string? _signature;
+
+    // 開いた（または最後に保存した）ファイルに書いてあるゲーム名．データを選んでいないときは，これを書く
+    private string? _fileGameName;
+
+    private string? _filePath;
+    private string _notice = "";
+    private DatasetOption? _selectedDataset;
+    private LanguageOption _selectedLanguage;
+
+    /// <summary>画面の各部の裏側を作ってつなぐ．設定とデータは，<see cref="Start"/> で読む．</summary>
+    public MainViewModel(PlannerState state, DatasetLibrary library, SettingsStore settings, IconCache icons,
+        AppLog log, IDialogs dialogs)
+    {
+        State = state;
+        _library = library;
+        _settingsStore = settings;
+        _icons = icons;
+        _log = log;
+        _dialogs = dialogs;
+        _selectedLanguage = OptionFor(state.Loc.Language);
+
+        Editor = new EditorViewModel(state);
+        RecipeList = new RecipeListViewModel(state,
+            (buildingId, recipeId) => Editor.AddMachine(buildingId, recipeId),
+            () => Editor.AddManual());
+        Balance = new BalanceViewModel(state);
+        Editor.RequestManualEdit = node => _dialogs.EditManual(new ManualEditorViewModel(state, node));
+        Editor.Notice += text => Notice = text;
+
+        NewCommand = new RelayCommand(NewPlan);
+        OpenCommand = new RelayCommand(Open);
+        SaveCommand = new RelayCommand(() => Save());
+        SaveAsCommand = new RelayCommand(() => SaveAs());
+        OpenRecentCommand = new RelayCommand<RecentFileItem>(OpenRecent);
+        _undoCommand = new RelayCommand(() => state.History.Undo(), () => state.History.CanUndo);
+        _redoCommand = new RelayCommand(() => state.History.Redo(), () => state.History.CanRedo);
+        ReloadDatasetsCommand = new RelayCommand(Reload);
+        UseSampleCommand = new RelayCommand(UseSample);
+
+        // 各部品が表示を作り直したあとで合わせるように，部品を作ったあとに結び付ける
+        state.Refreshed += OnRefreshed;
+        state.History.Changed += (_, _) => OnHistoryChanged();
+    }
+
+    /// <summary>開いている計画と，選んでいるデータ・言語．</summary>
+    public PlannerState State { get; }
+
+    /// <summary>中央の編集面．</summary>
+    public EditorViewModel Editor { get; }
+
+    /// <summary>左の一覧．</summary>
+    public RecipeListViewModel RecipeList { get; }
+
+    /// <summary>右の収支．</summary>
+    public BalanceViewModel Balance { get; }
+
+    /// <summary>窓の題．ファイル名（無ければ「無題」）と未保存の印に，アプリの名前を続ける．</summary>
+    public string Title =>
+        DocumentName + (State.History.IsDirty ? "*" : "") + TitleSeparator + State.Loc["app.title"];
+
+    /// <summary>開いている計画のファイル（フルパス）．まだ保存していなければ null．</summary>
+    public string? FilePath
+    {
+        get => _filePath;
+        private set
+        {
+            if (Set(ref _filePath, value))
+            {
+                Raise(nameof(Title));
+            }
+        }
+    }
+
+    /// <summary>下の欄に出す知らせ．無ければ ""．計画か言語が変わると空になる．</summary>
+    public string Notice
+    {
+        get => _notice;
+        private set => Set(ref _notice, value);
+    }
+
+    /// <summary>上の一覧のデータセット．</summary>
+    public ObservableCollection<DatasetOption> Datasets { get; } = [];
+
+    /// <summary>
+    /// 選んでいるデータセット．入れると読み込み，知らせを空にする．使えないもの・読めないものは選ばず（前のまま），知らせる．
+    /// null を入れても何もしない．
+    /// </summary>
+    public DatasetOption? SelectedDataset
+    {
+        get => _selectedDataset;
+        set
+        {
+            // 一覧を作り直す間に，画面の ComboBox が null を書いてくる．同じものを書いてきたときは，読み直さない
+            if (value is null || value == _selectedDataset)
+            {
+                return;
+            }
+
+            if (TryUse(value))
+            {
+                // 前に選べなかったときの知らせを残さない
+                Notice = "";
+            }
+            else
+            {
+                Notice = State.Loc.Format("notice.dataset.unusable", value.Label);
+
+                // 画面の選択を，前のものに戻させる
+                Raise();
+            }
+        }
+    }
+
+    /// <summary>使えるデータセットが，一覧に 1 つも無いか．</summary>
+    public bool HasNoUsableDataset => !Datasets.Any(option => option.Choice.IsUsable);
+
+    /// <summary>中央に入れ方の案内を出すか．使えるデータが無く，計画に箱が無いとき．</summary>
+    public bool ShowsGuide => HasNoUsableDataset && State.Plan.Nodes.IsEmpty;
+
+    /// <summary>選べる言語．</summary>
+    public IReadOnlyList<LanguageOption> Languages { get; } =
+        [new(UiLanguage.Japanese, "日本語"), new(UiLanguage.English, "English")];
+
+    /// <summary>いまの言語．変えると，画面の文言が変わり，設定に覚える．</summary>
+    public LanguageOption SelectedLanguage
+    {
+        get => _selectedLanguage;
+        set
+        {
+            if (value is null || value.Language == _selectedLanguage.Language)
+            {
+                return;
+            }
+
+            ShowLanguage(value.Language);
+            RelabelDatasets();
+            ChangeSettings(_settings with { Language = Loc.ToCode(value.Language) });
+        }
+    }
+
+    /// <summary>最近開いたファイル（新しい順）．</summary>
+    public ObservableCollection<RecentFileItem> RecentFiles { get; } = [];
+
+    /// <summary>最近開いたファイルがあるか．</summary>
+    public bool HasRecentFiles => RecentFiles.Count > 0;
+
+    /// <summary>新規．</summary>
+    public ICommand NewCommand { get; }
+
+    /// <summary>開く．</summary>
+    public ICommand OpenCommand { get; }
+
+    /// <summary>保存．</summary>
+    public ICommand SaveCommand { get; }
+
+    /// <summary>名前を付けて保存．</summary>
+    public ICommand SaveAsCommand { get; }
+
+    /// <summary>最近開いたファイルを開く．引数は <see cref="RecentFileItem"/>．</summary>
+    public ICommand OpenRecentCommand { get; }
+
+    /// <summary>元に戻す．</summary>
+    public ICommand UndoCommand => _undoCommand;
+
+    /// <summary>やり直し．</summary>
+    public ICommand RedoCommand => _redoCommand;
+
+    /// <summary>データを読み直す．</summary>
+    public ICommand ReloadDatasetsCommand { get; }
+
+    /// <summary>見本のデータを取り出して選ぶ．</summary>
+    public ICommand UseSampleCommand { get; }
+
+    /// <summary>設定にあった，窓の位置と大きさ．無ければ null．</summary>
+    public WindowPlacement? InitialPlacement { get; private set; }
+
+    /// <summary>起動のときに 1 回呼ぶ．設定を読み，言語とデータセットを選び，<paramref name="fileToOpen"/> があれば開く．</summary>
+    /// <param name="fileToOpen">開くファイル．無ければ null．</param>
+    public void Start(string? fileToOpen)
+    {
+        _settings = _settingsStore.Load();
+        ShowLanguage(Loc.FromCode(_settings.Language) ?? Loc.FromCulture(CultureInfo.CurrentUICulture));
+        InitialPlacement = _settings.Window;
+        ShowRecentFiles();
+
+        RebuildDatasets();
+        SelectInitialDataset(_settings.LastDatasetFolder);
+
+        if (!string.IsNullOrEmpty(fileToOpen))
+        {
+            OpenFile(fileToOpen);
+        }
+    }
+
+    /// <summary>設定を書く（閉じるとき）．</summary>
+    /// <param name="placement">窓の位置と大きさ．null と，有限でない値のあるものは，前の値を保つ．</param>
+    public void SaveSettings(WindowPlacement? placement)
+    {
+        // 有限でない値（出していない窓の NaN など）がある窓は，null と同じに扱う
+        var window = placement is { IsFinite: true } ? placement : _settings.Window;
+        ChangeSettings(_settings with { Window = window });
+    }
+
+    // 題と未保存の確認に出す名前
+    private string DocumentName => FilePath is { } path ? Path.GetFileName(path) : State.Loc["file.untitled"];
+
+    private void OnRefreshed(RefreshReason reason)
+    {
+        if (reason.HasFlag(RefreshReason.Plan))
+        {
+            Notice = "";
+            Raise(nameof(ShowsGuide));
+        }
+
+        if (reason.HasFlag(RefreshReason.Language))
+        {
+            // 前の言語の知らせを残さない
+            Notice = "";
+            Raise(nameof(Title));
+        }
+    }
+
+    // 履歴が変わった（「保存した」の印だけが変わったときも呼ばれる）
+    private void OnHistoryChanged()
+    {
+        Raise(nameof(Title));
+        _undoCommand.RaiseCanExecuteChanged();
+        _redoCommand.RaiseCanExecuteChanged();
+    }
+
+    // ----- 言語・設定 -----
+
+    private LanguageOption OptionFor(UiLanguage language) => Languages.First(option => option.Language == language);
+
+    private void ShowLanguage(UiLanguage language)
+    {
+        _selectedLanguage = OptionFor(language);
+        State.Loc.Language = language;
+        Raise(nameof(SelectedLanguage));
+    }
+
+    private void ChangeSettings(AppSettings next)
+    {
+        _settings = next;
+        _settingsStore.Save(_settings);
+    }
+
+    private void RememberDataset(string folder)
+    {
+        if (!IsSameFolder(folder, _settings.LastDatasetFolder))
+        {
+            ChangeSettings(_settings with { LastDatasetFolder = folder });
+        }
+    }
+}

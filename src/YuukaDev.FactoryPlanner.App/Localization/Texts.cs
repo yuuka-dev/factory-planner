@@ -1,0 +1,166 @@
+namespace YuukaDev.FactoryPlanner.App.Localization;
+
+/// <summary>
+/// 画面の文言の表（鍵ごとに，日本語と英語）．画面の文言は，ここだけに置く．
+/// <c>{0}</c> などは <c>string.Format</c> の差し込み．
+/// </summary>
+internal static class Texts
+{
+    private static readonly Dictionary<string, (string Japanese, string English)> Table = new(StringComparer.Ordinal)
+    {
+        ["app.title"] = ("Factory Planner", "Factory Planner"),
+        ["file.untitled"] = ("無題", "Untitled"),
+        ["file.filter"] = (
+            "計画ファイル (*.fplan)|*.fplan|すべてのファイル (*.*)|*.*",
+            "Plan files (*.fplan)|*.fplan|All files (*.*)|*.*"),
+
+        ["menu.file"] = ("ファイル", "File"),
+        ["menu.new"] = ("新規", "New"),
+        ["menu.open"] = ("開く…", "Open…"),
+        ["menu.save"] = ("保存", "Save"),
+        ["menu.saveAs"] = ("名前を付けて保存…", "Save As…"),
+        ["menu.recent"] = ("最近開いたファイル", "Recent files"),
+
+        ["bar.undo"] = ("元に戻す", "Undo"),
+        ["bar.redo"] = ("やり直し", "Redo"),
+        ["bar.dataset"] = ("データ", "Data"),
+        ["bar.reload"] = ("データを読み直す", "Reload data"),
+        ["bar.language"] = ("言語", "Language"),
+        ["bar.unit"] = ("単位", "Unit"),
+        ["bar.perMonth"] = ("月あたり", "per month"),
+
+        ["dataset.label"] = ("{0}（MOD {1}・{2} 書き出し）", "{0} (mods: {1}, exported {2})"),
+        ["dataset.label.noTime"] = ("{0}（MOD {1}）", "{0} (mods: {1})"),
+        ["dataset.sample"] = ("{0}［見本］", "{0} [sample]"),
+        ["dataset.tooOld"] = ("{0}（形式が古い．ゲームで読み込み直す）", "{0} (old format: load the save in the game again)"),
+        ["dataset.tooNew"] = ("{0}（形式が新しい．アプリが古い）", "{0} (newer format: this app is too old)"),
+        ["dataset.broken"] = ("{0}（読めない）", "{0} (unreadable)"),
+
+        ["left.search"] = ("検索", "Search"),
+        ["left.unlockedOnly"] = ("解放済みだけ", "Unlocked only"),
+        ["left.addManual"] = ("＋ 手入力の箱", "+ Manual box"),
+        ["left.empty"] = ("当てはまるレシピがありません．", "No matching recipes."),
+        ["left.hint"] = ("押すと，箱が 1 つ足される．量は 1 台・月あたり．", "Click to add one box. Amounts are per machine, per month."),
+        ["left.locked"] = ("未解放", "locked"),
+        ["left.tab.recipes"] = ("レシピ", "Recipes"),
+        ["left.tab.products"] = ("素材", "Products"),
+        ["left.tab.buildings"] = ("建物", "Buildings"),
+        ["left.product.counts"] = ("作る {0}・使う {1}", "Made by {0} · Used by {1}"),
+        ["left.building.recipes"] = ("レシピ {0}", "Recipes: {0}"),
+        ["left.empty.products"] = ("当てはまる素材がありません．", "No matching products."),
+        ["left.empty.buildings"] = ("当てはまる建物がありません．", "No matching buildings."),
+        ["left.hint.products"] = ("押すと，その素材を作る・使うレシピを出す．", "Click to list the recipes that make or use it."),
+        ["left.hint.buildings"] = ("押すと，その建物のレシピを出す．", "Click to list its recipes."),
+        ["left.focus.clear"] = ("絞り込みをやめる", "Clear filter"),
+
+        ["editor.empty"] = ("左の一覧から選ぶと，ここに箱が足されます．", "Pick a recipe on the left to add a box here."),
+
+        ["node.missing"] = ("このデータに無い", "Not in this data"),
+        ["node.manual.subtitle"] = ("製品と量を手で入れる箱", "Products and amounts entered by hand"),
+        ["node.manual.defaultTitle"] = ("手入力", "Manual"),
+        ["node.manual.edit"] = ("中身を変える", "Edit"),
+        ["node.disposal"] = ("{0}（捨てる）", "{0} (disposal)"),
+        ["node.power"] = ("電力", "power"),
+        ["node.count"] = ("台数", "Machines"),
+
+        ["badge.shortage"] = ("不足 −{0}", "short −{0}"),
+        ["badge.external"] = ("外から", "external"),
+        ["badge.headroom"] = ("余力 {0}", "spare {0}"),
+        ["badge.surplus"] = ("余り +{0}", "surplus +{0}"),
+
+        ["hint.moreMachines"] = ("{0}をあと {1} 台で足りる", "{1} more {0} would cover this"),
+
+        ["cand.producers"] = ("{0} を作るレシピ", "Recipes that make {0}"),
+        ["cand.consumers"] = ("{0} を使うレシピ", "Recipes that use {0}"),
+        ["cand.perMachine"] = ("1 台で {0} {1}", "{1} {0} per machine"),
+        ["cand.count"] = ("× {0}", "× {0}"),
+        ["cand.manual"] = ("手入力の箱で入れる", "Supply from a manual box"),
+        ["cand.manual.amount"] = ("{0} {1}", "{1} {0}"),
+        ["cand.hidden"] = ("未解放の {0} 件は隠している．", "{0} locked recipes are hidden."),
+        ["cand.none"] = ("当てはまるレシピがありません．", "No matching recipes."),
+        ["cand.hint"] = ("選ぶと箱が足され，線がつながる．", "Pick one to add a box and connect it."),
+
+        ["right.title"] = ("収支", "Balance"),
+        ["right.subtitle"] = ("月あたり・全台フル稼働の前提", "per month, all machines at full rate"),
+        ["right.shortage"] = ("不足", "Short"),
+        ["right.external"] = ("外から要る", "Needed from outside"),
+        ["right.surplus"] = ("余る・できる", "Surplus / produced"),
+        ["right.disposal"] = ("捨てる", "Disposed"),
+        ["right.shortage.note"] = ("作る {0}・使う {1}", "made {0}, used {1}"),
+        ["right.external.manual"] = ("手入力の箱から", "from manual boxes"),
+        ["right.external.partManual"] = ("うち手入力の箱から {0}", "{0} from manual boxes"),
+        ["right.disposal.note"] = ("余力 {0}", "spare {0}"),
+        ["right.machines"] = ("機械", "Machines"),
+        ["right.machines.value"] = ("{0} 台", "{0}"),
+        ["right.workers"] = ("労働者", "Workers"),
+        ["right.workers.value"] = ("{0} 人", "{0}"),
+        ["right.power.consumed"] = ("電力（消費）", "Power used"),
+        ["right.power.generated"] = ("電力（発電）", "Power generated"),
+        ["right.kw"] = ("{0} kW", "{0} kW"),
+        ["right.empty"] = ("箱を足すと，ここに収支が出ます．", "Add boxes to see the balance here."),
+
+        ["manual.window"] = ("手入力の箱", "Manual box"),
+        ["manual.title"] = ("題", "Title"),
+        ["manual.inputs"] = ("入口（使う量）", "Inputs (used)"),
+        ["manual.outputs"] = ("出口（出す量）", "Outputs (supplied)"),
+        ["manual.perMonth"] = ("月あたり", "per month"),
+        ["manual.remove"] = ("消す", "Remove"),
+        ["manual.search"] = ("製品を検索", "Search products"),
+        ["manual.addInput"] = ("入口に足す", "Add as input"),
+        ["manual.addOutput"] = ("出口に足す", "Add as output"),
+        ["manual.noRows"] = ("（行なし）", "(no rows)"),
+        ["manual.noProducts"] = ("当てはまる製品がありません．", "No matching products."),
+        ["manual.invalid"] = ("量は，0 以上の数で入れてください．", "Amounts must be numbers of 0 or more."),
+        ["manual.ok"] = ("決定", "OK"),
+        ["manual.cancel"] = ("取消", "Cancel"),
+
+        ["empty.title"] = ("データがありません", "No data yet"),
+        ["empty.body"] = (
+            "1. tools\\install.ps1 で，書き出し MOD（FactoryPlannerExport）を入れる．\n2. ゲームを起動して，セーブを読み込む．\n3. この画面に戻って「データを読み直す」を押す．",
+            "1. Install the export mod (FactoryPlannerExport) with tools\\install.ps1.\n2. Start the game and load a save.\n3. Come back here and press “Reload data”."),
+        ["empty.sample"] = ("見本のデータで試す", "Try the sample data"),
+
+        ["notice.saved"] = ("保存しました: {0}", "Saved: {0}"),
+        ["notice.reloaded"] = ("データを読み直しました．", "Data reloaded."),
+        ["notice.dataset.fallback"] = (
+            "計画のデータ「{0}」が無いので，「{1}」で開きました．",
+            "Data “{0}” for this plan was not found; opened with “{1}”."),
+        ["notice.dataset.missing"] = ("計画のデータ「{0}」がありません．", "Data “{0}” for this plan was not found."),
+        ["notice.dataset.unusable"] = ("このデータは使えません: {0}", "This data cannot be used: {0}"),
+        ["notice.link.direction"] = ("出口から入口へつないでください．", "Connect an output to an input."),
+        ["notice.link.product"] = ("製品が違うので，つなげません．", "Different products cannot be connected."),
+        ["notice.link.sameNode"] = ("同じ箱の口どうしは，つなげません．", "Ports of the same box cannot be connected."),
+        ["notice.link.unknown"] = ("量が決まっていない口には，つなげません．", "A port with an unknown amount cannot be connected."),
+        ["notice.link.exists"] = ("もうつながっています．", "Already connected."),
+        ["notice.link.noPort"] = ("この口には，つなげません．", "This port cannot be connected."),
+
+        ["error.open.broken"] = (
+            "計画ファイルを読めません（中身が壊れています）．\n{0}",
+            "Cannot read the plan file (it is damaged).\n{0}"),
+        ["error.open.newer"] = (
+            "この計画ファイルは，新しい版のアプリで作られています．アプリを新しくしてください．\n{0}",
+            "This plan file was made by a newer version of the app. Please update the app.\n{0}"),
+        ["error.open.invalid"] = (
+            "計画ファイルの中身がおかしいので，開けません．\n{0}",
+            "The plan file has invalid content and cannot be opened.\n{0}"),
+        ["error.open.io"] = ("ファイルを開けません．\n{0}\n{1}", "Cannot open the file.\n{0}\n{1}"),
+        ["error.save.io"] = ("保存できません．\n{0}\n{1}", "Cannot save.\n{0}\n{1}"),
+        ["error.sample"] = ("見本のデータを取り出せません．ログを見てください．", "Cannot extract the sample data. See the log."),
+        ["error.fatal"] = (
+            "予期しないエラーが起きたので，終了します．\nログ: {0}",
+            "An unexpected error occurred. The app will close.\nLog: {0}"),
+
+        ["confirm.save"] = ("「{0}」の変更を保存しますか？", "Save changes to “{0}”?"),
+    };
+
+    /// <summary>表にある鍵の全部．</summary>
+    public static IReadOnlyCollection<string> Keys => Table.Keys;
+
+    /// <summary>鍵の文言を返す．無い鍵は，鍵そのものを返す（画面を止めない）．</summary>
+    /// <param name="language">言語．</param>
+    /// <param name="key">鍵（<c>menu.file</c> など）．</param>
+    public static string Get(UiLanguage language, string key) =>
+        Table.TryGetValue(key, out var text)
+            ? language == UiLanguage.English ? text.English : text.Japanese
+            : key;
+}

@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 本体の DLL の場所（この PC のもの）．Local.props.example を Local.props に写して直す．Local.props は追跡しない． -->
+  <Import Project="Local.props" Condition="Exists('Local.props')" />
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>FactoryPlannerExport</AssemblyName>
+    <RootNamespace>YuukaDev.FactoryPlanner.ExportMod</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- .NET SDK だけで net48 をビルドするため．実行時の依存にはならない． -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 本体の DLL．参照するだけで，出力には写さない（配らない）． -->
+    <Reference Include="Mafi">
+      <HintPath>$(GameManagedDir)\Mafi.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Mafi.Core">
+      <HintPath>$(GameManagedDir)\Mafi.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Mafi.Base">
+      <HintPath>$(GameManagedDir)\Mafi.Base.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Mafi.Unity">
+      <HintPath>$(GameManagedDir)\Mafi.Unity.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.ImageConversionModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 形式の定義と，本体の型に依存しない部品は，ソースを取り込む（MOD のフォルダに置く DLL を 1 つにするため）． -->
+    <!-- 取り込むのは，それぞれのフォルダの直下の *.cs だけ（サブフォルダは取り込まない）． -->
+    <Compile Include="..\..\src\YuukaDev.FactoryPlanner.DatasetFormat\*.cs" LinkBase="Shared\DatasetFormat" />
+    <Compile Include="..\..\src\YuukaDev.FactoryPlanner.Export\*.cs" LinkBase="Shared\Export" />
+  </ItemGroup>
+
+  <Target Name="CheckGameManagedDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(GameManagedDir)\Mafi.Core.dll')"
+           Text="本体の DLL が見つかりません．mod/FactoryPlannerExport/Local.props.example を Local.props に写し，GameManagedDir をこの PC の場所に直してください．" />
+  </Target>
+
+</Project>

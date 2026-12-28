@@ -1,0 +1,210 @@
+<!-- 左の欄（レシピ・素材・建物の一覧と，箱を足す）．DataContext は RecipeListViewModel． -->
+<UserControl x:Class="YuukaDev.FactoryPlanner.App.Views.RecipeListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:YuukaDev.FactoryPlanner.App.Localization"
+             xmlns:v="clr-namespace:YuukaDev.FactoryPlanner.App.Views"
+             FontFamily="{DynamicResource AppFont}" FontSize="13">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/FactoryPlanner;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+            <ItemsPanelTemplate x:Key="IconRow">
+                <WrapPanel />
+            </ItemsPanelTemplate>
+
+            <DataTemplate x:Key="ItemIcon">
+                <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="18" Height="18" Margin="0,0,2,0" />
+            </DataTemplate>
+
+            <!-- 3 つの一覧に共通の形．見える分だけを作る（行が 1000 あっても，検索が引っかからないように） -->
+            <Style x:Key="LazyList" TargetType="ItemsControl">
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+                <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+                <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+                <!-- 行が差し替わったら（検索，絞り込み），先頭に戻す -->
+                <Setter Property="v:ListScroll.ResetKey" Value="{Binding ItemsSource, RelativeSource={RelativeSource Self}}" />
+                <Setter Property="ItemsPanel">
+                    <Setter.Value>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ItemsControl">
+                            <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                <ItemsPresenter />
+                            </ScrollViewer>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <DataTemplate x:Key="Row">
+                <Button Style="{StaticResource RowButton}" Padding="5,6" ToolTip="{Binding Detail}" CommandParameter="{Binding}"
+                        Command="{Binding DataContext.AddCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="34" Height="34"
+                                        VerticalAlignment="Top" Margin="0,2,8,0" />
+                        <StackPanel Grid.Column="1">
+                            <WrapPanel>
+                                <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap" />
+                                <TextBlock x:Name="Locked" Text="{l:Text left.locked}" FontSize="10.5" Margin="6,0,0,0"
+                                           VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed" />
+                            </WrapPanel>
+                            <WrapPanel Margin="0,1">
+                                <ItemsControl ItemsSource="{Binding Inputs}" ItemsPanel="{StaticResource IconRow}"
+                                              ItemTemplate="{StaticResource ItemIcon}" Focusable="False" />
+                                <TextBlock Text="→" Margin="2,0,4,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                <ItemsControl ItemsSource="{Binding Outputs}" ItemsPanel="{StaticResource IconRow}"
+                                              ItemTemplate="{StaticResource ItemIcon}" Focusable="False" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                        <Setter TargetName="Locked" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- 素材の行．押すと，その素材を作る・使うレシピに絞る -->
+            <DataTemplate x:Key="ProductItem">
+                <Button Style="{StaticResource RowButton}" Padding="5,4" CommandParameter="{Binding}"
+                        Command="{Binding DataContext.OpenProductCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="26" Height="26"
+                                        VerticalAlignment="Top" Margin="0,2,8,0" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Counts}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+            </DataTemplate>
+
+            <!-- 建物の行．押すと，その建物のレシピに絞る -->
+            <DataTemplate x:Key="BuildingItem">
+                <Button Style="{StaticResource RowButton}" Padding="5,4" CommandParameter="{Binding}"
+                        Command="{Binding DataContext.OpenBuildingCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="26" Height="26"
+                                        VerticalAlignment="Top" Margin="0,2,8,0" />
+                        <StackPanel Grid.Column="1">
+                            <WrapPanel>
+                                <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap" />
+                                <TextBlock x:Name="Locked" Text="{l:Text left.locked}" FontSize="10.5" Margin="6,0,0,0"
+                                           VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding Counts}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                        <Setter TargetName="Locked" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <DockPanel Margin="10" TextElement.Foreground="{StaticResource TextBrush}">
+        <!-- タブ．3 つは同じ幅 -->
+        <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,0,0,8">
+            <RadioButton x:Name="RecipesTab" Style="{StaticResource TabButton}" Content="{l:Text left.tab.recipes}"
+                         IsChecked="{Binding IsRecipesTab}" />
+            <RadioButton x:Name="ProductsTab" Style="{StaticResource TabButton}" Content="{l:Text left.tab.products}"
+                         IsChecked="{Binding IsProductsTab}" />
+            <RadioButton x:Name="BuildingsTab" Style="{StaticResource TabButton}" Content="{l:Text left.tab.buildings}"
+                         IsChecked="{Binding IsBuildingsTab}" />
+        </UniformGrid>
+        <Grid DockPanel.Dock="Top">
+            <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" />
+            <TextBlock Text="{l:Text left.search}" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Grid>
+        <CheckBox DockPanel.Dock="Top" Content="{l:Text left.unlockedOnly}" IsChecked="{Binding UnlockedOnly}"
+                  Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="2,8,2,8" HorizontalAlignment="Left" />
+        <Button DockPanel.Dock="Top" Style="{StaticResource BarButton}" Content="{l:Text left.addManual}"
+                Command="{Binding AddManualCommand}" HorizontalAlignment="Left" Margin="0,0,0,8"
+                Visibility="{Binding IsRecipesTab, Converter={StaticResource BoolToVisibility}}" />
+        <!-- 絞り込みの札．レシピのタブで，絞り込んでいるときだけ見える -->
+        <Border x:Name="FocusChip" DockPanel.Dock="Top" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource LineBrush}"
+                BorderThickness="1" CornerRadius="6" Padding="6,3,3,3" Margin="0,0,0,8" SnapsToDevicePixels="True">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsRecipesTab}" Value="True" />
+                                <Condition Binding="{Binding HasFocus}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <DockPanel>
+                <Button x:Name="ClearFocusButton" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="×"
+                        AutomationProperties.Name="{l:Text left.focus.clear}"
+                        ToolTip="{l:Text left.focus.clear}" Command="{Binding ClearFocusCommand}" Padding="6,0" Margin="6,0,0,0" />
+                <ContentControl DockPanel.Dock="Left" Style="{StaticResource IconBox}" Content="{Binding Focus.IconPath}"
+                                Width="18" Height="18" Margin="0,0,6,0" />
+                <TextBlock Text="{Binding Focus.Name}" ToolTip="{Binding Focus.Name}" TextTrimming="CharacterEllipsis"
+                           FontSize="12" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Hint}" FontSize="11" TextWrapping="Wrap" Margin="4,8,4,0"
+                   Foreground="{StaticResource MutedBrush}" />
+        <!-- 3 つの一覧を重ねて置き，いまのタブのものだけを見せる -->
+        <Grid>
+            <ItemsControl x:Name="RecipeRowsList" Style="{StaticResource LazyList}" ItemsSource="{Binding Rows}"
+                          ItemTemplate="{StaticResource Row}"
+                          Visibility="{Binding IsRecipesTab, Converter={StaticResource BoolToVisibility}}" />
+            <ItemsControl x:Name="ProductRowsList" Style="{StaticResource LazyList}" ItemsSource="{Binding ProductRows}"
+                          ItemTemplate="{StaticResource ProductItem}"
+                          Visibility="{Binding IsProductsTab, Converter={StaticResource BoolToVisibility}}" />
+            <ItemsControl x:Name="BuildingRowsList" Style="{StaticResource LazyList}" ItemsSource="{Binding BuildingRows}"
+                          ItemTemplate="{StaticResource BuildingItem}"
+                          Visibility="{Binding IsBuildingsTab, Converter={StaticResource BoolToVisibility}}" />
+            <TextBlock Text="{Binding EmptyText}" Margin="4,8" TextWrapping="Wrap" VerticalAlignment="Top"
+                       Foreground="{StaticResource MutedBrush}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+        </Grid>
+    </DockPanel>
+</UserControl>
