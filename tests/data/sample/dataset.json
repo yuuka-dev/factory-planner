@@ -1,0 +1,84 @@
+{
+  "formatVersion": 1,
+  "exportedAtUtc": "2026-01-01T00:00:00Z",
+  "game": { "name": "見本の工場", "version": "0.0.0" },
+  "languages": ["ja-JP", "en-US"],
+  "mods": [
+    { "id": "sample-base", "displayName": "Sample Base", "version": "1.0.0", "kind": "core" },
+    { "id": "sample-extra", "displayName": "Sample Extra", "version": "0.3.0", "kind": "thirdParty" }
+  ],
+  "products": [
+    { "id": "Sample_Ore", "names": { "ja-JP": "見本の鉱石", "en-US": "Sample ore" }, "kind": "loose", "mod": "sample-base", "icon": "Sample_Ore.png" },
+    { "id": "Sample_Fuel", "names": { "ja-JP": "見本の燃料", "en-US": "Sample fuel" }, "kind": "loose", "mod": "sample-base", "icon": "Sample_Fuel.png" },
+    { "id": "Sample_Melt", "names": { "ja-JP": "見本の溶湯", "en-US": "Sample melt" }, "kind": "molten", "mod": "sample-base", "icon": "Sample_Melt.png" },
+    { "id": "Sample_Dross", "names": { "ja-JP": "見本のかす", "en-US": "Sample dross" }, "kind": "loose", "mod": "sample-base", "icon": "Sample_Dross.png" },
+    { "id": "Sample_Fume", "names": { "ja-JP": "見本の煙", "en-US": "Sample fume" }, "kind": "fluid", "mod": "sample-base", "icon": "Sample_Fume.png" },
+    { "id": "Sample_Plate", "names": { "ja-JP": "見本の板", "en-US": "Sample plate" }, "kind": "countable", "mod": "sample-base", "icon": "Sample_Plate.png" },
+    { "id": "Sample_Part", "names": { "ja-JP": "見本の部品", "en-US": "Sample part" }, "kind": "countable", "mod": "sample-base", "icon": "Sample_Part.png" },
+    { "id": "Sample_Haze", "names": { "ja-JP": "見本のもや", "en-US": "Sample haze" }, "kind": "virtual", "mod": "sample-base", "icon": "Sample_Haze.png" },
+    { "id": "Sample_Water", "names": { "ja-JP": "見本の水", "en-US": "Sample water" }, "kind": "fluid", "mod": "sample-base", "icon": "Sample_Water.png" },
+    { "id": "Sample_Steam", "names": { "ja-JP": "見本の蒸気", "en-US": "Sample steam" }, "kind": "fluid", "mod": "sample-base", "icon": "Sample_Steam.png" },
+    { "id": "Sample_Torque", "names": { "ja-JP": "見本の回転力", "en-US": "Sample torque" }, "kind": "virtual", "mod": "sample-base", "icon": "Sample_Torque.png" },
+    { "id": "Sample_Gel", "names": { "ja-JP": "見本のゲル", "en-US": "Sample gel" }, "kind": "fluid", "mod": "sample-extra", "icon": "Sample_Gel.png" },
+    { "id": "Sample_Lump", "names": { "ja-JP": "見本のかたまり" }, "kind": "countable", "mod": "sample-extra", "icon": null }
+  ],
+  "buildings": [
+    { "id": "SampleSmelter", "names": { "ja-JP": "見本の炉", "en-US": "Sample smelter" }, "mod": "sample-base", "icon": "SampleSmelter.png", "isUnlocked": true, "workers": 6,
+      "recipes": [
+        { "id": "SampleSmeltOre", "isUnlocked": true, "durationTicks": 300, "destroyReason": "General", "electricityKw": 0, "generatedKw": 0,
+          "inputs": [ { "product": "Sample_Ore", "quantity": 12 }, { "product": "Sample_Fuel", "quantity": 3 } ],
+          "outputs": [ { "product": "Sample_Melt", "quantity": 9 }, { "product": "Sample_Dross", "quantity": 3 }, { "product": "Sample_Fume", "quantity": 6 } ] },
+        { "id": "SampleSmeltOreRich", "isUnlocked": false, "durationTicks": 200, "destroyReason": "General", "electricityKw": 0, "generatedKw": 0,
+          "inputs": [ { "product": "Sample_Ore", "quantity": 9 }, { "product": "Sample_Fuel", "quantity": 4 } ],
+          "outputs": [ { "product": "Sample_Melt", "quantity": 10 }, { "product": "Sample_Fume", "quantity": 5 } ] }
+      ] },
+    { "id": "SampleCaster", "names": { "ja-JP": "見本の鋳型", "en-US": "Sample caster" }, "mod": "sample-base", "icon": "SampleCaster.png", "isUnlocked": true, "workers": 2,
+      "recipes": [
+        { "id": "SampleCastPlate", "isUnlocked": true, "durationTicks": 400, "destroyReason": "General", "electricityKw": 40, "generatedKw": 0,
+          "inputs": [ { "product": "Sample_Melt", "quantity": 8 } ],
+          "outputs": [ { "product": "Sample_Plate", "quantity": 8 } ] }
+      ] },
+    { "id": "SampleBench", "names": { "ja-JP": "見本の作業台", "en-US": "Sample bench" }, "mod": "sample-base", "icon": "SampleBench.png", "isUnlocked": true, "workers": 4,
+      "recipes": [
+        { "id": "SamplePartFromPlate", "isUnlocked": true, "durationTicks": 700, "destroyReason": "General", "electricityKw": 60, "generatedKw": 0,
+          "inputs": [ { "product": "Sample_Plate", "quantity": 5 } ],
+          "outputs": [ { "product": "Sample_Part", "quantity": 3 } ] }
+      ] },
+    { "id": "SampleVent", "names": { "ja-JP": "見本の排気口", "en-US": "Sample vent" }, "mod": "sample-base", "icon": "SampleVent.png", "isUnlocked": true, "workers": 0,
+      "recipes": [
+        { "id": "SampleVentFume", "isUnlocked": true, "durationTicks": 200, "destroyReason": "DumpedOnTerrain", "electricityKw": 0, "generatedKw": 0,
+          "inputs": [ { "product": "Sample_Fume", "quantity": 15 } ],
+          "outputs": [ { "product": "Sample_Haze", "quantity": 5 } ] }
+      ] },
+    { "id": "SampleBoiler", "names": { "ja-JP": "見本のボイラー", "en-US": "Sample boiler" }, "mod": "sample-base", "icon": "SampleBoiler.png", "isUnlocked": true, "workers": 3,
+      "recipes": [
+        { "id": "SampleBoil", "isUnlocked": true, "durationTicks": 100, "destroyReason": "General", "electricityKw": 0, "generatedKw": 0,
+          "inputs": [ { "product": "Sample_Water", "quantity": 4 }, { "product": "Sample_Fuel", "quantity": 1 } ],
+          "outputs": [ { "product": "Sample_Steam", "quantity": 4 } ] }
+      ] },
+    { "id": "SampleTurbine", "names": { "ja-JP": "見本のタービン", "en-US": "Sample turbine" }, "mod": "sample-base", "icon": "SampleTurbine.png", "isUnlocked": true, "workers": 1,
+      "recipes": [
+        { "id": "SampleSpin", "isUnlocked": true, "durationTicks": 100, "destroyReason": "General", "electricityKw": 0, "generatedKw": 0,
+          "inputs": [ { "product": "Sample_Steam", "quantity": 4 } ],
+          "outputs": [ { "product": "Sample_Torque", "quantity": 500, "isRate": true } ] }
+      ] },
+    { "id": "SampleDynamo", "names": { "ja-JP": "見本の発電機", "en-US": "Sample dynamo" }, "mod": "sample-base", "icon": "SampleDynamo.png", "isUnlocked": true, "workers": 1,
+      "recipes": [
+        { "id": "SampleGenerate", "isUnlocked": true, "durationTicks": 100, "destroyReason": "General", "electricityKw": 0, "generatedKw": 450,
+          "inputs": [ { "product": "Sample_Torque", "quantity": 500, "isRate": true } ],
+          "outputs": [] }
+      ] },
+    { "id": "SampleMixer", "names": { "ja-JP": "見本のかくはん機", "en-US": "Sample mixer" }, "mod": "sample-extra", "icon": null, "isUnlocked": true, "workers": 2,
+      "recipes": [
+        { "id": "SampleMixGel", "isUnlocked": true, "durationTicks": 240, "destroyReason": "General", "electricityKw": 25, "generatedKw": 0,
+          "inputs": [ { "product": "Sample_Water", "quantity": 10 }, { "product": "Sample_Ore", "quantity": 2 } ],
+          "outputs": [ { "product": "Sample_Gel", "quantity": 6 }, { "product": "Sample_Lump", "quantity": null } ] }
+      ] },
+    { "id": "SampleLab", "names": { "ja-JP": "見本の研究棟", "en-US": "Sample lab" }, "mod": "sample-extra", "icon": "SampleLab.png", "isUnlocked": false, "workers": 5,
+      "recipes": [
+        { "id": "SampleRefinePart", "isUnlocked": false, "durationTicks": 600, "destroyReason": "General", "electricityKw": 120, "generatedKw": 0,
+          "inputs": [ { "product": "Sample_Part", "quantity": 2 }, { "product": "Sample_Gel", "quantity": 1 } ],
+          "outputs": [ { "product": "Sample_Plate", "quantity": 1 } ] }
+      ] }
+  ]
+}

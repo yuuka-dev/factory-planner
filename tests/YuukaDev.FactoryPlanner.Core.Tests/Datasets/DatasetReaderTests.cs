@@ -1,0 +1,583 @@
+using System.Text;
+
+namespace YuukaDev.FactoryPlanner.Core.Tests;
+
+public class DatasetReaderTests
+{
+    private const string Minimal = """{ "formatVersion": 1, "game": { "name": "G", "version": "1.2" } }""";
+
+    // 全部の項目が入った建物を 1 つ持つデータ
+    private const string Full = """
+        { "formatVersion": 1, "exportedAtUtc": "2026-12-27T13:27:00Z", "game": { "name": "G", "version": "0.8.9" }, "languages": ["ja-JP", "en-US"],
+          "mods": [ { "id": "m1", "displayName": "Mod One", "version": "1.2.0", "kind": "thirdParty" } ],
+          "products": [ { "id": "P1", "names": { "ja-JP": "製品一", "en-US": "Product one" }, "kind": "countable", "mod": "m1", "icon": "P1.png" } ],
+          "buildings": [ { "id": "B1", "names": { "ja-JP": "建物一", "en-US": "Building one" }, "mod": "m1", "icon": "B1.png", "isUnlocked": true, "workers": 8,
+            "recipes": [ { "id": "R1", "names": { "ja-JP": "レシピ一" }, "isUnlocked": false, "durationTicks": 200, "destroyReason": "DumpedOnTerrain", "electricityKw": 40, "generatedKw": 2.5,
+              "inputs": [ { "product": "P1", "quantity": 10 }, { "product": "P2", "quantity": 500, "isRate": true } ],
+              "outputs": [ { "product": "P3", "quantity": 0.5 } ] } ] } ] }
+        """;
+
+    // 最小の JSON でも，版とゲームの名前と版が読め，ほかは空になる
+    [Fact]
+    public void Parse_Minimal_ReadsHeader()
+    {
+        var dataset = DatasetReader.Parse(Minimal);
+
+        Assert.Equal("G", dataset.GameName);
+        Assert.Equal("1.2", dataset.GameVersion);
+        Assert.Equal(1, dataset.FormatVersion);
+        Assert.Null(dataset.ExportedAtUtc);
+        Assert.Empty(dataset.Mods);
+        Assert.Empty(dataset.Products);
+        Assert.Empty(dataset.Buildings);
+        Assert.Empty(dataset.Languages);
+        Assert.Empty(dataset.Warnings);
+        Assert.Null(dataset.FolderPath);
+    }
+
+    // JSON として読めない，根がオブジェクトでない，版が無い・整数でないものは Broken
+    [Theory]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("[]")]
+    [InlineData("""{ "game": {} }""")]
+    [InlineData("""{ "formatVersion": "1" }""")]
+    [InlineData("""{ "formatVersion": 1.5 }""")]
+    public void Parse_Broken_Throws(string json)
+    {
+        var exception = Assert.Throws<DatasetException>(() => DatasetReader.Parse(json));
+        Assert.Equal(DatasetError.Broken, exception.Error);
+    }
+
+    // 版が 1 より小さければ TooOld，大きければ TooNew
+    [Theory]
+    [InlineData(0, DatasetError.TooOld)]
+    [InlineData(-1, DatasetError.TooOld)]
+    [InlineData(2, DatasetError.TooNew)]
+    public void Parse_OtherVersions_Throw(int version, DatasetError expected)
+    {
+        var exception = Assert.Throws<DatasetException>(() => DatasetReader.Parse($$"""{ "formatVersion": {{version}} }"""));
+        Assert.Equal(expected, exception.Error);
+    }
+
+    // 全部の項目が読める
+    [Fact]
+    public void Parse_FullBuilding_ReadsEveryField() => AssertFull(DatasetReader.Parse(Full));
+
+    // 知らない項目は，どの階層にあっても無視する
+    [Fact]
+    public void Parse_IgnoresUnknownProperties()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "future": { "a": [1, 2] }, "formatVersion": 1, "exportedAtUtc": "2026-12-27T13:27:00Z", "game": { "name": "G", "version": "0.8.9" }, "languages": ["ja-JP", "en-US"],
+              "mods": [ { "id": "m1", "displayName": "Mod One", "version": "1.2.0", "kind": "thirdParty" } ],
+              "products": [ { "id": "P1", "names": { "ja-JP": "製品一", "en-US": "Product one" }, "kind": "countable", "mod": "m1", "icon": "P1.png" } ],
+              "buildings": [ { "future": { "a": [1, 2] }, "id": "B1", "names": { "ja-JP": "建物一", "en-US": "Building one" }, "mod": "m1", "icon": "B1.png", "isUnlocked": true, "workers": 8,
+                "recipes": [ { "future": { "a": [1, 2] }, "id": "R1", "names": { "ja-JP": "レシピ一" }, "isUnlocked": false, "durationTicks": 200, "destroyReason": "DumpedOnTerrain", "electricityKw": 40, "generatedKw": 2.5,
+                  "inputs": [ { "future": { "a": [1, 2] }, "product": "P1", "quantity": 10 }, { "future": { "a": [1, 2] }, "product": "P2", "quantity": 500, "isRate": true } ],
+                  "outputs": [ { "future": { "a": [1, 2] }, "product": "P3", "quantity": 0.5 } ] } ] } ] }
+            """);
+
+        AssertFull(dataset);
+        Assert.Empty(dataset.Warnings);
+    }
+
+    // 無くてもよい項目が無ければ「不明」（null や空）になる
+    [Fact]
+    public void Parse_MissingOptionalFields_AreUnknown()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1, "buildings": [ { "id": "B", "recipes": [ { "id": "R", "durationTicks": 100 } ] } ] }
+            """);
+
+        var building = Assert.Single(dataset.Buildings);
+        Assert.Null(building.IsUnlocked);
+        Assert.Null(building.Workers);
+        Assert.Null(building.ModId);
+        Assert.Null(building.Icon);
+        Assert.Empty(building.Names.ByLanguage);
+
+        var recipe = Assert.Single(building.Recipes);
+        Assert.Null(recipe.IsUnlocked);
+        Assert.Null(recipe.DestroyReason);
+        Assert.Null(recipe.ElectricityKw);
+        Assert.Null(recipe.GeneratedKw);
+        Assert.False(recipe.IsDisposal);
+        Assert.Empty(recipe.Inputs);
+        Assert.Empty(recipe.Outputs);
+        Assert.Empty(dataset.Warnings);
+    }
+
+    // 量が null か，項目が無ければ，量は決まっていない
+    [Fact]
+    public void Parse_NullOrMissingQuantity_IsUnknown()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1, "buildings": [ { "id": "B", "recipes": [ { "id": "R", "durationTicks": 100,
+              "outputs": [ { "product": "P", "quantity": null }, { "product": "Q" } ] } ] } ] }
+            """);
+
+        var recipe = Assert.Single(Assert.Single(dataset.Buildings).Recipes);
+        Assert.Equal([new RecipeItem("P", null, false), new RecipeItem("Q", null, false)], recipe.Outputs);
+    }
+
+    // 型の違う値や，表せない数は「無い」と同じ扱いで，例外にならない
+    [Fact]
+    public void Parse_WrongTypes_AreTreatedAsMissing()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1,
+              "products": [ { "id": 5 } ],
+              "buildings": [ { "id": "B", "isUnlocked": "yes", "workers": 1.5, "recipes": [ { "id": "R", "durationTicks": 100, "electricityKw": "40",
+                "outputs": [ { "product": "P", "quantity": "10" }, { "product": "Q", "quantity": 1e400 } ] } ] } ] }
+            """);
+
+        var building = Assert.Single(dataset.Buildings);
+        Assert.Null(building.IsUnlocked);
+        Assert.Null(building.Workers);
+        var recipe = Assert.Single(building.Recipes);
+        Assert.Null(recipe.ElectricityKw);
+        Assert.Equal([new RecipeItem("P", null, false), new RecipeItem("Q", null, false)], recipe.Outputs);
+        Assert.Empty(dataset.Products);
+        Assert.Single(dataset.Warnings);
+    }
+
+    // 所要時間が無い・0 以下のレシピは読み飛ばして，レシピの ID を警告に残す（0 で割らない）
+    [Fact]
+    public void Parse_RecipeWithNonPositiveDuration_IsSkippedWithWarning()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1, "buildings": [ { "id": "B", "recipes": [
+              { "id": "R0", "durationTicks": 0 },
+              { "id": "Rneg", "durationTicks": -5 },
+              { "id": "Rnone" },
+              { "id": "Rok", "durationTicks": 100 } ] } ] }
+            """);
+
+        Assert.Equal("Rok", Assert.Single(Assert.Single(dataset.Buildings).Recipes).Id);
+        Assert.Equal(3, dataset.Warnings.Length);
+        Assert.Contains(dataset.Warnings, warning => warning.Contains("R0"));
+        Assert.Contains(dataset.Warnings, warning => warning.Contains("Rneg"));
+        Assert.Contains(dataset.Warnings, warning => warning.Contains("Rnone"));
+    }
+
+    // 量が負の入出力を持つレシピは，丸ごと読み飛ばす
+    [Fact]
+    public void Parse_NegativeQuantity_SkipsRecipeWithWarning()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1, "buildings": [ { "id": "B", "recipes": [
+              { "id": "Rbad", "durationTicks": 100, "inputs": [ { "product": "P", "quantity": -1 } ] },
+              { "id": "Rok", "durationTicks": 100, "inputs": [ { "product": "P", "quantity": 1 } ] } ] } ] }
+            """);
+
+        Assert.Equal("Rok", Assert.Single(Assert.Single(dataset.Buildings).Recipes).Id);
+        Assert.Contains("Rbad", Assert.Single(dataset.Warnings));
+    }
+
+    // 出力の量が負のレシピも，丸ごと読み飛ばす
+    [Fact]
+    public void Parse_NegativeOutputQuantity_SkipsRecipeWithWarning()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1, "buildings": [ { "id": "B", "recipes": [
+              { "id": "Rbad", "durationTicks": 100, "outputs": [ { "product": "P", "quantity": -1 } ] },
+              { "id": "Rok", "durationTicks": 100, "outputs": [ { "product": "P", "quantity": 1 } ] } ] } ] }
+            """);
+
+        Assert.Equal("Rok", Assert.Single(Assert.Single(dataset.Buildings).Recipes).Id);
+        Assert.Contains("Rbad", Assert.Single(dataset.Warnings));
+    }
+
+    // ID の無いもの（入出力は製品の ID が無いもの）は，その 1 件だけを読み飛ばす
+    [Fact]
+    public void Parse_EntriesWithoutId_AreSkippedWithWarning()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1,
+              "mods": [ { "displayName": "No id" }, { "id": "m" } ],
+              "products": [ { "kind": "loose" }, { "id": "P" } ],
+              "buildings": [
+                { "recipes": [ { "id": "InNoId", "durationTicks": 100 } ] },
+                { "id": "B", "recipes": [
+                  { "durationTicks": 100 },
+                  { "id": "R", "durationTicks": 100, "inputs": [ { "quantity": 1 }, { "product": "P", "quantity": 2 } ] } ] } ] }
+            """);
+
+        Assert.Equal("m", Assert.Single(dataset.Mods).Id);
+        Assert.Equal("P", Assert.Single(dataset.Products).Id);
+        var building = Assert.Single(dataset.Buildings);
+        Assert.Equal("B", building.Id);
+        var recipe = Assert.Single(building.Recipes);
+        Assert.Equal("R", recipe.Id);
+        Assert.Equal([new RecipeItem("P", 2, false)], recipe.Inputs);
+        Assert.Equal(5, dataset.Warnings.Length);
+    }
+
+    // 同じ ID が 2 回出たら，最初の 1 件を残す
+    [Fact]
+    public void Parse_DuplicateIds_KeepFirst()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1,
+              "products": [ { "id": "P", "names": { "en-US": "first" } }, { "id": "P", "names": { "en-US": "second" } } ],
+              "buildings": [
+                { "id": "B", "workers": 1, "recipes": [ { "id": "R", "durationTicks": 100 }, { "id": "R", "durationTicks": 200 } ] },
+                { "id": "B", "workers": 2 } ] }
+            """);
+
+        Assert.Equal("first", Assert.Single(dataset.Products).Names.Resolve("en-US", "P"));
+        var building = Assert.Single(dataset.Buildings);
+        Assert.Equal(1, building.Workers);
+        Assert.Equal(100, Assert.Single(building.Recipes).DurationTicks);
+        Assert.Equal(3, dataset.Warnings.Length);
+    }
+
+    // kind の文字列を読む．知らない文字列や，無いときは Unknown（MOD と製品の両方に同じ文字列を入れる）
+    [Theory]
+    [InlineData("core", ModKind.Core, ProductKind.Unknown)]
+    [InlineData("dlc", ModKind.Dlc, ProductKind.Unknown)]
+    [InlineData("thirdParty", ModKind.ThirdParty, ProductKind.Unknown)]
+    [InlineData("countable", ModKind.Unknown, ProductKind.Countable)]
+    [InlineData("loose", ModKind.Unknown, ProductKind.Loose)]
+    [InlineData("fluid", ModKind.Unknown, ProductKind.Fluid)]
+    [InlineData("molten", ModKind.Unknown, ProductKind.Molten)]
+    [InlineData("virtual", ModKind.Unknown, ProductKind.Virtual)]
+    [InlineData("weird", ModKind.Unknown, ProductKind.Unknown)]
+    [InlineData(null, ModKind.Unknown, ProductKind.Unknown)]
+    public void Parse_Kinds(string? kind, ModKind expectedModKind, ProductKind expectedProductKind)
+    {
+        var property = kind is null ? "" : $", \"kind\": \"{kind}\"";
+        var dataset = DatasetReader.Parse($$"""
+            { "formatVersion": 1, "mods": [ { "id": "m"{{property}} } ], "products": [ { "id": "P"{{property}} } ] }
+            """);
+
+        Assert.Equal(expectedModKind, Assert.Single(dataset.Mods).Kind);
+        Assert.Equal(expectedProductKind, Assert.Single(dataset.Products).Kind);
+    }
+
+    // サードパーティの MOD だけを数える
+    [Fact]
+    public void Parse_ThirdPartyModCount_CountsOnlyThirdParty()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1, "mods": [
+              { "id": "a", "kind": "core" }, { "id": "b", "kind": "dlc" },
+              { "id": "c", "kind": "thirdParty" }, { "id": "d", "kind": "thirdParty" } ] }
+            """);
+
+        Assert.Equal(2, dataset.ThirdPartyModCount);
+    }
+
+    // 書き出した時刻は ISO 8601 の文字列．読めなければ null
+    [Theory]
+    [InlineData("2026-12-27T13:27:00Z", true)]
+    [InlineData("yesterday", false)]
+    public void Parse_ExportedAt(string text, bool isReadable)
+    {
+        var dataset = DatasetReader.Parse($$"""{ "formatVersion": 1, "exportedAtUtc": "{{text}}" }""");
+
+        DateTimeOffset? expected = isReadable ? new DateTimeOffset(2026, 12, 27, 13, 27, 0, TimeSpan.Zero) : null;
+        Assert.Equal(expected, dataset.ExportedAtUtc);
+    }
+
+    // ゲームの名前が無いときは，フォルダの名前．フォルダも無ければ空
+    [Fact]
+    public void Parse_GameNameMissing_UsesFolderName()
+    {
+        const string json = """{ "formatVersion": 1 }""";
+
+        Assert.Equal("MySave", DatasetReader.Parse(json, folderPath: @"C:\x\datasets\MySave").GameName);
+        Assert.Equal("", DatasetReader.Parse(json).GameName);
+    }
+
+    // ゲームの名前が空や空白だけのときも，フォルダの名前
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Parse_GameNameBlank_UsesFolderName(string name)
+    {
+        var json = $$"""{ "formatVersion": 1, "game": { "name": "{{name}}" } }""";
+
+        Assert.Equal("MySave", DatasetReader.Parse(json, folderPath: @"C:\x\datasets\MySave").GameName);
+    }
+
+    // 読んでいる間も書き出す側がファイルを置き換えられるように，削除の共有を許して開く
+    [Fact]
+    public void Read_SharesDelete_SoTheFileCanBeReplaced()
+    {
+        using var temp = new TempFolder();
+        var file = temp.File("dataset.json");
+        File.WriteAllText(file, """{"formatVersion":1}""");
+
+        // DeleteOnClose で開いている間は，ほかの開き方は FileShare.Delete を付けないと共有違反になる
+        using var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.DeleteOnClose);
+
+        Assert.Equal(1, DatasetReader.Read(temp.Path).FormatVersion);
+    }
+
+    // フォルダか dataset.json が無ければ NotFound
+    [Fact]
+    public void Read_MissingFolderOrFile_ThrowsNotFound()
+    {
+        using var temp = new TempFolder();
+
+        var noFolder = Assert.Throws<DatasetException>(() => DatasetReader.Read(temp.File("nothing")));
+        var noFile = Assert.Throws<DatasetException>(() => DatasetReader.Read(temp.Path));
+
+        Assert.Equal(DatasetError.NotFound, noFolder.Error);
+        Assert.Equal(DatasetError.NotFound, noFile.Error);
+    }
+
+    // BOM があってもなくても読める．読んだフォルダを絶対パスで持つ
+    [Fact]
+    public void Read_AcceptsUtf8WithAndWithoutBom()
+    {
+        using var temp = new TempFolder();
+        foreach (var hasBom in new[] { false, true })
+        {
+            var folder = temp.File(hasBom ? "bom" : "no-bom");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "dataset.json"), Minimal, new UTF8Encoding(hasBom));
+
+            var dataset = DatasetReader.Read(folder);
+
+            Assert.Equal("G", dataset.GameName);
+            Assert.Equal(folder, dataset.FolderPath);
+        }
+    }
+
+    // アイコンの場所は，ファイルがあるときだけ返す
+    [Fact]
+    public void ResolveIconPath_ReturnsExistingFilesOnly()
+    {
+        using var temp = new TempFolder();
+        var icon = PlaceDatasetWithIcon(temp, "a.png");
+        var dataset = DatasetReader.Read(temp.Path);
+
+        Assert.Equal(icon, dataset.ResolveIconPath("a.png"));
+        Assert.Null(dataset.ResolveIconPath("b.png"));
+        Assert.Null(dataset.ResolveIconPath(null));
+        Assert.Null(dataset.ResolveIconPath(""));
+        Assert.Null(DatasetReader.Parse(Minimal).ResolveIconPath("a.png"));
+    }
+
+    // 区切りや「..」などを含む名前は，指す先にファイルがあっても返さない
+    [Theory]
+    [InlineData("..\\secret.png")]
+    [InlineData("../secret.png")]
+    [InlineData("sub/a.png")]
+    [InlineData("sub\\a.png")]
+    [InlineData("C:\\Windows\\win.ini")]
+    [InlineData("..")]
+    [InlineData(".")]
+    public void ResolveIconPath_RejectsNamesThatAreNotPlainFileNames(string icon)
+    {
+        using var temp = new TempFolder();
+        Directory.CreateDirectory(temp.File(@"icons\sub"));
+        File.WriteAllBytes(temp.File("secret.png"), []);
+        File.WriteAllBytes(temp.File(@"icons\sub\a.png"), []);
+        File.WriteAllText(temp.File("dataset.json"), Minimal);
+
+        Assert.Null(DatasetReader.Read(temp.Path).ResolveIconPath(icon));
+    }
+
+    // 書き手（MOD が使う）の出力を読むと，入れた値がそのまま戻る
+    [Fact]
+    public void WriterOutput_IsReadBack()
+    {
+        var dto = new DatasetDto { ExportedAtUtc = "2026-12-27T13:27:00Z", GameName = "往復", GameVersion = "0.8.9" };
+        dto.Languages.Add("ja-JP");
+        dto.Languages.Add("en-US");
+        dto.Mods.Add(new ModDto { Id = "m1", DisplayName = "Mod One", Version = "1.0.0", Kind = DatasetFields.ModKindCore });
+        dto.Mods.Add(new ModDto { Id = "m2", DisplayName = "Mod \"Two\"", Version = "2.0.0", Kind = DatasetFields.ModKindThirdParty });
+
+        var ore = new ProductDto { Id = "P1", Kind = DatasetFields.ProductKindLoose, Mod = "m1", Icon = "P1.png" };
+        ore.Names["ja-JP"] = "製品一";
+        ore.Names["en-US"] = "Product one";
+        var force = new ProductDto { Id = "P2", Kind = DatasetFields.ProductKindVirtual, Mod = "m2", Icon = null };
+        force.Names["ja-JP"] = "製品二";
+        dto.Products.Add(ore);
+        dto.Products.Add(force);
+
+        var building = new BuildingDto { Id = "B", Mod = "m2", Icon = "B.png", IsUnlocked = true, Workers = 7 };
+        building.Names["ja-JP"] = "建物";
+        building.Names["en-US"] = "Building";
+        var disposal = new RecipeDto
+        {
+            Id = "R1", IsUnlocked = false, DurationTicks = 200, DestroyReason = DatasetFields.DestroyReasonDumpedOnTerrain,
+            ElectricityKw = 40m, GeneratedKw = 0m,
+        };
+        disposal.Names["ja-JP"] = "レシピ";
+        disposal.Inputs.Add(new RecipeItemDto { Product = "P2", Quantity = 500m, IsRate = true });
+        disposal.Outputs.Add(new RecipeItemDto { Product = "P1", Quantity = null });
+        var plain = new RecipeDto { Id = "R2", IsUnlocked = true, DurationTicks = 300, DestroyReason = "General", ElectricityKw = 0m, GeneratedKw = 12.5m };
+        plain.Inputs.Add(new RecipeItemDto { Product = "P1", Quantity = 2.5m });
+        plain.Outputs.Add(new RecipeItemDto { Product = "P2", Quantity = 4m });
+        building.Recipes.Add(disposal);
+        building.Recipes.Add(plain);
+        dto.Buildings.Add(building);
+
+        var dataset = DatasetReader.Parse(DatasetJsonWriter.Write(dto));
+
+        Assert.Empty(dataset.Warnings);
+        Assert.Equal(dto.FormatVersion, dataset.FormatVersion);
+        Assert.Equal(new DateTimeOffset(2026, 12, 27, 13, 27, 0, TimeSpan.Zero), dataset.ExportedAtUtc);
+        Assert.Equal("往復", dataset.GameName);
+        Assert.Equal("0.8.9", dataset.GameVersion);
+        Assert.Equal(["ja-JP", "en-US"], dataset.Languages);
+        Assert.Equal(
+            [new ModInfo("m1", "Mod One", "1.0.0", ModKind.Core), new ModInfo("m2", "Mod \"Two\"", "2.0.0", ModKind.ThirdParty)],
+            dataset.Mods);
+
+        Assert.Equal(2, dataset.Products.Length);
+        AssertProduct(ore, ProductKind.Loose, dataset.Products[0]);
+        AssertProduct(force, ProductKind.Virtual, dataset.Products[1]);
+
+        var actual = Assert.Single(dataset.Buildings);
+        Assert.Equal("B", actual.Id);
+        Assert.Equal(building.Names, actual.Names.ByLanguage);
+        Assert.Equal("m2", actual.ModId);
+        Assert.Equal("B.png", actual.Icon);
+        Assert.True(actual.IsUnlocked);
+        Assert.Equal(7, actual.Workers);
+        Assert.Equal(2, actual.Recipes.Length);
+        AssertRecipe(disposal, actual.Recipes[0]);
+        AssertRecipe(plain, actual.Recipes[1]);
+    }
+
+    // ID が空文字のもの（入出力は製品の ID が空文字のもの）も，「無い」と同じく読み飛ばす
+    [Fact]
+    public void Parse_EmptyIdOrProduct_IsSkippedWithWarning()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1,
+              "mods": [ { "id": "" } ],
+              "products": [ { "id": "" } ],
+              "buildings": [
+                { "id": "" },
+                { "id": "B", "recipes": [
+                  { "id": "", "durationTicks": 100 },
+                  { "id": "R", "durationTicks": 100, "inputs": [ { "product": "" } ], "outputs": [ { "product": "" } ] } ] } ] }
+            """);
+
+        Assert.Empty(dataset.Mods);
+        Assert.Empty(dataset.Products);
+        var recipe = Assert.Single(Assert.Single(dataset.Buildings).Recipes);
+        Assert.Empty(recipe.Inputs);
+        Assert.Empty(recipe.Outputs);
+        Assert.Equal(6, dataset.Warnings.Length);
+    }
+
+    // names の中の，文字列でない値は無視する（names そのものがオブジェクトでなければ，名前は空）
+    [Fact]
+    public void Parse_NonStringNames_AreIgnored()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1, "products": [
+              { "id": "P", "names": { "ja-JP": 1, "en-US": "Iron", "fr-FR": null } },
+              { "id": "Q", "names": "Iron" } ] }
+            """);
+
+        Assert.Equal(["en-US"], dataset.Products[0].Names.ByLanguage.Keys);
+        Assert.Empty(dataset.Products[1].Names.ByLanguage);
+        Assert.Empty(dataset.Warnings);
+    }
+
+    // 片方だけのサロゲートの \u 書きは文字にできないので，壊れたデータとして扱う（ほかの例外で落ちない）
+    [Theory]
+    [InlineData("""{ "formatVersion": 1, "game": { "name": "\uD800" } }""")]
+    [InlineData("""{ "formatVersion": 1, "products": [ { "id": "\uDC00" } ] }""")]
+    public void Parse_LoneSurrogate_ThrowsBroken(string json)
+    {
+        var exception = Assert.Throws<DatasetException>(() => DatasetReader.Parse(json));
+        Assert.Equal(DatasetError.Broken, exception.Error);
+    }
+
+    // 「:」を含む名前は返さない（代替データストリームの書き方は，ファイルがあると見なされる）
+    [Fact]
+    public void ResolveIconPath_RejectsColonEvenIfTheFileExists()
+    {
+        using var temp = new TempFolder();
+        var icon = PlaceDatasetWithIcon(temp, "a.png");
+
+        Assert.True(File.Exists(icon + "::$DATA"));   // 前提: この書き方でも「ある」になる
+        Assert.Null(DatasetReader.Read(temp.Path).ResolveIconPath("a.png::$DATA"));
+    }
+
+    // 最小の dataset.json と，icons の中の空のファイルを置き，そのファイルの場所を返す
+    private static string PlaceDatasetWithIcon(TempFolder temp, string iconName)
+    {
+        File.WriteAllText(temp.File("dataset.json"), Minimal);
+        Directory.CreateDirectory(temp.File("icons"));
+        var icon = Path.Combine(temp.Path, "icons", iconName);
+        File.WriteAllBytes(icon, []);
+        return icon;
+    }
+
+    private static void AssertFull(Dataset dataset)
+    {
+        Assert.Equal(1, dataset.FormatVersion);
+        Assert.Equal(new DateTimeOffset(2026, 12, 27, 13, 27, 0, TimeSpan.Zero), dataset.ExportedAtUtc);
+        Assert.Equal("G", dataset.GameName);
+        Assert.Equal("0.8.9", dataset.GameVersion);
+        Assert.Equal(["ja-JP", "en-US"], dataset.Languages);
+        Assert.Equal(new ModInfo("m1", "Mod One", "1.2.0", ModKind.ThirdParty), Assert.Single(dataset.Mods));
+
+        var product = Assert.Single(dataset.Products);
+        Assert.Equal("P1", product.Id);
+        Assert.Equal(ProductKind.Countable, product.Kind);
+        Assert.Equal("m1", product.ModId);
+        Assert.Equal("P1.png", product.Icon);
+        Assert.Equal("製品一", product.Names.Resolve("ja-JP", "P1"));
+
+        var building = Assert.Single(dataset.Buildings);
+        Assert.Equal("B1", building.Id);
+        Assert.True(building.IsUnlocked);
+        Assert.Equal(8, building.Workers);
+        Assert.Equal("B1.png", building.Icon);
+
+        var recipe = Assert.Single(building.Recipes);
+        Assert.Equal("R1", recipe.Id);
+        Assert.False(recipe.IsUnlocked);
+        Assert.Equal(200, recipe.DurationTicks);
+        Assert.True(recipe.IsDisposal);
+        Assert.Equal((Rational)40, recipe.ElectricityKw);
+        Assert.Equal(new Rational(5, 2), recipe.GeneratedKw);
+        Assert.Equal("レシピ一", recipe.Names.Resolve("en-US", "R1"));
+        Assert.Equal([new RecipeItem("P1", 10, false), new RecipeItem("P2", 500, true)], recipe.Inputs);
+        Assert.Equal([new RecipeItem("P3", new Rational(1, 2), false)], recipe.Outputs);
+
+        Assert.Same(product, dataset.FindProduct("P1"));
+        Assert.Same(building, dataset.FindBuilding("B1"));
+        Assert.Same(recipe, building.FindRecipe("R1"));
+        Assert.Null(dataset.FindProduct("none"));
+        Assert.Null(dataset.FindBuilding("none"));
+        Assert.Null(building.FindRecipe("none"));
+    }
+
+    private static void AssertProduct(ProductDto expected, ProductKind expectedKind, Product actual)
+    {
+        Assert.Equal(expected.Id, actual.Id);
+        Assert.Equal(expected.Names, actual.Names.ByLanguage);
+        Assert.Equal(expectedKind, actual.Kind);
+        Assert.Equal(expected.Mod, actual.ModId);
+        Assert.Equal(expected.Icon, actual.Icon);
+    }
+
+    private static void AssertRecipe(RecipeDto expected, Recipe actual)
+    {
+        Assert.Equal(expected.Id, actual.Id);
+        Assert.Equal(expected.Names, actual.Names.ByLanguage);
+        Assert.Equal(expected.IsUnlocked, actual.IsUnlocked);
+        Assert.Equal(expected.DurationTicks, actual.DurationTicks);
+        Assert.Equal(expected.DestroyReason, actual.DestroyReason);
+        Assert.Equal(Rational.FromDecimal(expected.ElectricityKw), actual.ElectricityKw);
+        Assert.Equal(Rational.FromDecimal(expected.GeneratedKw), actual.GeneratedKw);
+        Assert.Equal(expected.Inputs.Select(ToItem), actual.Inputs);
+        Assert.Equal(expected.Outputs.Select(ToItem), actual.Outputs);
+    }
+
+    private static RecipeItem ToItem(RecipeItemDto item) =>
+        new(item.Product, item.Quantity is { } quantity ? Rational.FromDecimal(quantity) : null, item.IsRate);
+}

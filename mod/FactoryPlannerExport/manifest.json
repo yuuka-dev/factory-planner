@@ -1,0 +1,12 @@
+{
+  "id": "FactoryPlannerExport",
+  "version": "0.1.0",
+  "min_game_version": "0.8.9",
+  "display_name": "Factory Planner Export",
+  "description_short": "いまのゲームの建物・レシピ・製品を，Factory Planner が読むファイルに書き出します．ゲームの状態は変えず，外部へは通信しません．",
+  "authors": "yuuka-dev",
+  "primary_dlls": [ "FactoryPlannerExport.dll" ],
+  "non_locking_dll_load": true,
+  "can_add_to_saved_game": true,
+  "can_remove_from_saved_game": true
+}

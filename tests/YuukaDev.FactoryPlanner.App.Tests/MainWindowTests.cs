@@ -1,0 +1,779 @@
+using System.Runtime.InteropServices;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using YuukaDev.FactoryPlanner.App.Localization;
+using YuukaDev.FactoryPlanner.App.Services;
+using YuukaDev.FactoryPlanner.App.Shell;
+using YuukaDev.FactoryPlanner.App.State;
+using YuukaDev.FactoryPlanner.App.Views;
+
+namespace YuukaDev.FactoryPlanner.App.Tests;
+
+/// <summary>
+/// 窓の全体のテスト．裏側は一時フォルダの根で本物を組み，窓は <see cref="FakeDialogs"/> が受ける．
+/// 出すときは，画面の外に出し，前に出さない（作者が同じ PC を使っている）．
+/// </summary>
+public sealed class MainWindowTests
+{
+    private sealed class Fixture : IDisposable
+    {
+        private MainWindow? _window;
+
+        public Fixture(bool withDataset)
+        {
+            Paths = new AppPaths(Temp.Path);
+            Log = new AppLog(Paths);
+            Settings = new SettingsStore(Paths, Log);
+            Settings.Save(new AppSettings("ja", null, [], null));
+            if (withDataset)
+            {
+                SampleData.CopyTo(Paths.DatasetsRoot, "A-factory");
+            }
+
+            ViewModel = new MainViewModel(new PlannerState(Loc.Instance), new DatasetLibrary(Paths, Log), Settings,
+                IconCache.Shared, Log, Dialogs);
+        }
+
+        public TempFolder Temp { get; } = new();
+
+        public AppPaths Paths { get; }
+
+        public AppLog Log { get; }
+
+        public SettingsStore Settings { get; }
+
+        public FakeDialogs Dialogs { get; } = new();
+
+        public MainViewModel ViewModel { get; }
+
+        public MainWindow Window => _window ??= new MainWindow(ViewModel);
+
+        // 画面の外に，前に出さずに出す（XAML の既定は画面の中央なので，位置の決め方も変える）
+        public MainWindow Show(double width = 1280, double height = 760)
+        {
+            var window = Window;
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = -32000;
+            window.Top = -32000;
+            window.ShowActivated = false;
+            window.ShowInTaskbar = false;
+            window.Width = width;
+            window.Height = height;
+            window.Show();
+            Flush();
+            return window;
+        }
+
+        public void Flush() => ViewHost.Flush(Window);
+
+        public EditorView Editor => VisualTree.Descendants<EditorView>(Window).Single();
+
+        public void Dispose()
+        {
+            if (_window is not null)
+            {
+                // 未保存の確認で閉じられないことが無いように，捨てる答えにして閉じる
+                Dialogs.NextSaveChoice = SaveChoice.Discard;
+                Mouse.Capture(null);
+                _window.Close();
+            }
+
+            Temp.Dispose();
+        }
+    }
+
+    private static void Run(Action<Fixture> body, bool withDataset = true) => Sta.Run(() =>
+    {
+        Loc.Instance.Language = UiLanguage.Japanese;
+        try
+        {
+            using var fixture = new Fixture(withDataset);
+            body(fixture);
+        }
+        finally
+        {
+            Loc.Instance.Language = UiLanguage.Japanese;
+        }
+    });
+
+    // ----- 作る・出す -----
+
+    // 窓は，Application なしでも作れる（見せはしない）．
+    [Fact]
+    public void Window_CanBeCreated()
+    {
+        Run(fixture => Assert.Equal("無題 — Factory Planner", fixture.Window.Title));
+    }
+
+    // 見本のデータ（dataset.json と，アイコン 19 個）が，EXE に入っている．
+    [Fact]
+    public void Sample_IsEmbedded()
+    {
+        var names = typeof(MainWindow).Assembly.GetManifestResourceNames();
+
+        Assert.Contains("sample/dataset.json", names);
+        Assert.Equal(19, names.Count(name => name.StartsWith("sample/icons", StringComparison.Ordinal)));
+    }
+
+    // 計画 P を出して，結び付けの失敗が無い．3 つの画面が 1 つずつある．
+    [Fact]
+    public void PlanP_Renders_WithoutBindingErrors()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            fixture.ViewModel.State.Apply(ViewPlans.P().Plan);
+            var window = fixture.Show();
+
+            Assert.Empty(watch.Messages);
+            Assert.Single(VisualTree.Descendants<EditorView>(window));
+            Assert.Single(VisualTree.Descendants<RecipeListView>(window));
+            Assert.Single(VisualTree.Descendants<BalanceView>(window));
+            WindowShot.Save((FrameworkElement)window.Content, "main-plan-p");
+        });
+    }
+
+    // 題は裏側に合わせる（未保存の印）．
+    [Fact]
+    public void Title_FollowsViewModel()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            AddBox(fixture.ViewModel);
+            fixture.Flush();
+
+            Assert.Equal("無題* — Factory Planner", window.Title);
+        });
+    }
+
+    // ----- 案内 -----
+
+    // データが無ければ，入れ方の案内を出す．
+    [Fact]
+    public void NoDataset_ShowsGuide()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            Assert.True(VisualTree.Descendants<EmptyStateView>(window).Single().IsVisible);
+            var texts = VisibleTexts(window);
+            Assert.Contains("データがありません", texts);
+            Assert.Contains("見本のデータで試す", texts);
+            Assert.Empty(watch.Messages);
+            WindowShot.Save((FrameworkElement)window.Content, "main-empty");
+        }, withDataset: false);
+    }
+
+    // 見本を使うと案内が消え，上の一覧に［見本］が出る．
+    [Fact]
+    public void Guide_HidesAfterUsingSample()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            fixture.ViewModel.UseSampleCommand.Execute(null);
+            fixture.Flush();
+
+            Assert.False(VisualTree.Descendants<EmptyStateView>(window).Single().IsVisible);
+            Assert.Contains(VisibleTexts(window.DatasetList), text => text.Contains("［見本］", StringComparison.Ordinal));
+        }, withDataset: false);
+    }
+
+    // ----- データの一覧 -----
+
+    // 使えないデータは，一覧で押せない．
+    [Fact]
+    public void DatasetCombo_DisablesUnusableItems()
+    {
+        Run(fixture =>
+        {
+            AddBrokenDataset(fixture);
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            var usable = fixture.ViewModel.Datasets.Single(option => option.Choice.IsUsable);
+            var broken = fixture.ViewModel.Datasets.Single(option => !option.Choice.IsUsable);
+
+            Assert.True(Item(window, usable).IsEnabled);
+            Assert.False(Item(window, broken).IsEnabled);
+        });
+
+        // 一覧を開かずに（開くと画面に出る），項目の見た目を 1 件ずつ当てる
+        static ComboBoxItem Item(MainWindow window, DatasetOption option) =>
+            new() { DataContext = option, Style = window.DatasetList.ItemContainerStyle };
+    }
+
+    // 裏側が受け付けなかった選択は，前の項目に戻る．
+    [Fact]
+    public void DatasetCombo_ResyncsWhenSelectionIsRejected()
+    {
+        Run(fixture =>
+        {
+            AddBrokenDataset(fixture);
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var before = window.DatasetList.SelectedItem;
+            Assert.NotNull(before);
+
+            window.DatasetList.SelectedItem = fixture.ViewModel.Datasets.Single(option => !option.Choice.IsUsable);
+            fixture.Flush();
+
+            Assert.Same(before, window.DatasetList.SelectedItem);
+            Assert.Same(before, fixture.ViewModel.SelectedDataset);
+        });
+    }
+
+    // 番号で選んだとき（一覧の中で選んだときに近い道）も，受け付けられなければ前の項目に戻る．
+    [Fact]
+    public void DatasetCombo_ResyncsAfterRejectedPick()
+    {
+        Run(fixture =>
+        {
+            AddBrokenDataset(fixture);
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var before = window.DatasetList.SelectedItem;
+            var broken = fixture.ViewModel.Datasets.Single(option => !option.Choice.IsUsable);
+
+            window.DatasetList.SelectedIndex = fixture.ViewModel.Datasets.IndexOf(broken);
+            fixture.Flush();
+
+            Assert.Same(before, window.DatasetList.SelectedItem);
+            Assert.Same(before, fixture.ViewModel.SelectedDataset);
+        });
+    }
+
+    // 読み直しても，一覧の選択は同じデータのまま．
+    [Fact]
+    public void Reload_KeepsComboSelection()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var folder = fixture.ViewModel.SelectedDataset!.Choice.FolderPath;
+
+            fixture.ViewModel.ReloadDatasetsCommand.Execute(null);
+            fixture.Flush();
+
+            var selected = Assert.IsType<DatasetOption>(window.DatasetList.SelectedItem);
+            Assert.Equal(folder, selected.Choice.FolderPath);
+            Assert.Same(fixture.ViewModel.SelectedDataset, selected);
+        });
+    }
+
+    // ----- 言語 -----
+
+    // 英語に切り替えると，全部の文字が英語になる．
+    [Fact]
+    public void English_SwitchesAllTexts()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            fixture.ViewModel.State.Apply(ViewPlans.P().Plan);
+            var window = fixture.Show();
+
+            fixture.ViewModel.SelectedLanguage = fixture.ViewModel.Languages.Single(option => option.Language == UiLanguage.English);
+            fixture.Flush();
+
+            var texts = VisibleTexts(window);
+            Assert.Contains("Balance", texts);
+            Assert.Contains("Unlocked only", texts);
+            Assert.Contains("Sample smelter", texts);
+            Assert.Contains(texts, text => text.Contains("File", StringComparison.Ordinal));
+            Assert.DoesNotContain("収支", texts);
+            Assert.Empty(watch.Messages);
+            WindowShot.Save((FrameworkElement)window.Content, "main-plan-p-en");
+        });
+    }
+
+    // ----- キー・メニュー・知らせ -----
+
+    // 窓のキーの割り当て．
+    [Fact]
+    public void KeyBindings_AreRegistered()
+    {
+        Run(fixture =>
+        {
+            var viewModel = fixture.ViewModel;
+            var bindings = fixture.Window.InputBindings.OfType<KeyBinding>()
+                .ToDictionary(binding => (binding.Key, binding.Modifiers), binding => binding.Command);
+
+            var control = ModifierKeys.Control;
+            var shift = ModifierKeys.Control | ModifierKeys.Shift;
+            Assert.Same(viewModel.UndoCommand, bindings[(Key.Z, control)]);
+            Assert.Same(viewModel.RedoCommand, bindings[(Key.Y, control)]);
+            Assert.Same(viewModel.RedoCommand, bindings[(Key.Z, shift)]);
+            Assert.Same(viewModel.SaveCommand, bindings[(Key.S, control)]);
+            Assert.Same(viewModel.SaveAsCommand, bindings[(Key.S, shift)]);
+            Assert.Same(viewModel.OpenCommand, bindings[(Key.O, control)]);
+            Assert.Same(viewModel.NewCommand, bindings[(Key.N, control)]);
+        });
+    }
+
+    // 「ファイル」の項目は，裏側の命令につながり，キーの表示がある．
+    [Fact]
+    public void FileMenu_ItemsRunTheCommands()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var viewModel = fixture.ViewModel;
+
+            var items = window.FileMenu.Items.OfType<MenuItem>().ToList();
+
+            Assert.Equal(5, items.Count);
+            Assert.Equal([viewModel.NewCommand, viewModel.OpenCommand, viewModel.SaveCommand, viewModel.SaveAsCommand],
+                items.Take(4).Select(item => item.Command));
+            Assert.Equal(["Ctrl+N", "Ctrl+O", "Ctrl+S", "Ctrl+Shift+S"], items.Take(4).Select(item => item.InputGestureText));
+            Assert.False(items[4].IsEnabled);
+        });
+    }
+
+    // 最近開いたファイルの項目を押すと，そのファイルを開く．
+    [Fact]
+    public void RecentFile_Click_OpensIt()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            AddBox(fixture.ViewModel);
+            var path = fixture.Temp.File("a.fplan");
+            fixture.Dialogs.NextSaveFile = path;
+            fixture.ViewModel.SaveCommand.Execute(null);
+            fixture.ViewModel.NewCommand.Execute(null);
+            Assert.Null(fixture.ViewModel.FilePath);
+            fixture.Flush();
+            Assert.True(window.RecentMenu.IsEnabled);
+
+            var recent = fixture.ViewModel.RecentFiles.Single();
+            var item = new MenuItem { DataContext = recent, Style = window.RecentMenu.ItemContainerStyle };
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+
+            Assert.Equal(path, fixture.ViewModel.FilePath);
+            Assert.Equal("a.fplan", item.Header);
+            Assert.Equal(path, item.ToolTip);
+        });
+    }
+
+    // 保存したら，下の欄に知らせる．
+    [Fact]
+    public void Notice_IsShown()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            fixture.Dialogs.NextSaveFile = fixture.Temp.File("a.fplan");
+            fixture.ViewModel.SaveCommand.Execute(null);
+            fixture.Flush();
+
+            Assert.Contains("保存しました: a.fplan", VisibleTexts(window));
+        });
+    }
+
+    // 窓の大きさを変えると，見えている範囲の大きさも裏側へ写る．
+    [Fact]
+    public void Resize_UpdatesTheViewportSize()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show(1000, 700);
+            var before = fixture.ViewModel.Editor.ViewportSize;
+
+            window.Width = 1300;
+            fixture.Flush();
+
+            Assert.Equal(before.Width + 300, fixture.ViewModel.Editor.ViewportSize.Width, 1.0);
+            Assert.Equal(before.Height, fixture.ViewModel.Editor.ViewportSize.Height, 1.0);
+        });
+    }
+
+    // ----- 窓の位置 -----
+
+    // 覚えた位置と大きさを当てる．
+    [Fact]
+    public void ApplyPlacement_UsesSavedBounds()
+    {
+        Run(fixture =>
+        {
+            var window = fixture.Window;
+
+            window.ApplyPlacement(new WindowPlacement(100, 80, 1200, 800, false), new Rect(0, 0, 1920, 1080));
+
+            Assert.Equal((100d, 80d, 1200d, 800d), (window.Left, window.Top, window.Width, window.Height));
+            Assert.Equal(WindowStartupLocation.Manual, window.WindowStartupLocation);
+        });
+    }
+
+    // 最大化していたら，最大化する．
+    [Fact]
+    public void ApplyPlacement_Maximized()
+    {
+        Run(fixture =>
+        {
+            var window = fixture.Window;
+
+            window.ApplyPlacement(new WindowPlacement(100, 80, 1200, 800, true), new Rect(0, 0, 1920, 1080));
+
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+        });
+    }
+
+    // 画面の外の位置と，覚えていないときは，既定のまま．
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ApplyPlacement_OffScreenOrNull_KeepsDefault(bool offScreen)
+    {
+        Run(fixture =>
+        {
+            var window = fixture.Window;
+
+            window.ApplyPlacement(offScreen ? new WindowPlacement(5000, 5000, 800, 600, false) : null,
+                new Rect(0, 0, 1920, 1080));
+
+            Assert.Equal(WindowStartupLocation.CenterScreen, window.WindowStartupLocation);
+            Assert.Equal((1400d, 860d), (window.Width, window.Height));
+        });
+    }
+
+    // いまの位置と大きさを読む．
+    [Fact]
+    public void CurrentPlacement_ReadsTheWindow()
+    {
+        Run(fixture =>
+        {
+            var placement = fixture.Show(1000, 600).CurrentPlacement();
+
+            Assert.Equal(1000, placement.Width);
+            Assert.Equal(600, placement.Height);
+            Assert.Equal(-32000, placement.Left);
+            Assert.False(placement.IsMaximized);
+        });
+    }
+
+    // 利用者が窓の端を引いて動かしても，いまの位置と大きさを読む．
+    [Fact]
+    public void CurrentPlacement_FollowsAWindowMovedOutsideTheApp()
+    {
+        Run(fixture =>
+        {
+            var window = fixture.Show(1000, 700);
+            var scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+            var handle = new WindowInteropHelper(window).Handle;
+
+            // Windows の側から動かして大きさを変える（画面の外のまま．前にも出さない）
+            Assert.True(SetWindowPos(handle, IntPtr.Zero, (int)(-31000 * scale), (int)(-31000 * scale),
+                (int)(1100 * scale), (int)(750 * scale), 0x0004 | 0x0010));
+            fixture.Flush();
+
+            var placement = window.CurrentPlacement();
+            Assert.Equal(-31000, placement.Left, 1.0);
+            Assert.Equal(-31000, placement.Top, 1.0);
+            Assert.Equal(1100, placement.Width, 1.0);
+            Assert.Equal(750, placement.Height, 1.0);
+        });
+    }
+
+    // ----- 閉じる -----
+
+    // 未保存で「取り消し」なら，閉じない．
+    [Fact]
+    public void Closing_Dirty_Cancel_KeepsTheWindowOpen()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            AddBox(fixture.ViewModel);
+            fixture.Dialogs.NextSaveChoice = SaveChoice.Cancel;
+
+            window.Close();
+
+            Assert.True(window.IsVisible);
+            Assert.Single(fixture.Dialogs.ConfirmSaveCalls);
+        });
+    }
+
+    // 変更が無ければ，そのまま閉じて，位置を覚える．
+    [Fact]
+    public void Closing_Clean_SavesPlacement()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            window.Close();
+
+            Assert.False(window.IsVisible);
+            Assert.Empty(fixture.Dialogs.ConfirmSaveCalls);
+            Assert.NotNull(new SettingsStore(fixture.Paths, fixture.Log).Load().Window);
+        });
+    }
+
+    // 台数を打っただけで閉じようとしても，確定してから未保存を聞く（打った値を黙って捨てない）．
+    [Fact]
+    public void Closing_WithTypedCount_CommitsAndAsks()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TypeCount(fixture, "5");
+            fixture.Dialogs.NextSaveChoice = SaveChoice.Cancel;
+
+            window.Close();
+
+            Assert.True(window.IsVisible);
+            Assert.Single(fixture.Dialogs.ConfirmSaveCalls);
+            Assert.Equal(5, Count(fixture));
+        });
+    }
+
+    // 別のアプリへ移ってから（窓にキーボードのフォーカスが無い）閉じても，打ちかけの台数を確定する．
+    [Fact]
+    public void Closing_AfterSwitchingAway_CommitsTheTypedCount()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TypeCount(fixture, "5");
+            Keyboard.ClearFocus();
+            Assert.Null(Keyboard.FocusedElement);
+            fixture.Dialogs.NextSaveChoice = SaveChoice.Cancel;
+
+            window.Close();
+
+            Assert.True(window.IsVisible);
+            Assert.Equal(5, Count(fixture));
+        });
+    }
+
+    // 「ファイル」のメニューへ移っても（別のフォーカスの範囲），打ちかけの台数を確定する．
+    [Fact]
+    public void FileMenuFocus_CommitsTheTypedCount()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TypeCount(fixture, "5");
+
+            Assert.True(window.FileMenu.Focus());
+            fixture.Flush();
+
+            Assert.Equal(5, Count(fixture));
+        });
+    }
+
+    // Windows の終了の前に聞かれる「未保存か」．変更が無ければ偽，箱を足したら真．
+    [Fact]
+    public void HasUnsavedChanges_FollowsThePlan()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            Assert.False(window.HasUnsavedChanges());
+
+            AddBox(fixture.ViewModel);
+
+            Assert.True(window.HasUnsavedChanges());
+            Assert.Empty(fixture.Dialogs.ConfirmSaveCalls);
+        });
+    }
+
+    // 打ちかけの台数だけでも，確定して「未保存」と答える（打った値を黙って失わない）．
+    [Fact]
+    public void HasUnsavedChanges_CommitsTheTypedCount()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TypeCount(fixture, "5");
+
+            Assert.True(window.HasUnsavedChanges());
+
+            Assert.Equal(5, Count(fixture));
+        });
+    }
+
+    // Ctrl+S・Ctrl+O・Ctrl+N の前に，打ちかけの台数を確定する（古い台数で保存しない）．
+    [Theory]
+    [InlineData(Key.S)]
+    [InlineData(Key.O)]
+    [InlineData(Key.N)]
+    public void FileShortcut_CommitsTheTypedCountFirst(Key key)
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            fixture.Show();
+            var box = TypeCount(fixture, "5");
+
+            // Ctrl を押したままのキーボードの代わり（実際の入力には触らない）
+            var args = new KeyEventArgs(new HeldKeys(Key.LeftCtrl), PresentationSource.FromVisual(box)!, 0, key)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+            };
+            box.RaiseEvent(args);
+
+            Assert.Equal(5, Count(fixture));
+            Assert.False(args.Handled);
+        });
+    }
+
+    // ----- 欄の外を押す -----
+
+    // 編集面の外の，フォーカスを取らない所（収支の文字，下の知らせ，上の帯）を押しても，打ちかけの台数を確定する．
+    // 編集面の空いた所（これまでどおり，編集面が受け持つ）も確かめる．
+    [Theory]
+    [InlineData("balance")]
+    [InlineData("notice")]
+    [InlineData("bar")]
+    [InlineData("canvas")]
+    public void PressElsewhere_CommitsTheTypedCount(string place)
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var box = TypeCount(fixture, "5");
+
+            Press(Place(window, place));
+            fixture.Flush();
+
+            Assert.Equal(5, Count(fixture));
+            Assert.NotSame(box, Keyboard.FocusedElement);
+        });
+    }
+
+    // 欄の中と，メニューのポップアップの中を押しても，確定しない．
+    [Theory]
+    [InlineData("box")]
+    [InlineData("popup")]
+    public void PressInTheBoxOrAMenuPopup_KeepsTyping(string place)
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var box = TypeCount(fixture, "5");
+
+            // 開いていないメニューの項目は，窓の見た目の木の外にある（ポップアップの中と同じ）
+            Press(place == "box" ? VisualTree.Descendants<ScrollViewer>(box).First() : window.RecentMenu);
+            fixture.Flush();
+
+            Assert.Equal(1, Count(fixture));
+            Assert.Same(box, Keyboard.FocusedElement);
+        });
+    }
+
+    // 左の検索の欄に打っている途中で収支を押しても，検索の欄はそのまま（確定の命令の無い欄には何もしない）．
+    [Fact]
+    public void PressElsewhere_LeavesTheSearchBoxAlone()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var search = VisualTree.Descendants<RecipeListView>(window).Single().SearchBox;
+            Assert.True(search.Focus());
+            search.Text = "鋳";
+
+            Press(Place(window, "balance"));
+            fixture.Flush();
+
+            Assert.Same(search, Keyboard.FocusedElement);
+            Assert.Equal("鋳", search.Text);
+        });
+    }
+
+    // ----- 補助 -----
+
+    // 押す所: 収支の見出し，下の知らせ，上の帯の「単位」，編集面の地
+    private static UIElement Place(MainWindow window, string place)
+    {
+        TextBlock Text(DependencyObject root, Func<string, bool> match) =>
+            VisualTree.Descendants<TextBlock>(root).First(text => text.IsVisible && match(text.Text));
+
+        return place switch
+        {
+            "balance" => Text(VisualTree.Descendants<BalanceView>(window).Single(), text => text == "収支"),
+            "notice" => Text(window, text => text.StartsWith("保存しました", StringComparison.Ordinal)),
+            "bar" => Text(window, text => text == "単位"),
+            _ => VisualTree.Descendants<EditorView>(window).Single().Editor,
+        };
+    }
+
+    private static void Press(UIElement target)
+    {
+        ThreadKeys.ReleaseAll();
+        target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.PreviewMouseDownEvent,
+        });
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    private sealed class HeldKeys(params Key[] held) : KeyboardDevice(InputManager.Current)
+    {
+        protected override KeyStates GetKeyStatesFromSystem(Key key) =>
+            held.Contains(key) ? KeyStates.Down : KeyStates.None;
+    }
+
+    private static void AddBox(MainViewModel viewModel) =>
+        viewModel.State.Apply(Plans.Machine(viewModel.State.Plan, "SampleCaster", "SampleCastPlate", x: 100, y: 100).Plan);
+
+    // 保存してある炉 1 台の計画で，台数の欄にフォーカスを入れて打つ
+    private static TextBox TypeCount(Fixture fixture, string text)
+    {
+        var viewModel = fixture.ViewModel;
+        viewModel.State.Apply(Plans.Machine(viewModel.State.Plan, "SampleSmelter", "SampleSmeltOre", x: 100, y: 100).Plan);
+        fixture.Dialogs.NextSaveFile = fixture.Temp.File("count.fplan");
+        viewModel.SaveCommand.Execute(null);
+        Assert.False(viewModel.State.History.IsDirty);
+        fixture.Flush();
+
+        var box = VisualTree.Descendants<TextBox>(fixture.Editor).Single();
+        Assert.True(box.Focus());
+        box.Text = text;
+        return box;
+    }
+
+    private static int Count(Fixture fixture) =>
+        fixture.ViewModel.State.Plan.Nodes.OfType<MachineNode>().Single().Count;
+
+    private static void AddBrokenDataset(Fixture fixture)
+    {
+        var folder = Path.Combine(fixture.Paths.DatasetsRoot, "0-bad");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, DatasetFields.FileName), "not json");
+    }
+
+    private static List<string> VisibleTexts(DependencyObject root) =>
+        VisualTree.Descendants<TextBlock>(root).Where(text => text.IsVisible).Select(text => text.Text).ToList();
+}

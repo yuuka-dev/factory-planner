@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>FactoryPlanner</AssemblyName>
+    <RootNamespace>YuukaDev.FactoryPlanner.App</RootNamespace>
+    <!-- .NET 11 が無く，新しい版だけが入っている PC でも動かす． -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 画面の裏側（internal）を，テストから直接作って確かめるため． -->
+    <InternalsVisibleTo Include="YuukaDev.FactoryPlanner.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Nodify" Version="7.3.0" />
+    <ProjectReference Include="..\YuukaDev.FactoryPlanner.Core\YuukaDev.FactoryPlanner.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 見本のデータを EXE に入れる（データセットが無いときの「試す」用）．名前は sample/dataset.json，sample/icons\<名前>.png の形になる． -->
+    <EmbeddedResource Include="..\..\tests\data\sample\**\*" LogicalName="sample/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
