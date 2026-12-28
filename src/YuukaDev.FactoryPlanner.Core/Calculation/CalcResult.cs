@@ -79,10 +79,25 @@ public sealed record Balance(ImmutableArray<ShortageRow> Shortages, ImmutableArr
 /// <param name="ElectricityGeneratedKw">発電する電力の合計（kW）．</param>
 public sealed record Totals(long Machines, long Workers, Rational ElectricityConsumedKw, Rational ElectricityGeneratedKw);
 
+/// <summary>建設コストの合計の行．</summary>
+/// <param name="ProductId">資材の製品の ID．</param>
+/// <param name="Quantity">個数（1 台あたりの個数 × 台数の和）．</param>
+public sealed record BuildCostRow(string ProductId, long Quantity);
+
+/// <summary>計画に置いた機械の，建設コストの合計．口が出せた機械の箱だけを数える．</summary>
+/// <param name="Rows">資材ごとの行．個数の多い順（同じなら製品の ID の順）．個数が 0 の行は無い．</param>
+/// <param name="UnknownMachines">コストが不明な機械の台数（<c>Rows</c> には入っていない）．</param>
+public sealed record BuildCostTotal(ImmutableArray<BuildCostRow> Rows, long UnknownMachines)
+{
+    /// <summary>資材の行も，不明な機械も無い合計．</summary>
+    public static BuildCostTotal Empty { get; } = new([], 0);
+}
+
 /// <summary>計画全体の計算の結果．</summary>
 /// <param name="Nodes">箱の ID ごとの結果．計画の箱の全部が入る．</param>
 /// <param name="Links">線ごとの結果．計画の線の全部が入る（まったく同じ線は 1 つ）．</param>
 /// <param name="Balance">製品ごとの収支．</param>
 /// <param name="Totals">台数・労働者・電力の合計．</param>
+/// <param name="BuildCost">建設コストの合計．</param>
 public sealed record CalcResult(ImmutableDictionary<string, NodeResult> Nodes,
-    ImmutableDictionary<PlanLink, LinkResult> Links, Balance Balance, Totals Totals);
+    ImmutableDictionary<PlanLink, LinkResult> Links, Balance Balance, Totals Totals, BuildCostTotal BuildCost);

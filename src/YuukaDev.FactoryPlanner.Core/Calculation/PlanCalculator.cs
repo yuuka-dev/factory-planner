@@ -6,7 +6,7 @@ using YuukaDev.FactoryPlanner.Core.Plans;
 namespace YuukaDev.FactoryPlanner.Core.Calculation;
 
 /// <summary>
-/// 計画の全体を計算する（設計書「計算」の 2〜8）: 線ごとの流量，口ごとの過不足，「あと k 台」の手がかり，製品ごとの収支，合計．
+/// 計画の全体を計算する（設計書「計算」の 2〜8）: 線ごとの流量，口ごとの過不足，「あと k 台」の手がかり，製品ごとの収支，合計，建設コスト．
 /// 画面は編集のたびにこれを呼ぶので，データに無い箱や，指す先の無い線がある計画でも，例外にしない．
 /// 結果は，計画の中の箱と線の並び順に依存しない．
 /// </summary>
@@ -29,14 +29,15 @@ public static class PlanCalculator
         var results = EvaluatePorts(ports, flows);
         AddHints(nets, ports, results);
 
-        var machines = boxes.Where(box => box.Ports.Status == NodeStatus.Ok).Select(box => box.Node).OfType<MachineNode>();
+        var machines = boxes.Where(box => box.Ports.Status == NodeStatus.Ok).Select(box => box.Node).OfType<MachineNode>().ToList();
         return new CalcResult(
             boxes.ToImmutableDictionary(box => box.Node.Id, box => ToNodeResult(box.Ports, results)),
             links.ToImmutableDictionary(link => link, link => flows.TryGetValue(link, out var flow)
                 ? new LinkResult(flow, ports[PortKey.Inlet(link)].Info.IsDisposal)
                 : new LinkResult(null, false)),
             BuildBalance(ports, results),
-            CountTotals(machines, dataset));
+            CountTotals(machines, dataset),
+            CountBuildCost(machines, dataset));
     }
 
     // 計算に入れる線: 別の箱どうしで製品が同じ，出口と入口の両方があり，どちらの量も決まっている．
@@ -231,6 +232,34 @@ public static class PlanCalculator
         }
 
         return new Totals(count, workers, consumed, generated);
+    }
+
+    // 建設コストの合計: 1 台あたりの個数 × 台数を，資材ごとに足す．コストが不明な建物は，台数だけを数える
+    private static BuildCostTotal CountBuildCost(IEnumerable<MachineNode> machines, Dataset dataset)
+    {
+        // 壊れたデータの桁外れの個数でもあふれないように，Int128 で足して，long の上限で止める
+        var quantities = new Dictionary<string, Int128>(StringComparer.Ordinal);
+        long unknown = 0;
+        foreach (var machine in machines)
+        {
+            if (dataset.FindBuilding(machine.BuildingId)!.BuildCost is not { } cost)
+            {
+                unknown += machine.Count;
+                continue;
+            }
+
+            foreach (var item in cost)
+            {
+                quantities[item.ProductId] = quantities.GetValueOrDefault(item.ProductId) + (Int128)item.Quantity * machine.Count;
+            }
+        }
+
+        return new BuildCostTotal(
+            [.. quantities.Where(pair => pair.Value > 0)
+                .OrderByDescending(pair => pair.Value)
+                .ThenBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => new BuildCostRow(pair.Key, (long)Int128.Min(pair.Value, long.MaxValue)))],
+            unknown);
     }
 
     private static Rational Sum(IEnumerable<Rational> values) =>
