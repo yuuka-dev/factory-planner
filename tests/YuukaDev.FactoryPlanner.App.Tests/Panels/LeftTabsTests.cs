@@ -365,8 +365,8 @@ public sealed class LeftTabsTests
             [new RecipeItem("Sample_Gel", one, false)], [new RecipeItem("Sample_Gel", Rational.FromDecimal(2), false)]);
         ImmutableArray<Building> buildings =
         [
-            new Building("LoopA", LocalizedNames.Empty, null, null, true, 1, [useGel]),
-            new Building("LoopB", LocalizedNames.Empty, null, null, unlockedB, 1, [regrow]),
+            new Building("LoopA", LocalizedNames.Empty, null, null, true, 1, null, [useGel]),
+            new Building("LoopB", LocalizedNames.Empty, null, null, unlockedB, 1, null, [regrow]),
         ];
         return new Dataset(null, DatasetReader.SupportedFormatVersion, null, "輪", null, [], [], products, buildings, []);
     }

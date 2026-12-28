@@ -426,7 +426,7 @@ public sealed class RecipeListViewTests
             [new RecipeItem("Sample_Ore", Rational.FromDecimal(1), false)],
             [new RecipeItem("Sample_Plate", Rational.FromDecimal(1), false)]);
         var buildings = Enumerable.Range(0, count)
-            .Select(index => new Building($"Building{index:000}", LocalizedNames.Empty, null, null, true, 1, [recipe]))
+            .Select(index => new Building($"Building{index:000}", LocalizedNames.Empty, null, null, true, 1, null, [recipe]))
             .ToImmutableArray();
         return new Dataset(null, DatasetReader.SupportedFormatVersion, null, "多い", null, [], [], products, buildings, []);
     }

@@ -30,9 +30,16 @@ public sealed record Recipe(string Id, LocalizedNames Names, bool? IsUnlocked, i
     public bool IsDisposal => DestroyReason == DatasetFields.DestroyReasonDumpedOnTerrain;
 }
 
-/// <summary>建物の 1 つ．null の項目は「不明」．</summary>
+/// <summary>建設の資材の 1 つ．</summary>
+/// <param name="ProductId">製品の ID．</param>
+/// <param name="Quantity">1 台あたりの個数（1 以上）．</param>
+public sealed record BuildCostItem(string ProductId, long Quantity);
+
+/// <summary>
+/// 建物の 1 つ．null の項目は「不明」．<c>BuildCost</c> は 1 台を建てるのに要る資材で，空なら，ただで建つ（不明とは別）．
+/// </summary>
 public sealed record Building(string Id, LocalizedNames Names, string? ModId, string? Icon, bool? IsUnlocked, int? Workers,
-    ImmutableArray<Recipe> Recipes)
+    ImmutableArray<BuildCostItem>? BuildCost, ImmutableArray<Recipe> Recipes)
 {
     /// <summary>ID が一致するレシピ．無ければ null．</summary>
     public Recipe? FindRecipe(string id) => Recipes.FirstOrDefault(recipe => recipe.Id == id);

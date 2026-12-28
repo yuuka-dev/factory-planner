@@ -633,6 +633,24 @@ public class DatasetAssemblerTests
         Assert.Equal("見本の鉱石", ore.Names.Resolve("ja-JP", ore.Id));
     }
 
+    // 建設コストも，書いた dataset.json から読める．不明・ただ・資材ありは，読んだあとも区別できる
+    [Fact]
+    public void RoundTrip_BuildCost()
+    {
+        var unknown = MakeBuilding("SampleUnknown", SimpleRecipe());
+        var free = MakeBuilding("SampleFree", SimpleRecipe());
+        free.BuildCost = [];
+        var costly = MakeBuilding("SampleCostly", SimpleRecipe());
+        costly.BuildCost = [Item("Sample_Ore", 40)];
+
+        var dataset = DatasetReader.Parse(DatasetJsonWriter.Write(Assemble(MakeSnapshot(unknown, free, costly)).Dataset));
+
+        Assert.Empty(dataset.Warnings);
+        Assert.Null(dataset.FindBuilding("SampleUnknown")!.BuildCost);
+        Assert.Empty(dataset.FindBuilding("SampleFree")!.BuildCost!.Value);
+        Assert.Equal([new BuildCostItem("Sample_Ore", 40)], dataset.FindBuilding("SampleCostly")!.BuildCost!.Value);
+    }
+
     // 渡す順が違っても，同じ dataset.json になる（アイコンの番号の付き方も変わらない）
     [Fact]
     public void Assemble_IsDeterministic()
