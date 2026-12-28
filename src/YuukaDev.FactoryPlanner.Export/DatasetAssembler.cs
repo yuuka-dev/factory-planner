@@ -10,7 +10,7 @@ namespace YuukaDev.FactoryPlanner.Export;
 /// ゲームから読んだままの値（<see cref="RawSnapshot"/>）を，<c>dataset.json</c> の形に組み立てる．
 /// 直せるものは直し，使えないものは入れずに，<see cref="AssembledDataset.Notes"/> に書く．
 /// </summary>
-public static class DatasetAssembler
+public static partial class DatasetAssembler
 {
     /// <summary>1 か月のティック数．所要時間が 0 以下でも，月あたりの量しか無いレシピは，この時間にする．</summary>
     public const int TicksPerMonth = 600;
@@ -49,10 +49,14 @@ public static class DatasetAssembler
             static building => building.Id,
             id => notes.Add($"建物 {id} が 2 回以上あるので，先のものだけを使いました．"));
 
-        // 製品は，残った建物のレシピと建設の資材に出てくるものだけなので，建物を先に組み立てる
+        // 製品は，残った建物のレシピと建設の資材，集落に出てくるものだけなので，建物と集落を先に組み立てる
         AddBuildings(dataset, rawBuildings.Values, rawProducts, language, notes);
+        var settlement = snapshot.Settlement is { } rawSettlement
+            ? ToSettlement(rawSettlement, rawProducts, language, notes)
+            : null;
+        dataset.Settlement = settlement?.Dto;
         AddProducts(dataset, rawProducts, language, notes);
-        var icons = AssignIcons(dataset, rawProducts, rawBuildings);
+        var icons = AssignIcons(dataset, rawProducts, rawBuildings, settlement);
 
         return new AssembledDataset(dataset, icons, notes);
     }
@@ -243,7 +247,7 @@ public static class DatasetAssembler
         return electricityKw;
     }
 
-    // 残った建物の，レシピの入出力と建設の資材に出てくる製品を，ID の順に詰める
+    // 残った建物の，レシピの入出力と建設の資材，それに集落に出てくる製品を，ID の順に詰める
     private static void AddProducts(DatasetDto dataset, Dictionary<string, RawProduct> rawProducts, string language, List<string> notes)
     {
         var inRecipes = dataset.Buildings
@@ -253,7 +257,7 @@ public static class DatasetAssembler
         var inBuildCosts = dataset.Buildings
             .SelectMany(static building => building.BuildCost ?? Enumerable.Empty<BuildCostItemDto>())
             .Select(static item => item.Product);
-        var ids = inRecipes.Concat(inBuildCosts)
+        var ids = inRecipes.Concat(inBuildCosts).Concat(SettlementProductIds(dataset.Settlement))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(static id => id, StringComparer.Ordinal);
         foreach (var id in ids)
@@ -274,9 +278,9 @@ public static class DatasetAssembler
         }
     }
 
-    // アイコンの名前を，製品（ID の順），建物（ID の順）の順に割り当てる．絵の無いものには割り当てない
+    // アイコンの名前を，製品，建物，集落の施設・病院・住宅（それぞれ ID の順）の順に割り当てる．絵の無いものには割り当てない
     private static List<IconRequest> AssignIcons(DatasetDto dataset, Dictionary<string, RawProduct> rawProducts,
-        Dictionary<string, RawBuilding> rawBuildings)
+        Dictionary<string, RawBuilding> rawBuildings, AssembledSettlement? settlement)
     {
         var icons = new List<IconRequest>();
         var names = new IconNameAllocator();
@@ -301,6 +305,11 @@ public static class DatasetAssembler
         foreach (var building in dataset.Buildings)
         {
             building.Icon = Request(building.Id, rawBuildings[building.Id].IconPath);
+        }
+
+        if (settlement is not null)
+        {
+            AssignSettlementIcons(settlement, Request);
         }
 
         return icons;
@@ -338,7 +347,7 @@ public sealed class AssembledDataset
     /// <summary><c>dataset.json</c> に書く中身．</summary>
     public DatasetDto Dataset { get; }
 
-    /// <summary>書くべきアイコン．製品（ID の順），建物（ID の順）の順．</summary>
+    /// <summary>書くべきアイコン．製品，建物，集落の施設・病院・住宅（それぞれ ID の順）の順．</summary>
     public IReadOnlyList<IconRequest> Icons { get; }
 
     /// <summary>飛ばしたもの，付け替えた ID など（報告に書く）．<see cref="RawSnapshot.Notes"/> は含まない．</summary>

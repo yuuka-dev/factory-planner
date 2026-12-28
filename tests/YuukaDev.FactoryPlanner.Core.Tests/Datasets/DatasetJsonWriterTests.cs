@@ -251,4 +251,160 @@ public class DatasetJsonWriterTests
         Assert.True(json.IndexOf("\"Product\"", StringComparison.Ordinal) < json.IndexOf("\"製品\"", StringComparison.Ordinal));   // en-US の名前が先
         Assert.DoesNotContain("\r", json);
     }
+
+    // 集落の情報が無ければ，settlement を書かない
+    [Fact]
+    public void Write_NoSettlement_IsOmitted() => Assert.False(Root(Minimal()).TryGetProperty("settlement", out _));
+
+    // 集落の全部の項目: 設計書の JSON の形と並びのとおりに，buildings の後ろに書く
+    [Fact]
+    public void Write_Settlement_WholeShape()
+    {
+        var settlement = new SettlementDto { LandfillProduct = "Sample_Trash", LandfillPerPopPerMonth = 0.030m };
+        var need = new PopNeedDto { Id = "N", Kind = "food", Unity = 1.50m, ConsumptionMultiplier = 1.2m, UnityMultiplier = 1.0m };
+        need.Names["ja-JP"] = "需要";
+        settlement.Needs.Add(need);
+        settlement.FoodCategories.Add(new FoodCategoryDto { Id = "C", HasHealthBenefit = true });
+        settlement.Foods.Add(new FoodDto { Product = "Sample_Food", Category = "C", PerHundredPopsPerMonth = 4.2m, Unity = 0.5m });
+        settlement.Modules.Add(new SettlementModuleDto
+        {
+            Id = "M",
+            Icon = "M.png",
+            Mod = "m",
+            IsUnlocked = true,
+            Need = "N",
+            Input = new SettlementFlowDto { Product = "Sample_Water", PerPopPerMonth = 0.0576m },
+            Output = new SettlementFlowDto { Product = "Sample_Waste", PerPopPerMonth = 0.048m },
+            ElectricityKwPerPop = 0.25m,
+        });
+        var hospital = new HospitalDto { Id = "H", Icon = "H.png", Mod = "m", IsUnlocked = false, Need = "N", PerHundredPopsPerMonth = 0.5m };
+        hospital.Supplies.Add("Sample_Medicine");
+        settlement.Hospitals.Add(hospital);
+        var housing = new HousingDto { Id = "U", Icon = "U.png", Mod = "m", IsUnlocked = true, Capacity = 80 };
+        housing.NeedsIncreases.Add(new NeedIncreaseDto { Need = "N", Percent = 10m });
+        var unity = new UnityIncreaseDto { Percent = -25m };
+        unity.Needs.Add("N");
+        housing.UnityIncreases.Add(unity);
+        settlement.Housing.Add(housing);
+        var dto = Minimal();
+        dto.Settlement = settlement;
+
+        var expected = """
+              "buildings": [],
+              "settlement": {
+                "needs": [
+                  {
+                    "id": "N",
+                    "names": {
+                      "ja-JP": "需要"
+                    },
+                    "kind": "food",
+                    "unity": 1.5,
+                    "consumptionMultiplier": 1.2,
+                    "unityMultiplier": 1
+                  }
+                ],
+                "foodCategories": [
+                  {
+                    "id": "C",
+                    "names": {},
+                    "hasHealthBenefit": true
+                  }
+                ],
+                "foods": [
+                  {
+                    "product": "Sample_Food",
+                    "category": "C",
+                    "perHundredPopsPerMonth": 4.2,
+                    "unity": 0.5
+                  }
+                ],
+                "modules": [
+                  {
+                    "id": "M",
+                    "names": {},
+                    "icon": "M.png",
+                    "mod": "m",
+                    "isUnlocked": true,
+                    "need": "N",
+                    "input": {
+                      "product": "Sample_Water",
+                      "perPopPerMonth": 0.0576
+                    },
+                    "output": {
+                      "product": "Sample_Waste",
+                      "perPopPerMonth": 0.048
+                    },
+                    "electricityKwPerPop": 0.25
+                  }
+                ],
+                "hospitals": [
+                  {
+                    "id": "H",
+                    "names": {},
+                    "icon": "H.png",
+                    "mod": "m",
+                    "isUnlocked": false,
+                    "need": "N",
+                    "supplies": [
+                      "Sample_Medicine"
+                    ],
+                    "perHundredPopsPerMonth": 0.5
+                  }
+                ],
+                "housing": [
+                  {
+                    "id": "U",
+                    "names": {},
+                    "icon": "U.png",
+                    "mod": "m",
+                    "isUnlocked": true,
+                    "capacity": 80,
+                    "needsIncreases": [
+                      {
+                        "need": "N",
+                        "percent": 10
+                      }
+                    ],
+                    "unityIncreases": [
+                      {
+                        "needs": [
+                          "N"
+                        ],
+                        "percent": -25
+                      }
+                    ]
+                  }
+                ],
+                "landfillProduct": "Sample_Trash",
+                "landfillPerPopPerMonth": 0.03
+              }
+            }
+            """.ReplaceLineEndings("\n");
+
+        Assert.EndsWith(expected, DatasetJsonWriter.Write(dto));
+    }
+
+    // 省く項目: 無いアイコン・入れる量・出す量，0 の電力，分からないごみ．配列は空でも書く
+    [Fact]
+    public void Write_Settlement_OmitsMissingItems()
+    {
+        var settlement = new SettlementDto();
+        settlement.Modules.Add(new SettlementModuleDto { Id = "M", Need = "N" });
+        settlement.Hospitals.Add(new HospitalDto { Id = "H", Need = "N" });
+        settlement.Housing.Add(new HousingDto { Id = "U" });
+        var dto = Minimal();
+        dto.Settlement = settlement;
+
+        var root = Root(dto).GetProperty("settlement");
+
+        Assert.Equal(new[] { "needs", "foodCategories", "foods", "modules", "hospitals", "housing" },
+            root.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(new[] { "id", "names", "mod", "isUnlocked", "need" },
+            root.GetProperty("modules")[0].EnumerateObject().Select(property => property.Name));
+        Assert.Equal(new[] { "id", "names", "mod", "isUnlocked", "need", "supplies", "perHundredPopsPerMonth" },
+            root.GetProperty("hospitals")[0].EnumerateObject().Select(property => property.Name));
+        Assert.Equal(new[] { "id", "names", "mod", "isUnlocked", "capacity", "needsIncreases", "unityIncreases" },
+            root.GetProperty("housing")[0].EnumerateObject().Select(property => property.Name));
+    }
 }

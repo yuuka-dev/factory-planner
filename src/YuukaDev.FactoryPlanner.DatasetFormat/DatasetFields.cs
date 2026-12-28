@@ -51,6 +51,33 @@ public static class DatasetFields
     public const string Quantity = "quantity";
     public const string IsRate = "isRate";
 
+    // 項目の名前: 集落（ほかと同じ名前の項目は，上の定数を使う）
+    public const string Settlement = "settlement";
+    public const string Needs = "needs";
+    public const string FoodCategories = "foodCategories";
+    public const string Foods = "foods";
+    public const string Modules = "modules";
+    public const string Hospitals = "hospitals";
+    public const string Housing = "housing";
+    public const string Unity = "unity";
+    public const string ConsumptionMultiplier = "consumptionMultiplier";
+    public const string UnityMultiplier = "unityMultiplier";
+    public const string HasHealthBenefit = "hasHealthBenefit";
+    public const string Category = "category";
+    public const string PerHundredPopsPerMonth = "perHundredPopsPerMonth";
+    public const string Need = "need";
+    public const string Input = "input";
+    public const string Output = "output";
+    public const string PerPopPerMonth = "perPopPerMonth";
+    public const string ElectricityKwPerPop = "electricityKwPerPop";
+    public const string Supplies = "supplies";
+    public const string Capacity = "capacity";
+    public const string NeedsIncreases = "needsIncreases";
+    public const string UnityIncreases = "unityIncreases";
+    public const string Percent = "percent";
+    public const string LandfillProduct = "landfillProduct";
+    public const string LandfillPerPopPerMonth = "landfillPerPopPerMonth";
+
     // 決まった値: MOD の kind
     public const string ModKindCore = "core";
     public const string ModKindDlc = "dlc";
@@ -65,4 +92,9 @@ public static class DatasetFields
 
     // 決まった値: destroyReason のうち，アプリが意味を見るもの（捨てるレシピ）
     public const string DestroyReasonDumpedOnTerrain = "DumpedOnTerrain";
+
+    // 決まった値: 集落の需要の kind
+    public const string NeedKindFood = "food";
+    public const string NeedKindHealthcare = "healthcare";
+    public const string NeedKindOther = "other";
 }

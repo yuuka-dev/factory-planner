@@ -24,11 +24,14 @@ public sealed class DatasetDto
     /// <summary>そのゲームで有効な MOD（本体と DLC を含む）．</summary>
     public List<ModDto> Mods { get; } = new();
 
-    /// <summary>レシピの入出力に出てくる製品．</summary>
+    /// <summary>レシピの入出力，建設の資材，集落に出てくる製品．</summary>
     public List<ProductDto> Products { get; } = new();
 
     /// <summary>レシピのある建物（解放していないものも含む）．</summary>
     public List<BuildingDto> Buildings { get; } = new();
+
+    /// <summary>集落のデータ．読めなければ null（<c>settlement</c> を書かない）．</summary>
+    public SettlementDto? Settlement { get; set; }
 }
 
 /// <summary>有効な MOD の 1 つ．</summary>
