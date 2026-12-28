@@ -569,8 +569,10 @@ public sealed class EditorViewTests
 
     // 作者が同じ PC でキーを押している最中でも，結果が変わらない．
     // キーの割り当ては，上げた知らせではなく，このスレッドの押下の表で Shift・Ctrl・Alt を見るので，補助が，上げる前に表を空にする．
-    [Fact]
-    public void DeleteKey_Works_WhileTheAuthorHoldsModifierKeys()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeleteKey_Works_WhileTheAuthorHoldsModifierKeys(bool withPreview)
     {
         var (plan, id) = Plans.Machine(Plan.Empty, "SampleSmelter", "SampleSmeltOre", x: 100, y: 100);
         OnScreen(plan, screen =>
@@ -580,7 +582,14 @@ public sealed class EditorViewTests
             ThreadKeys.HoldModifiers();
             Assert.NotEqual(ModifierKeys.None, Keyboard.Modifiers);
 
-            PressKey(screen.View.Editor, Key.Delete);
+            if (withPreview)
+            {
+                KeyDown(screen.View.Editor, Key.Delete);
+            }
+            else
+            {
+                PressKey(screen.View.Editor, Key.Delete);
+            }
 
             Assert.Empty(screen.State.Plan.Nodes);
         });
@@ -816,6 +825,73 @@ public sealed class EditorViewTests
             KeyDown(Keyboard.FocusedElement, Key.Delete);
 
             Assert.DoesNotContain(screen.State.Plan.Nodes, node => node.Id == added.Id);
+        });
+    }
+
+    // 候補を Esc で閉じても，箱の選択は残る（Nodify は，離した Esc で全部の選択を外す）．
+    // focus: Esc を押したときにフォーカスがある所（editor: 編集面，row: 候補の行）．
+    [Theory]
+    [InlineData("editor")]
+    [InlineData("row")]
+    public void EscapeClosingCandidates_KeepsSelection(string focus)
+    {
+        var (plan, id) = Plans.Machine(Plan.Empty, "SampleCaster", "SampleCastPlate", count: 2, x: 400, y: 200);
+        OnScreen(plan, screen =>
+        {
+            screen.Editor.SelectOnly(id);
+            screen.Editor.Candidates.Open(Melt(screen, id));
+            screen.Flush();
+            UIElement target = focus == "row"
+                ? VisualTree.Descendants<Button>(screen.View.CandidatesPanel).First(button => button.DataContext is CandidateItem)
+                : screen.View.Editor;
+            Assert.True(target.Focus());
+
+            KeyDown(target, Key.Escape);
+            screen.Flush();
+            Assert.True(screen.View.IsKeyboardFocusWithin);
+            KeyUp(Keyboard.FocusedElement, Key.Escape);
+
+            Assert.False(screen.Editor.Candidates.IsOpen);
+            Assert.Same(screen.Node(id), Assert.Single(screen.Editor.SelectedNodes));
+        });
+    }
+
+    // 止めるのは，候補を閉じた Esc の KeyUp だけ: 候補が閉じているときに押した Esc の KeyUp は，そのまま通す
+    // （Nodify が選択を外す）．
+    [Fact]
+    public void EscapeKeyUp_IsSwallowedOnlyWhenItClosedCandidates()
+    {
+        var (plan, id) = Plans.Machine(Plan.Empty, "SampleCaster", "SampleCastPlate", count: 2, x: 400, y: 200);
+        OnScreen(plan, screen =>
+        {
+            screen.Editor.Candidates.Open(Melt(screen, id));
+            screen.Flush();
+            Assert.True(screen.View.Editor.Focus());
+            KeyDown(screen.View.Editor, Key.Escape);
+            screen.Flush();
+            Assert.True(PreviewKeyUp(screen.View.Editor, Key.Escape).Handled);
+
+            KeyDown(screen.View.Editor, Key.Escape);
+
+            Assert.False(PreviewKeyUp(screen.View.Editor, Key.Escape).Handled);
+        });
+    }
+
+    // 欄で押したキーの「離し」が届かなかった（押したまま別のアプリへ移った，など）あとでも，
+    // 次に箱で押したキーの「離し」は止めない（残った印は，次に押したときに消す）．
+    [Fact]
+    public void KeyUp_IsNotSwallowed_AfterAPressInAFieldWasNeverReleased()
+    {
+        OnTwoMachines((screen, edited, other) =>
+        {
+            var box = screen.CountBox(edited);
+            Assert.True(box.Focus());
+            KeyDown(box, Key.Enter);
+            var container = screen.Container(other);
+
+            KeyDown(container, Key.Enter);
+
+            Assert.False(PreviewKeyUp(container, Key.Enter).Handled);
         });
     }
 

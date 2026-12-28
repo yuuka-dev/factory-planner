@@ -15,8 +15,9 @@ public partial class EditorView : UserControl
     // 候補の欄の高さの上限（XAML の MaxHeight と同じ）
     private const double CandidatesMaxHeight = 340;
 
-    // 欄の中で押して，まだ離していない Enter・Esc
-    private readonly HashSet<Key> _keysFromFields = [];
+    // 押して，まだ離していない Enter・Esc のうち，離したときの知らせを箱へ流さないもの
+    // （欄の中で押したものと，候補を閉じた Esc）
+    private readonly HashSet<Key> _keysToSwallow = [];
 
     /// <summary>画面を作る．</summary>
     public EditorView()
@@ -125,22 +126,24 @@ public partial class EditorView : UserControl
         // 押しっぱなしの繰り返しは，フォーカスが移った先から来るので数えない
         if (e.Key is Key.Enter or Key.Escape && !e.IsRepeat)
         {
-            if (e.OriginalSource is TextBox)
+            // 候補を閉じる Esc も，欄で押したキーと同じに扱う（離しを流すと，Nodify が箱の選択まで外す）
+            if (e.OriginalSource is TextBox || (e.Key == Key.Escape && ViewModel?.Candidates.IsOpen == true))
             {
-                _keysFromFields.Add(e.Key);
+                _keysToSwallow.Add(e.Key);
             }
             else
             {
-                _keysFromFields.Remove(e.Key);
+                // 離しが届かずに残った印は，ここで消す
+                _keysToSwallow.Remove(e.Key);
             }
         }
     }
 
-    // 欄で押した Enter・Esc の KeyUp（確定でフォーカスが移った箱へ届く）と，欄にいる間の KeyUp は，箱へ流さない．
+    // 欄で押した Enter・Esc の KeyUp（確定でフォーカスが移った箱へ届く）と，欄にいる間の KeyUp，候補を閉じた Esc の KeyUp は，箱へ流さない．
     // Nodify は，Enter の KeyUp で箱の選択を反転し，Esc の KeyUp で全部の選択を外す
     private void OnPreviewKeyUp(object sender, KeyEventArgs e)
     {
-        if (e.Key is Key.Enter or Key.Escape && (_keysFromFields.Remove(e.Key) || e.OriginalSource is TextBox))
+        if (e.Key is Key.Enter or Key.Escape && (_keysToSwallow.Remove(e.Key) || e.OriginalSource is TextBox))
         {
             e.Handled = true;
         }
