@@ -8,43 +8,10 @@ namespace YuukaDev.FactoryPlanner.Core.Datasets;
 // 集落の項目（settlement）の読み方．要素どうしは独立しているので，おかしい要素だけを読み飛ばし，1 件につき 1 つ警告する
 public static partial class DatasetReader
 {
-    // settlement の中だけで使う，項目の名前と決まった値
-    private static class SettlementFields
-    {
-        public const string Settlement = "settlement";
-        public const string Needs = "needs";
-        public const string Unity = "unity";
-        public const string ConsumptionMultiplier = "consumptionMultiplier";
-        public const string UnityMultiplier = "unityMultiplier";
-        public const string FoodCategories = "foodCategories";
-        public const string HasHealthBenefit = "hasHealthBenefit";
-        public const string Foods = "foods";
-        public const string Category = "category";
-        public const string PerHundredPopsPerMonth = "perHundredPopsPerMonth";
-        public const string Modules = "modules";
-        public const string Need = "need";
-        public const string Input = "input";
-        public const string Output = "output";
-        public const string PerPopPerMonth = "perPopPerMonth";
-        public const string ElectricityKwPerPop = "electricityKwPerPop";
-        public const string Hospitals = "hospitals";
-        public const string Supplies = "supplies";
-        public const string Housing = "housing";
-        public const string Capacity = "capacity";
-        public const string NeedsIncreases = "needsIncreases";
-        public const string UnityIncreases = "unityIncreases";
-        public const string Percent = "percent";
-        public const string LandfillProduct = "landfillProduct";
-        public const string LandfillPerPopPerMonth = "landfillPerPopPerMonth";
-
-        public const string KindFood = "food";
-        public const string KindHealthcare = "healthcare";
-    }
-
     // 項目が無ければ null（集落の情報なし）．オブジェクトでなければ，null にして警告する
     private static SettlementData? ReadSettlement(JsonElement root, HashSet<string> productIds, List<string> warnings)
     {
-        if (!TryGet(root, SettlementFields.Settlement, out var settlement))
+        if (!TryGet(root, DatasetFields.Settlement, out var settlement))
         {
             return null;
         }
@@ -76,7 +43,7 @@ public static partial class DatasetReader
     {
         var needs = ImmutableArray.CreateBuilder<PopNeed>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var need in ReadArray(settlement, SettlementFields.Needs))
+        foreach (var need in ReadArray(settlement, DatasetFields.Needs))
         {
             if (ReadNewId(need, DatasetFields.Id, "集落の需要", ids, warnings) is not { } id)
             {
@@ -86,8 +53,8 @@ public static partial class DatasetReader
             ids.Add(id);
             var kind = ReadString(need, DatasetFields.Kind) switch
             {
-                SettlementFields.KindFood => PopNeedKind.Food,
-                SettlementFields.KindHealthcare => PopNeedKind.Healthcare,
+                DatasetFields.NeedKindFood => PopNeedKind.Food,
+                DatasetFields.NeedKindHealthcare => PopNeedKind.Healthcare,
                 _ => PopNeedKind.Other,
             };
             var label = $"集落の需要 {id}";
@@ -95,9 +62,9 @@ public static partial class DatasetReader
                 id,
                 ReadNames(need),
                 kind,
-                ReadRational(need, SettlementFields.Unity) ?? Rational.Zero,
-                ReadMultiplier(need, SettlementFields.ConsumptionMultiplier, label, warnings),
-                ReadMultiplier(need, SettlementFields.UnityMultiplier, label, warnings)));
+                ReadRational(need, DatasetFields.Unity) ?? Rational.Zero,
+                ReadMultiplier(need, DatasetFields.ConsumptionMultiplier, label, warnings),
+                ReadMultiplier(need, DatasetFields.UnityMultiplier, label, warnings)));
         }
 
         return needs.ToImmutable();
@@ -124,7 +91,7 @@ public static partial class DatasetReader
     {
         var categories = ImmutableArray.CreateBuilder<FoodCategory>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var category in ReadArray(settlement, SettlementFields.FoodCategories))
+        foreach (var category in ReadArray(settlement, DatasetFields.FoodCategories))
         {
             if (ReadNewId(category, DatasetFields.Id, "食料の区分", ids, warnings) is not { } id)
             {
@@ -133,7 +100,7 @@ public static partial class DatasetReader
 
             ids.Add(id);
             categories.Add(new FoodCategory(id, ReadNames(category),
-                ReadBool(category, SettlementFields.HasHealthBenefit) ?? false));
+                ReadBool(category, DatasetFields.HasHealthBenefit) ?? false));
         }
 
         return categories.ToImmutable();
@@ -144,7 +111,7 @@ public static partial class DatasetReader
     {
         var foods = ImmutableArray.CreateBuilder<Food>();
         var ids = new HashSet<string>(StringComparer.Ordinal);   // 食料は，製品の ID で区別する
-        foreach (var food in ReadArray(settlement, SettlementFields.Foods))
+        foreach (var food in ReadArray(settlement, DatasetFields.Foods))
         {
             if (ReadNewId(food, DatasetFields.Product, "食料", ids, warnings) is not { } productId)
             {
@@ -152,15 +119,15 @@ public static partial class DatasetReader
             }
 
             if (!productIds.Contains(productId)
-                || ReadId(food, SettlementFields.Category) is not { } category || !categoryIds.Contains(category)
-                || ReadAmount(food, SettlementFields.PerHundredPopsPerMonth) is not { } amount)
+                || ReadId(food, DatasetFields.Category) is not { } category || !categoryIds.Contains(category)
+                || ReadAmount(food, DatasetFields.PerHundredPopsPerMonth) is not { } amount)
             {
                 warnings.Add($"食料 {productId} は，製品か区分が見つからないか，量がおかしいので，読み飛ばしました．");
                 continue;
             }
 
             ids.Add(productId);
-            foods.Add(new Food(productId, category, amount, ReadRational(food, SettlementFields.Unity) ?? Rational.Zero));
+            foods.Add(new Food(productId, category, amount, ReadRational(food, DatasetFields.Unity) ?? Rational.Zero));
         }
 
         return foods.ToImmutable();
@@ -171,7 +138,7 @@ public static partial class DatasetReader
     {
         var modules = ImmutableArray.CreateBuilder<SettlementModule>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var module in ReadArray(settlement, SettlementFields.Modules))
+        foreach (var module in ReadArray(settlement, DatasetFields.Modules))
         {
             if (ReadNewId(module, DatasetFields.Id, "集落の施設", ids, warnings) is not { } id)
             {
@@ -179,7 +146,7 @@ public static partial class DatasetReader
             }
 
             var label = $"集落の施設 {id}";
-            if (ReadId(module, SettlementFields.Need) is not { } need || !needIds.Contains(need))
+            if (ReadId(module, DatasetFields.Need) is not { } need || !needIds.Contains(need))
             {
                 warnings.Add($"{label} は，需要が見つからないので，読み飛ばしました．");
                 continue;
@@ -189,15 +156,15 @@ public static partial class DatasetReader
             SettlementFlow? input = null;
             var electricity = Rational.Zero;
             var isBroken = false;
-            if (HasValue(module, SettlementFields.Input, out var inputElement))
+            if (HasValue(module, DatasetFields.Input, out var inputElement))
             {
                 input = ReadFlow(inputElement, productIds);
                 isBroken = input is null;
             }
 
-            if (HasValue(module, SettlementFields.ElectricityKwPerPop, out _))
+            if (HasValue(module, DatasetFields.ElectricityKwPerPop, out _))
             {
-                if (ReadAmount(module, SettlementFields.ElectricityKwPerPop) is { } kw)
+                if (ReadAmount(module, DatasetFields.ElectricityKwPerPop) is { } kw)
                 {
                     electricity = kw;
                 }
@@ -220,7 +187,7 @@ public static partial class DatasetReader
 
             // 出す製品だけがおかしいときは，出す製品なしで残す
             SettlementFlow? output = null;
-            if (HasValue(module, SettlementFields.Output, out var outputElement))
+            if (HasValue(module, DatasetFields.Output, out var outputElement))
             {
                 output = ReadFlow(outputElement, productIds);
                 if (output is null)
@@ -252,7 +219,7 @@ public static partial class DatasetReader
     // 入れる製品か出す製品．製品が一覧に無いか，量がおかしければ null
     private static SettlementFlow? ReadFlow(JsonElement flow, HashSet<string> productIds) =>
         ReadId(flow, DatasetFields.Product) is { } productId && productIds.Contains(productId)
-        && ReadAmount(flow, SettlementFields.PerPopPerMonth) is { } amount
+        && ReadAmount(flow, DatasetFields.PerPopPerMonth) is { } amount
             ? new SettlementFlow(productId, amount)
             : null;
 
@@ -261,7 +228,7 @@ public static partial class DatasetReader
     {
         var hospitals = ImmutableArray.CreateBuilder<Hospital>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var hospital in ReadArray(settlement, SettlementFields.Hospitals))
+        foreach (var hospital in ReadArray(settlement, DatasetFields.Hospitals))
         {
             if (ReadNewId(hospital, DatasetFields.Id, "病院", ids, warnings) is not { } id)
             {
@@ -269,10 +236,10 @@ public static partial class DatasetReader
             }
 
             var label = $"病院 {id}";
-            var listed = ReadArray(hospital, SettlementFields.Supplies).Select(AsString).ToList();
+            var listed = ReadArray(hospital, DatasetFields.Supplies).Select(AsString).ToList();
             var supplies = listed.OfType<string>().Where(productIds.Contains).Distinct(StringComparer.Ordinal).ToImmutableArray();
-            if (ReadId(hospital, SettlementFields.Need) is not { } need || !needIds.Contains(need) || supplies.IsEmpty
-                || ReadAmount(hospital, SettlementFields.PerHundredPopsPerMonth) is not { } amount)
+            if (ReadId(hospital, DatasetFields.Need) is not { } need || !needIds.Contains(need) || supplies.IsEmpty
+                || ReadAmount(hospital, DatasetFields.PerHundredPopsPerMonth) is not { } amount)
             {
                 warnings.Add($"{label} は，需要か医療品が見つからないか，量がおかしいので，読み飛ばしました．");
                 continue;
@@ -302,7 +269,7 @@ public static partial class DatasetReader
     {
         var housing = ImmutableArray.CreateBuilder<Housing>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var house in ReadArray(settlement, SettlementFields.Housing))
+        foreach (var house in ReadArray(settlement, DatasetFields.Housing))
         {
             if (ReadNewId(house, DatasetFields.Id, "住宅", ids, warnings) is not { } id)
             {
@@ -312,10 +279,10 @@ public static partial class DatasetReader
             var isDropped = false;   // 外した行があるか（警告は，住宅につき 1 件）
 
             var needsIncreases = ImmutableArray.CreateBuilder<NeedIncrease>();
-            foreach (var row in ReadArray(house, SettlementFields.NeedsIncreases))
+            foreach (var row in ReadArray(house, DatasetFields.NeedsIncreases))
             {
-                if (ReadId(row, SettlementFields.Need) is { } need && needIds.Contains(need)
-                    && ReadAmount(row, SettlementFields.Percent) is { } percent)
+                if (ReadId(row, DatasetFields.Need) is { } need && needIds.Contains(need)
+                    && ReadAmount(row, DatasetFields.Percent) is { } percent)
                 {
                     needsIncreases.Add(new NeedIncrease(need, percent));
                 }
@@ -326,11 +293,11 @@ public static partial class DatasetReader
             }
 
             var unityIncreases = ImmutableArray.CreateBuilder<UnityIncrease>();
-            foreach (var row in ReadArray(house, SettlementFields.UnityIncreases))
+            foreach (var row in ReadArray(house, DatasetFields.UnityIncreases))
             {
-                var listed = ReadArray(row, SettlementFields.Needs).Select(AsString).ToList();
+                var listed = ReadArray(row, DatasetFields.Needs).Select(AsString).ToList();
                 var needs = listed.OfType<string>().Where(needIds.Contains).ToImmutableArray();
-                if (!needs.IsEmpty && ReadAmount(row, SettlementFields.Percent) is { } percent)
+                if (!needs.IsEmpty && ReadAmount(row, DatasetFields.Percent) is { } percent)
                 {
                     unityIncreases.Add(new UnityIncrease(needs, percent));
                     isDropped |= needs.Length < listed.Count;
@@ -353,7 +320,7 @@ public static partial class DatasetReader
                 ReadString(house, DatasetFields.Mod),
                 ReadString(house, DatasetFields.Icon),
                 ReadBool(house, DatasetFields.IsUnlocked),
-                ReadInt(house, SettlementFields.Capacity) is { } capacity && capacity > 0 ? capacity : 0,
+                ReadInt(house, DatasetFields.Capacity) is { } capacity && capacity > 0 ? capacity : 0,
                 needsIncreases.ToImmutable(),
                 unityIncreases.ToImmutable()));
         }
@@ -363,12 +330,12 @@ public static partial class DatasetReader
 
     private static string? ReadLandfillProduct(JsonElement settlement, HashSet<string> productIds, List<string> warnings)
     {
-        if (!HasValue(settlement, SettlementFields.LandfillProduct, out _))
+        if (!HasValue(settlement, DatasetFields.LandfillProduct, out _))
         {
             return null;
         }
 
-        if (ReadId(settlement, SettlementFields.LandfillProduct) is { } id && productIds.Contains(id))
+        if (ReadId(settlement, DatasetFields.LandfillProduct) is { } id && productIds.Contains(id))
         {
             return id;
         }
@@ -379,12 +346,12 @@ public static partial class DatasetReader
 
     private static Rational? ReadLandfillAmount(JsonElement settlement, List<string> warnings)
     {
-        if (!HasValue(settlement, SettlementFields.LandfillPerPopPerMonth, out _))
+        if (!HasValue(settlement, DatasetFields.LandfillPerPopPerMonth, out _))
         {
             return null;
         }
 
-        var amount = ReadAmount(settlement, SettlementFields.LandfillPerPopPerMonth);
+        var amount = ReadAmount(settlement, DatasetFields.LandfillPerPopPerMonth);
         if (amount is null)
         {
             warnings.Add("ごみの量がおかしいので，使いません．");
