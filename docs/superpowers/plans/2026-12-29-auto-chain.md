@@ -127,6 +127,9 @@ public static class ChainSolver
   - 線: 工程の入力の製品が，別の工程に「作る」で割り当てられていれば，その工程の出口から引く．「処理する」も同じ向き（余りの出口 → 処理の入口）．`PlanEdits.CanAddLink` が偽なら引かない．
   - 置く場所: X = `−Depth × 340`，Y = いまある箱のいちばん下 + 300 から，同じ深さの中で 220 ずつ下へ．箱が無ければ Y は 0 から．
   - `result.IsSolved` が偽・工程が無いときは，同じ `plan` を返す．
+- `ChainAuto.MakeAll(ProcessCatalog catalog, ChainInput input, IReadOnlyList<ChainFlow>? supplies = null) : ChainInput`（`Chains/ChainAuto.cs`）
+  - 「外から要る物」を量の大きい順に 1 つずつ，作る候補の先頭を選択に足して解き直す．足すと `Unsolvable` になる選択は足さない．足せるものが無くなるまで繰り返す．
+  - Task 1 の実装で分かったこと: 増えない循環の製品を両方「作る」にすると解けなくなる．そのための安全策．
 
 - [ ] テストを先に書く．`chain` の往復・無いファイル・データに無い ID が残る・おかしい要素／`SetChain`／`Append` の箱の数・台数・線・位置・手入力の箱・解けていない結果．
 - [ ] 実装する．ビルド警告 0（solution 全体），Core のテスト全部通る．コミット．
@@ -149,6 +152,7 @@ public static class ChainSolver
 - 電力（`@electricity`）の名前は文言で出す．絵は無し．単位は kW．
 - 計算は，計画・データ・「解放済みだけ」・言語が変わったときにやり直す．
 - 気づき（`Issues`）は，結果の上に 1 行ずつ出す．
+- 「全部作る」は `ChainAuto.MakeAll` を使う．結果が `Unsolvable` のときも，目標の一覧・「全部外から」・元に戻すは使えること（結果の欄だけが「計算できません」になる）．
 - 文言のキーは `chain.` で始める（日本語と英語）．
 
 - [ ] ViewModel のテストを先に書く: 目標を足す・量を変える・消す／「作る」「外から」／候補を替える／「全部作る」「全部外から」／「計画に入れる」で箱が増えてページが移る／元に戻す／言語／気づき．
