@@ -20,8 +20,9 @@ public static partial class DatasetAssembler
         public Dictionary<string, string?> AnimalFarmIconPaths { get; } = new(StringComparer.Ordinal);
     }
 
-    // どの配列も ID の順に詰める．作物は，農場が参照するので，先に組み立てる
-    private static AssembledFarming ToFarming(RawFarming raw, Dictionary<string, RawProduct> rawProducts,
+    // どの配列も ID の順に詰める．作物は，農場が参照するので，先に組み立てる．
+    // 中身が全部空（全部読めなかった）なら null（項目ごと書かない）
+    private static AssembledFarming? ToFarming(RawFarming raw, Dictionary<string, RawProduct> rawProducts,
         string language, List<string> notes)
     {
         var result = new AssembledFarming();
@@ -37,7 +38,9 @@ public static partial class DatasetAssembler
         AddFarms(result, raw.Farms, rawProducts, language, notes);
         AddFertilizers(farming, raw.Fertilizers, rawProducts, notes);
         AddAnimalFarms(result, raw.AnimalFarms, rawProducts, language, notes);
-        return result;
+        var isEmpty = farming.Crops.Count == 0 && farming.Farms.Count == 0 && farming.Fertilizers.Count == 0
+            && farming.AnimalFarms.Count == 0;
+        return isEmpty ? null : result;
     }
 
     private static void AddCrops(AssembledFarming result, List<RawCrop> crops, Dictionary<string, RawProduct> rawProducts,

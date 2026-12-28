@@ -20,8 +20,9 @@ public static partial class DatasetAssembler
         public Dictionary<string, string?> HousingIconPaths { get; } = new(StringComparer.Ordinal);
     }
 
-    // どの配列も ID の順に詰める．需要と区分は，ほかの要素が参照するので，先に組み立てる
-    private static AssembledSettlement ToSettlement(RawSettlement raw, Dictionary<string, RawProduct> rawProducts,
+    // どの配列も ID の順に詰める．需要と区分は，ほかの要素が参照するので，先に組み立てる．
+    // 中身が全部空（全部読めなかった）なら null（項目ごと書かない）
+    private static AssembledSettlement? ToSettlement(RawSettlement raw, Dictionary<string, RawProduct> rawProducts,
         string language, List<string> notes)
     {
         var result = new AssembledSettlement();
@@ -57,7 +58,9 @@ public static partial class DatasetAssembler
         AddHospitals(result, raw.Hospitals, needIds, rawProducts, language, notes);
         AddHousing(result, raw.Housing, needIds, language, notes);
         AddLandfill(settlement, raw, rawProducts, notes);
-        return result;
+        var isEmpty = settlement.Needs.Count == 0 && settlement.Foods.Count == 0 && settlement.Modules.Count == 0
+            && settlement.Hospitals.Count == 0 && settlement.Housing.Count == 0;
+        return isEmpty ? null : result;
     }
 
     // ID の無いものと，2 回目以降の同じ ID を落として，ID の順に並べる

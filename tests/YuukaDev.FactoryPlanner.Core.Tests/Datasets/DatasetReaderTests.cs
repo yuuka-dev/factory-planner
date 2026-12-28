@@ -952,15 +952,17 @@ public class DatasetReaderTests
         var dataset = ParseSettlement("""
             "housing": [ { "id": "H", "capacity": 10,
               "needsIncreases": [ { "need": "Nothing", "percent": 5 }, { "need": "N", "percent": 10 }, { "need": "N", "percent": -1 }, { "need": "N" }, { "percent": 1 } ],
-              "unityIncreases": [ { "needs": [ "Nothing" ], "percent": 5 }, { "needs": [ "Nothing", "N" ], "percent": 20 }, { "needs": [ "N" ], "percent": "1" } ] } ]
+              "unityIncreases": [ { "needs": [ "Nothing" ], "percent": 5 }, { "needs": [ "Nothing", "N" ], "percent": 20 }, { "needs": [ "N" ], "percent": "1" },
+                { "needs": [ 1, "N" ], "percent": 30 }, { "needs": [], "percent": 40 }, { "needs": [ "N" ], "percent": 50 } ] } ]
             """);
 
         var house = Assert.Single(dataset.Settlement!.Housing);
         Assert.Equal(10, house.Capacity);
         Assert.Equal([new NeedIncrease("N", 10)], house.NeedsIncreases);
         var unity = Assert.Single(house.UnityIncreases);
+        // 挙げた需要の 1 つでも使えない行は，丸ごと外す（需要だけを外すと，条件がゆるくなる）
         Assert.Equal(["N"], unity.NeedIds);
-        Assert.Equal((Rational)20, unity.Percent);
+        Assert.Equal((Rational)50, unity.Percent);
         Assert.Single(dataset.Warnings);
     }
 

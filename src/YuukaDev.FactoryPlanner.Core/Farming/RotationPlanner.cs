@@ -163,7 +163,7 @@ public static class RotationPlanner
         return new RotationResult(fields, rows,
             Sum(fields.Select(field => field.Estimate.FertilizerPerMonth)),
             Sum(fields.Select(field => field.Estimate.WaterPerMonth)),
-            rows.All(row => row.Output >= row.Demand * ChainRounding.Slack));
+            rows.Zip(crops).All(pair => pair.First.Output >= pair.Second.Goal));
     }
 
     private static Rational Sum(IEnumerable<Rational> values) =>
@@ -175,8 +175,8 @@ public static class RotationPlanner
         // 足りない量を面数にしたもの．足りていれば 0
         public Rational Shortfall(Rational output) => Goal > output ? (Goal - output) / PerField : Rational.Zero;
 
-        // 足りたとみなす量．需要の 0.1% までの不足は，数えない（ラインの台数の切り上げと同じ決まり）
-        private Rational Goal => Demand * ChainRounding.Slack;
+        // 足りたとみなす量．需要の 0.1% まで（多くても 0.01 面ぶん）の不足は，数えない（ラインの台数の切り上げと同じ決まり）
+        public Rational Goal => Demand - ChainRounding.Tolerance(Demand, PerField);
     }
 
     // 作付け 1 通りと，その見積もり．Slots は枠の作物の番号（番号の順．同じ番号は枠の数だけ並ぶ）．
