@@ -148,6 +148,161 @@ public sealed class RecipeListViewTests
         }, ManyBuildings(600), height: 600);
     }
 
+    // 型 T の行のボタンのうち，見えているもの
+    private static List<Button> VisibleRows<T>(RecipeListView view) =>
+        VisualTree.Descendants<Button>(view).Where(button => button.DataContext is T && button.IsVisible).ToList();
+
+    private static object?[] TabLabels(RecipeListView view) =>
+        [view.RecipesTab.Content, view.ProductsTab.Content, view.BuildingsTab.Content];
+
+    // タブが 3 つ出て，素材のタブを押すと，素材の行に替わる．
+    [Fact]
+    public void ProductsTab_ShowsProductRows()
+    {
+        OnScreen(screen =>
+        {
+            Assert.Equal(["レシピ", "素材", "建物"], TabLabels(screen.View));
+            Assert.True(screen.View.RecipesTab.IsChecked);
+
+            screen.View.ProductsTab.IsChecked = true;
+            screen.Flush();
+
+            Assert.Equal(LeftTab.Products, screen.ViewModel.Tab);
+            Assert.False(screen.View.RecipesTab.IsChecked);
+            Assert.Equal(13, VisibleRows<ProductRow>(screen.View).Count);
+            Assert.Empty(VisibleRows<RecipeRow>(screen.View));
+            Assert.Contains("見本の鉱石", screen.Texts);
+            Assert.Contains("作る 0・使う 2", screen.Texts);
+            Assert.Contains("押すと，その素材を作る・使うレシピを出す．", screen.Texts);
+            Assert.False(VisualTree.Descendants<Button>(screen.View).Single(found => Equals(found.Content, "＋ 手入力の箱")).IsVisible);
+            Assert.Equal(26, VisualTree.Descendants<Image>(VisibleRows<ProductRow>(screen.View)[0]).First().ActualWidth);
+            Assert.Empty(screen.Watch.Messages);
+            WindowShot.Save(screen.View, "left-products");
+        }, height: 900);
+    }
+
+    // 素材の行を押すと，レシピのタブに戻り，絞り込みの札が出る．札はレシピのタブのときだけ見え，× でやめる．
+    [Fact]
+    public void ProductRowClick_FocusesRecipes_AndChipClears()
+    {
+        OnScreen(screen =>
+        {
+            Assert.False(screen.View.FocusChip.IsVisible);
+            screen.View.ProductsTab.IsChecked = true;
+            screen.Flush();
+            var plate = VisibleRows<ProductRow>(screen.View).Single(row => ((ProductRow)row.DataContext).ProductId == "Sample_Plate");
+
+            plate.Command.Execute(plate.CommandParameter);
+            screen.Flush();
+
+            Assert.True(screen.View.RecipesTab.IsChecked);
+            Assert.False(screen.View.ProductsTab.IsChecked);
+            Assert.True(screen.View.FocusChip.IsVisible);
+            Assert.Contains("見本の板", VisualTree.Descendants<TextBlock>(screen.View.FocusChip).Select(text => text.Text));
+            Assert.Equal(2, VisibleRows<RecipeRow>(screen.View).Count);
+            WindowShot.Save(screen.View, "left-focus");
+
+            screen.View.BuildingsTab.IsChecked = true;
+            screen.Flush();
+            Assert.False(screen.View.FocusChip.IsVisible);
+            screen.View.RecipesTab.IsChecked = true;
+            screen.Flush();
+            Assert.True(screen.View.FocusChip.IsVisible);
+
+            screen.View.ClearFocusButton.Command.Execute(screen.View.ClearFocusButton.CommandParameter);
+            screen.Flush();
+
+            Assert.False(screen.View.FocusChip.IsVisible);
+            Assert.Equal(8, screen.ViewModel.Rows.Length);
+            Assert.True(VisibleRows<RecipeRow>(screen.View).Count > 2);
+            Assert.Empty(screen.Watch.Messages);
+        }, height: 900);
+    }
+
+    // 建物のタブ: 行に「レシピ N」が出る．「解放済みだけ」を外すと，未解放の建物に印が付く．行を押すと，その建物のレシピになる．
+    [Fact]
+    public void BuildingsTab_ShowsCounts_LockedMark_AndOpens()
+    {
+        OnScreen(screen =>
+        {
+            screen.View.BuildingsTab.IsChecked = true;
+            screen.Flush();
+
+            Assert.Equal(8, VisibleRows<BuildingRow>(screen.View).Count);
+            Assert.Contains("見本の炉", screen.Texts);
+            Assert.Contains("レシピ 1", screen.Texts);
+            Assert.DoesNotContain("未解放", screen.Texts);
+            Assert.Contains("押すと，その建物のレシピを出す．", screen.Texts);
+
+            VisualTree.Descendants<CheckBox>(screen.View).Single().IsChecked = false;
+            screen.Flush();
+
+            Assert.Equal(9, VisibleRows<BuildingRow>(screen.View).Count);
+            Assert.Contains("レシピ 2", screen.Texts);
+            Assert.Contains("未解放", screen.Texts);
+            WindowShot.Save(screen.View, "left-buildings");
+
+            var smelter = VisibleRows<BuildingRow>(screen.View)[0];
+            smelter.Command.Execute(smelter.CommandParameter);
+            screen.Flush();
+
+            Assert.True(screen.View.RecipesTab.IsChecked);
+            Assert.Equal(2, VisibleRows<RecipeRow>(screen.View).Count);
+            Assert.Contains("見本の炉", VisualTree.Descendants<TextBlock>(screen.View.FocusChip).Select(text => text.Text));
+            Assert.Empty(screen.Watch.Messages);
+        }, height: 900);
+    }
+
+    // 素材と建物のタブでも，当てはまる行が無ければ，その旨を出す．
+    [Fact]
+    public void EmptyText_FollowsTab()
+    {
+        OnScreen(screen =>
+        {
+            screen.View.SearchBox.Text = "zzz";
+            screen.View.ProductsTab.IsChecked = true;
+            screen.Flush();
+            Assert.Contains("当てはまる素材がありません．", screen.Texts);
+
+            screen.View.BuildingsTab.IsChecked = true;
+            screen.Flush();
+            Assert.Contains("当てはまる建物がありません．", screen.Texts);
+            Assert.DoesNotContain("当てはまる素材がありません．", screen.Texts);
+        });
+    }
+
+    // 建物が多くても，見える分しか作らない．
+    [Fact]
+    public void ManyBuildingRows_AreVirtualized()
+    {
+        OnScreen(screen =>
+        {
+            screen.View.BuildingsTab.IsChecked = true;
+            screen.Flush();
+
+            Assert.Equal(600, screen.ViewModel.BuildingRows.Length);
+            Assert.InRange(VisibleRows<BuildingRow>(screen.View).Count, 1, 99);
+        }, ManyBuildings(600), height: 600);
+    }
+
+    // 英語でも，タブと行が出る．
+    [Fact]
+    public void English_TabsAndProductRows()
+    {
+        OnScreen(screen =>
+        {
+            Loc.Instance.Language = UiLanguage.English;
+            screen.View.ProductsTab.IsChecked = true;
+            screen.Flush();
+
+            Assert.Equal(["Recipes", "Products", "Buildings"], TabLabels(screen.View));
+            Assert.Contains("Made by 0 · Used by 2", screen.Texts);
+            Assert.Contains("Click to list the recipes that make or use it.", screen.Texts);
+            Assert.Empty(screen.Watch.Messages);
+            WindowShot.Save(screen.View, "left-products-en");
+        }, height: 900);
+    }
+
     // レシピ 1 つの建物を count 個持つデータ
     private static Dataset ManyBuildings(int count)
     {
