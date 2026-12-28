@@ -63,6 +63,9 @@ public sealed class ProcessCatalog
     /// <summary>工程を足した，新しい一覧を返す．同じ名前の工程は，先にある方が勝つ．</summary>
     public ProcessCatalog With(IEnumerable<ChainProcess> more) => new([.. _processes, .. more], _unlockedOnly);
 
+    // 工程の入力と出力に出てくる製品の種類の数
+    internal int ProductCount => _processes.SelectMany(process => process.ProductIds).Distinct(StringComparer.Ordinal).Count();
+
     /// <summary>名前が一致する工程．無ければ null．</summary>
     public ChainProcess? Find(ProcessKey key) => _byKey.GetValueOrDefault(key);
 
