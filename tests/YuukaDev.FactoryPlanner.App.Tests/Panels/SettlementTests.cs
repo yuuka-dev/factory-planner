@@ -510,6 +510,79 @@ public sealed class SettlementTests
         Assert.Equal(new ProcessKey("SampleField", "crop:SampleCropBean"), state.Plan.Chain.Choices["Sample_Bean"]);
     }
 
+    // 同じ農場を選んで替えても，何も替わらなければ計画は変えない（既定の工程を選択に固定しない）．使えない選択も残す．
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Farm_Replace_NothingChanges_LeavesThePlan(bool hasUnusableChoice)
+    {
+        var (state, settlement) = Create(Supplied());
+        if (hasUnusableChoice)
+        {
+            state.History.Reset(PlanEdits.SetChain(state.Plan, ChainInput.Empty with
+            {
+                Choices = ChainInput.Empty.Choices.Add("Sample_Grain", new ProcessKey("Gone_Farm", "Gone_Recipe")),
+            }));
+        }
+
+        var before = state.Plan;
+
+        settlement.SelectedFarm = settlement.FarmChoices[1];
+        settlement.ReplaceFarmCommand.Execute(null);
+
+        Assert.Same(before, state.Plan);
+        Assert.False(state.History.IsDirty);
+        Assert.Equal("", settlement.ReplaceNotice);
+        Assert.False(settlement.HasReplaceNotice);
+    }
+
+    // 一部だけ替わるとき，替わらなかった作物は選択に入れない．替えられなかった作物の数を知らせ，
+    // 選び直すか，もう一度替えるか，計画の選択が変わると消える．
+    [Fact]
+    public void Farm_Replace_PartOnly_DoesNotPinTheRest_AndTells()
+    {
+        var (state, settlement) = Create(Supplied() with
+        {
+            FoodProductIds = SettlementInput.Empty.FoodProductIds.Add("Sample_Grain").Add("Sample_Root"),
+        });
+        state.UnlockedOnly = false;
+        var before = state.Plan;
+
+        // 根菜は温室でしか育たない．畑にすると，根菜は替えられず，穀物はもう畑なので，何も替わらない
+        settlement.SelectedFarm = settlement.FarmChoices[1];
+        settlement.ReplaceFarmCommand.Execute(null);
+
+        Assert.Same(before, state.Plan);
+        Assert.True(settlement.HasReplaceNotice);
+
+        // 肥料なしも選ぶと，穀物だけが替わる
+        settlement.SelectedFertilizer = settlement.FertilizerChoices[1];
+        Assert.False(settlement.HasReplaceNotice);
+        settlement.ReplaceFarmCommand.Execute(null);
+
+        var choices = state.Plan.Chain.Choices;
+        Assert.Equal("SampleField", choices["Sample_Grain"].BuildingId);
+        Assert.False(choices.ContainsKey("Sample_Root"));
+        Assert.True(settlement.HasReplaceNotice);
+        Assert.Equal("1 つの作物は，選んだ農場・肥料では育てられないので，そのままです．", settlement.ReplaceNotice);
+
+        state.Loc.Language = UiLanguage.English;
+        Assert.Equal("1 crop(s) cannot be grown with the chosen farm and fertilizer, so they were left as they are.",
+            settlement.ReplaceNotice);
+        state.Loc.Language = UiLanguage.Japanese;
+
+        settlement.SelectedFarm = settlement.FarmChoices[2];
+        Assert.False(settlement.HasReplaceNotice);
+
+        // もう一度畑にすると，同じ知らせが出て，元に戻すと消える
+        state.History.Undo();
+        settlement.SelectedFarm = settlement.FarmChoices[1];
+        settlement.ReplaceFarmCommand.Execute(null);
+        Assert.True(settlement.HasReplaceNotice);
+        state.History.Undo();
+        Assert.False(settlement.HasReplaceNotice);
+    }
+
     // 農場の情報の無いデータでは，切り替えの欄を出さない．
     [Fact]
     public void Farm_NoFarmingData_HidesTheSwitch()

@@ -143,6 +143,9 @@ internal static class Texts
         ["settlement.farm.keep"] = ("そのまま", "Keep"),
         ["settlement.fertilizer.none"] = ("肥料なし", "No fertilizer"),
         ["settlement.farm.replace"] = ("替える", "Replace"),
+        ["settlement.farm.left"] = (
+            "{0} つの作物は，選んだ農場・肥料では育てられないので，そのままです．",
+            "{0} crop(s) cannot be grown with the chosen farm and fertilizer, so they were left as they are."),
 
         ["chain.tab"] = ("ライン", "Lines"),
         ["chain.noData"] = ("データを選ぶと，ここでラインを組めます．", "Select data to build production lines here."),

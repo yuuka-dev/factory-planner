@@ -237,6 +237,9 @@
                         <Button x:Name="ReplaceFarm" Style="{StaticResource BarButton}" Content="{l:Text settlement.farm.replace}"
                                 Command="{Binding ReplaceFarmCommand}" Margin="0,0,0,4" />
                     </WrapPanel>
+                    <TextBlock x:Name="ReplaceNotice" Text="{Binding ReplaceNotice}" TextWrapping="Wrap" Margin="0,0,0,6"
+                               Foreground="{StaticResource MutedBrush}"
+                               Visibility="{Binding HasReplaceNotice, Converter={StaticResource BoolToVisibility}}" />
                     <v:ChainResultView DataContext="{Binding Chain}" />
                 </StackPanel>
             </Grid>
