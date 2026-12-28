@@ -1,0 +1,188 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Nodify;
+using YuukaDev.FactoryPlanner.App.Editor;
+using YuukaDev.FactoryPlanner.App.Mvvm;
+
+namespace YuukaDev.FactoryPlanner.App.Views;
+
+/// <summary>中央の編集面．<c>DataContext</c> は <c>EditorViewModel</c>．</summary>
+public partial class EditorView : UserControl
+{
+    // 候補の欄の高さの上限（XAML の MaxHeight と同じ）
+    private const double CandidatesMaxHeight = 340;
+
+    /// <summary>画面を作る．</summary>
+    public EditorView()
+    {
+        InitializeComponent();
+
+        // Esc は，候補が開いているときだけ受ける
+        InputBindings.Add(new KeyBinding(
+            new RelayCommand(() => ViewModel?.Candidates.Close(), () => ViewModel?.Candidates.IsOpen == true),
+            Key.Escape, ModifierKeys.None));
+
+        DataContextChanged += OnDataContextChanged;
+        PreviewMouseDown += OnPreviewMouseDown;
+        Editor.ViewportUpdated += (_, _) => MirrorViewportSize();
+        Editor.Loaded += (_, _) => MirrorViewportSize();
+
+        // 大きさが変わったことの知らせは，Nodify が見える範囲の大きさを直す前に来ることがあるので，あとで写す
+        Editor.SizeChanged += (_, _) => Dispatcher.BeginInvoke(MirrorViewportSize);
+        Overlay.SizeChanged += (_, _) => PlaceCandidates();
+        CandidatesPanel.SizeChanged += (_, _) => PlaceCandidates();
+    }
+
+    private EditorViewModel? ViewModel => DataContext as EditorViewModel;
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.OldValue is EditorViewModel old)
+        {
+            old.Candidates.PropertyChanged -= OnCandidatesChanged;
+        }
+
+        if (e.NewValue is EditorViewModel editor)
+        {
+            editor.Candidates.PropertyChanged += OnCandidatesChanged;
+        }
+
+        ShowCandidates();
+        MirrorViewportSize();
+    }
+
+    private void MirrorViewportSize()
+    {
+        if (ViewModel is { } editor)
+        {
+            editor.ViewportSize = Editor.ViewportSize;
+        }
+    }
+
+    // ----- 候補 -----
+
+    private void OnCandidatesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // 開いたまま別の丸に切り替えることもあるので，丸と位置の変化でも置き直す
+        if (e.PropertyName is nameof(CandidatesViewModel.IsOpen) or nameof(CandidatesViewModel.Port)
+            or nameof(CandidatesViewModel.Anchor))
+        {
+            ShowCandidates();
+        }
+    }
+
+    private void ShowCandidates()
+    {
+        var open = ViewModel?.Candidates.IsOpen == true;
+        CandidatesPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (open)
+        {
+            PlaceCandidates();
+        }
+    }
+
+    // 丸の少し下に出す．入口は右へ，出口は左へ広がる．欄の全体が画面の中に収まるように寄せる
+    private void PlaceCandidates()
+    {
+        if (ViewModel is not { Candidates: { IsOpen: true } candidates } editor)
+        {
+            return;
+        }
+
+        CandidatesPanel.MaxHeight = Overlay.ActualHeight > 0
+            ? Math.Min(CandidatesMaxHeight, Overlay.ActualHeight)
+            : CandidatesMaxHeight;
+        CandidatesPanel.UpdateLayout();
+
+        var x = (candidates.Anchor.X - editor.ViewportLocation.X) * editor.ViewportZoom;
+        var y = (candidates.Anchor.Y - editor.ViewportLocation.Y) * editor.ViewportZoom;
+        var width = CandidatesPanel.ActualWidth;
+        var left = candidates.Port is { IsInput: false } ? x - width + 16 : x - 16;
+        var top = y + 14;
+        Canvas.SetLeft(CandidatesPanel, Math.Max(0, Math.Min(left, Overlay.ActualWidth - width)));
+        Canvas.SetTop(CandidatesPanel, Math.Max(0, Math.Min(top, Overlay.ActualHeight - CandidatesPanel.ActualHeight)));
+    }
+
+    // ----- マウス -----
+
+    private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        var source = e.OriginalSource as DependencyObject;
+
+        // 候補の欄の外を押したら閉じる（押した操作は，そのまま通す）
+        if (ViewModel?.Candidates is { IsOpen: true } candidates && !IsWithin(source, CandidatesPanel))
+        {
+            candidates.Close();
+        }
+
+        // 入力欄の外を押したら，打ちかけの欄と，編集面の外（左の検索欄など）に残ったフォーカスを編集面へ移す．
+        // 欄は，フォーカスが外れると確定する．そのままだと，Delete が箱ではなく欄の文字を消してしまう
+        if (!IsInTextBox(source) && (!IsKeyboardFocusWithin || Keyboard.FocusedElement is TextBox))
+        {
+            Editor.Focus();
+        }
+    }
+
+    private static bool IsInTextBox(DependencyObject? node)
+    {
+        for (; node is not null; node = ParentOf(node))
+        {
+            if (node is TextBox)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsWithin(DependencyObject? node, DependencyObject ancestor)
+    {
+        for (; node is not null; node = ParentOf(node))
+        {
+            if (ReferenceEquals(node, ancestor))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // 文字の中の部品（Run など）は見た目の木に無いので，論理の木でたどる
+    private static DependencyObject? ParentOf(DependencyObject node) =>
+        node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
+}
+
+/// <summary>
+/// 線の上の文字の地に，縁も描く <see cref="Connection"/>（Nodify の線には，文字の地の縁の指定が無いため）．
+/// </summary>
+public sealed class LabeledConnection : Connection
+{
+    /// <summary>文字の地の縁の色．</summary>
+    public static readonly DependencyProperty TextBorderBrushProperty = DependencyProperty.Register(
+        nameof(TextBorderBrush), typeof(Brush), typeof(LabeledConnection),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>文字の地の縁の色．無ければ縁を描かない．</summary>
+    public Brush? TextBorderBrush
+    {
+        get => (Brush?)GetValue(TextBorderBrushProperty);
+        set => SetValue(TextBorderBrushProperty, value);
+    }
+
+    /// <inheritdoc />
+    protected override void DrawTextBackground(DrawingContext drawingContext, Rect bounds)
+    {
+        // Nodify は文字の大きさだけを渡してくる（TextPadding を地の大きさに入れない）ので，ここで広げる
+        var padding = TextPadding;
+        var area = new Rect(bounds.X - padding.Left, bounds.Y - padding.Top,
+            bounds.Width + padding.Left + padding.Right, bounds.Height + padding.Top + padding.Bottom);
+        drawingContext.DrawRoundedRectangle(TextBackground,
+            TextBorderBrush is { } edge ? new Pen(edge, 1) : null,
+            area, TextCornerRadius, TextCornerRadius);
+    }
+}
