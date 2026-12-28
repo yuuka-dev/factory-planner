@@ -322,7 +322,8 @@ internal sealed class GameReader
         {
             bool hasUiRecipes = proto is IProtoWithUiRecipes || proto is IProtoWithUiRecipe;
             bool isRead = proto is MachineProto || proto is NuclearReactorProto || proto is ElectricityGeneratorFromMechPowerProto
-                || proto is ElectricityGeneratorFromProductProto || proto is MechPowerGeneratorFromProductProto;
+                || proto is ElectricityGeneratorFromProductProto || proto is MechPowerGeneratorFromProductProto
+                || proto is FarmProto || proto is AnimalFarmProto || proto is SettlementModuleProto || proto is HospitalProto;
             if (!hasUiRecipes || isRead || !proto.IsAvailable)
             {
                 continue;
