@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using YuukaDev.FactoryPlanner.Core.Settlements;
 
 namespace YuukaDev.FactoryPlanner.Core.Plans;
 
@@ -18,7 +19,7 @@ public sealed record PlanView(double X, double Y, double Zoom)
 }
 
 /// <summary>計画ファイル 1 つの中身．元に戻す・やり直しの対象は <c>Plan</c> だけ．</summary>
-/// <param name="Plan">箱と線．</param>
+/// <param name="Plan">箱と線と，集落の入力．</param>
 /// <param name="DatasetGameName">計画を組んだデータのゲーム名．無ければ null．</param>
 /// <param name="View">画面の見え方．</param>
 public sealed record PlanDocument(Plan Plan, string? DatasetGameName, PlanView View);
@@ -26,6 +27,7 @@ public sealed record PlanDocument(Plan Plan, string? DatasetGameName, PlanView V
 /// <summary>
 /// 計画ファイル（<c>.fplan</c>）の読み書き．
 /// 開いた計画の中身は，黙って消さない・書き換えない．中身がおかしいファイルは，直して開かずに <see cref="PlanFileException"/> にする．
+/// ただし集落の入力（<c>settlement</c>）のおかしい値は，その項目だけを既定（0 か空）にして開く．
 /// </summary>
 public static class PlanFile
 {
@@ -172,6 +174,12 @@ public static class PlanFile
 
         writer.WriteEndArray();
 
+        // 何も入れていなければ書かない（集落を使わない計画のファイルは，これまでと同じになる）
+        if (!document.Plan.Settlement.IsEmpty)
+        {
+            WriteSettlement(writer, document.Plan.Settlement);
+        }
+
         writer.WriteStartObject("view");
         writer.WriteNumber("x", FiniteOr(document.View.X, 0));
         writer.WriteNumber("y", FiniteOr(document.View.Y, 0));
@@ -179,6 +187,42 @@ public static class PlanFile
         writer.WriteEndObject();
 
         writer.WriteEndObject();
+    }
+
+    private static void WriteSettlement(Utf8JsonWriter writer, SettlementInput input)
+    {
+        writer.WriteStartObject("settlement");
+        writer.WriteNumber("population", input.Population);
+        WriteOptional(writer, "housing", input.HousingId);
+
+        writer.WriteStartArray("foods");
+        foreach (var food in input.FoodProductIds)
+        {
+            writer.WriteStringValue(food);
+        }
+
+        writer.WriteEndArray();
+
+        writer.WriteStartObject("modules");
+        foreach (var (need, module) in input.ModuleByNeed)
+        {
+            writer.WriteString(need, module);
+        }
+
+        writer.WriteEndObject();
+
+        WriteOptional(writer, "hospital", input.HospitalId);
+        WriteOptional(writer, "medicalProduct", input.MedicalProductId);
+        writer.WriteEndObject();
+    }
+
+    // null は書かない
+    private static void WriteOptional(Utf8JsonWriter writer, string name, string? value)
+    {
+        if (value is not null)
+        {
+            writer.WriteString(name, value);
+        }
     }
 
     private static void WriteNode(Utf8JsonWriter writer, PlanNode node)
@@ -299,8 +343,60 @@ public static class PlanFile
         }
 
         // まったく同じ線は，最初の 1 本だけにする．先の箱が無い線は，消さずに持つ
-        return new Plan(nodes.ToImmutable(), ReadArray(root, "links").Select(ReadLink).Distinct().ToImmutableList());
+        return new Plan(nodes.ToImmutable(), ReadArray(root, "links").Select(ReadLink).Distinct().ToImmutableList())
+        {
+            Settlement = ReadSettlement(root),
+        };
     }
+
+    // 集落の入力．項目が無ければ空．おかしい値は，その項目だけを既定にする（ファイル全体は失敗にしない）
+    private static SettlementInput ReadSettlement(JsonElement root)
+    {
+        // settlement が無いか，オブジェクトでなければ，中の項目も「無い」になる
+        TryGet(root, "settlement", out var settlement);
+
+        var population = TryGet(settlement, "population", out var number) && number.ValueKind == JsonValueKind.Number
+            && number.TryGetInt64(out var value)
+                ? value
+                : 0;
+
+        var foods = SettlementInput.Empty.FoodProductIds.ToBuilder();
+        if (TryGet(settlement, "foods", out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var food in list.EnumerateArray())
+            {
+                if (food.ValueKind == JsonValueKind.String && food.GetString() is { Length: > 0 } id)
+                {
+                    foods.Add(id);
+                }
+            }
+        }
+
+        var modules = SettlementInput.Empty.ModuleByNeed.ToBuilder();
+        if (TryGet(settlement, "modules", out var byNeed) && byNeed.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in byNeed.EnumerateObject())
+            {
+                if (property.Name.Length > 0 && property.Value.ValueKind == JsonValueKind.String
+                    && property.Value.GetString() is { Length: > 0 } module)
+                {
+                    modules[property.Name] = module;
+                }
+            }
+        }
+
+        return new SettlementInput(
+            population,   // 負は SettlementInput が 0 にする
+            ReadOptionalId(settlement, "housing"),
+            foods.ToImmutable(),
+            modules.ToImmutable(),
+            ReadOptionalId(settlement, "hospital"),
+            ReadOptionalId(settlement, "medicalProduct"));
+    }
+
+    // 無いとき，文字列でないとき，空文字のときは null
+    private static string? ReadOptionalId(JsonElement owner, string name) =>
+        ReadString(owner, name) is { Length: > 0 } id ? id : null;
 
     private static PlanNode ReadNode(JsonElement element)
     {

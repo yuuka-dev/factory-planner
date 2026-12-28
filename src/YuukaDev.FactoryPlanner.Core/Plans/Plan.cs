@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using YuukaDev.FactoryPlanner.Core.Settlements;
 
 namespace YuukaDev.FactoryPlanner.Core.Plans;
 
@@ -34,11 +35,14 @@ public sealed record ManualNode(string Id, string Title, ImmutableList<ManualIte
 /// <summary>知らない <c>kind</c> の箱．中身は変えずに持ち続ける．<c>RawJson</c> は元の JSON のオブジェクト．</summary>
 public sealed record UnknownNode(string Id, string Kind, string RawJson, double X, double Y) : PlanNode(Id, X, Y);
 
-/// <summary>1 つの計画（箱と線）．中身は変えられない．編集は，<see cref="PlanEdits"/> が新しい計画を返す．</summary>
+/// <summary>1 つの計画（箱と線と，集落の入力）．中身は変えられない．編集は，<see cref="PlanEdits"/> が新しい計画を返す．</summary>
 public sealed record Plan(ImmutableList<PlanNode> Nodes, ImmutableList<PlanLink> Links)
 {
     /// <summary>箱も線も無い計画．</summary>
     public static Plan Empty { get; } = new(ImmutableList<PlanNode>.Empty, ImmutableList<PlanLink>.Empty);
+
+    /// <summary>集落の入力（計画 1 つに，集落 1 つ）．</summary>
+    public SettlementInput Settlement { get; init; } = SettlementInput.Empty;
 
     /// <summary>ID が一致する箱．無ければ null．</summary>
     public PlanNode? FindNode(string id) => Nodes.Find(node => node.Id == id);
