@@ -38,13 +38,14 @@ public sealed record RotationResult(ImmutableArray<RotationField> Fields, Immuta
 
 /// <summary>
 /// 1 種類の農場と肥料について，作物の需要から面ごとの作付けを決める（設計書「5 段目: 輪作の組み合わせ」）．
-/// 発見的な方法で，面の数は「必要な面数の合計の切り上げ」から，+3 面まで．
+/// 発見的な方法で，面の数は「必要な面数の合計の切り上げ」から始め，足りるまで足す（上限は，切り上げ × 2 + 3）．
 /// </summary>
 public static class RotationPlanner
 {
     private const int DefaultSlots = 4;
     private const int MaxSlots = 16;        // データの枠の数が桁外れでも，固まらないように
-    private const int ExtraFields = 3;
+    private const int SingleSteps = 3;      // 切り上げから，ここまでは 1 面ずつ足して確かめる
+    private const int SpareFields = 3;      // 面数の上限は，切り上げ × 2 + この数
     private const int MaxFields = 1000;     // これより多くの面が要る需要は，面を作らずに「足りない」と返す
 
     /// <summary>
@@ -67,8 +68,16 @@ public static class RotationPlanner
         }
 
         var builder = new Builder(data, farm, fertilizer, crops, Math.Clamp(data.CropSlots ?? DefaultSlots, 1, MaxSlots));
+        var layout = Search(builder, (int)minimum, ((int)minimum * 2) + SpareFields);
+        return ToResult(crops, layout.Fields.Select(mix => mix.Field));
+    }
+
+    // 足りる面数を，lowest から highest の間で探す．どの面数でも足りなければ，いちばん足りている組み合わせ．
+    // 上限まで 1 面ずつ解くと遅いので，はじめの数面の先は，足す幅を倍にして探し，見つけたら間を二分して面を減らす
+    private static Layout Search(Builder builder, int lowest, int highest)
+    {
         Layout? best = null;
-        for (var count = (int)minimum; count <= (int)minimum + ExtraFields; count++)
+        Layout Attempt(int count)
         {
             var layout = builder.Allocate(count);
             builder.Improve(layout);
@@ -77,13 +86,40 @@ public static class RotationPlanner
                 best = layout;
             }
 
-            if (best.Deficit.IsZero)
-            {
-                break;
-            }
+            return layout;
         }
 
-        return ToResult(crops, best!.Fields.Select(mix => mix.Field));
+        var failed = lowest - 1;    // 足りないと分かった，いちばん大きい面数
+        var step = 1;
+        while (failed < highest)
+        {
+            var count = Math.Min(failed + step, highest);
+            var layout = Attempt(count);
+            if (!layout.Deficit.IsZero)
+            {
+                failed = count;
+                step = count < lowest + SingleSteps ? 1 : step * 2;
+                continue;
+            }
+
+            while (count - failed > 1)
+            {
+                var middle = failed + ((count - failed) / 2);
+                var smaller = Attempt(middle);
+                if (smaller.Deficit.IsZero)
+                {
+                    (count, layout) = (middle, smaller);
+                }
+                else
+                {
+                    failed = middle;
+                }
+            }
+
+            return layout;
+        }
+
+        return best!;
     }
 
     // 計画する作物（作物の ID の順）．需要が正で，その作物だけの 1 面から何かとれるもの
@@ -139,8 +175,16 @@ public static class RotationPlanner
         public Rational Shortfall(Rational output) => Demand > output ? (Demand - output) / PerField : Rational.Zero;
     }
 
-    // 作付け 1 通りと，その見積もり．Slots は枠の作物の番号（番号の順．同じ番号は枠の数だけ並ぶ）
-    private sealed record Mix(int[] Slots, RotationField Field, ImmutableArray<(int Crop, Rational PerMonth)> Outputs);
+    // 作付け 1 通りと，その見積もり．Slots は枠の作物の番号（番号の順．同じ番号は枠の数だけ並ぶ）．
+    // 同じ中身の作付けは 1 つだけ作るので，同じかどうかは参照で比べる
+    private sealed class Mix(int[] slotCrops, RotationField field, ImmutableArray<(int Crop, Rational PerMonth)> outputs)
+    {
+        public int[] Slots { get; } = slotCrops;
+
+        public RotationField Field { get; } = field;
+
+        public ImmutableArray<(int Crop, Rational PerMonth)> Outputs { get; } = outputs;
+    }
 
     // 全部の面の作付けと，そのときの作物ごとの量．Deficit は，足りない面数の合計
     private sealed class Layout(List<Mix> fields, Rational[] outputs, Rational deficit)
@@ -156,6 +200,9 @@ public static class RotationPlanner
     {
         // 同じ中身の作付けは，1 回だけ見積もる
         private readonly Dictionary<string, Mix> _mixes = new(StringComparer.Ordinal);
+
+        // 入れ替えの候補は，配置に関係なく同じなので，1 回だけ作る
+        private readonly Dictionary<(Mix From, int Source, int Target), Mix[]> _moves = [];
 
         // 枠を「必要な面数 ÷ 育つ日数」に比例させて配り，どの面にも色々な作物が入るように並べる
         public Layout Allocate(int count)
@@ -238,6 +285,7 @@ public static class RotationPlanner
                 .OrderByDescending(i => (layout.Outputs[i] - crops[i].Demand) / crops[i].PerField)
                 .ToList();
             var inUse = layout.Fields.Distinct().ToList();
+            var useless = new HashSet<(Mix From, Mix To)>();     // 良くならないと分かった組は，計算し直さない
 
             foreach (var target in lacking)
             {
@@ -251,10 +299,25 @@ public static class RotationPlanner
                     (Mix From, Mix To, Rational Change)? best = null;
                     foreach (var from in inUse.Where(mix => mix.Slots.Contains(source)))
                     {
-                        foreach (var to in Moves(from, source, target))
+                        if (!_moves.TryGetValue((from, source, target), out var moves))
                         {
+                            moves = [.. Moves(from, source, target).Distinct()];
+                            _moves.Add((from, source, target), moves);
+                        }
+
+                        foreach (var to in moves)
+                        {
+                            if (useless.Contains((from, to)))
+                            {
+                                continue;
+                            }
+
                             var change = Change(layout, from, to);
-                            if (change.Sign < 0 && (best is null || change < best.Value.Change))
+                            if (change.Sign >= 0)
+                            {
+                                useless.Add((from, to));
+                            }
+                            else if (best is null || change < best.Value.Change)
                             {
                                 best = (from, to, change);
                             }

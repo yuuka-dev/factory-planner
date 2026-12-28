@@ -24,10 +24,11 @@ public class RotationPlannerTests
             ReplenishAbove100Percent: null, slots, YieldMultiplierPercent: 100, WaterMultiplierPercent: 100);
 
     // A は 30 日で 60，B は 30 日で 40，C は 60 日で 100．Z は何もとれない
-    private static readonly FarmingData Data = MakeData([MakeCrop("A", 30), MakeCrop("B", 30), MakeCrop("C", 60), MakeCrop("Z", 30)]);
+    private static readonly FarmingData Data =
+        MakeData([MakeCrop("A", 30), MakeCrop("B", 30), MakeCrop("C", 60), MakeCrop("D", 30), MakeCrop("Z", 30)]);
 
     private static readonly Farm Field = MakeFarm(Row("A", 60, 0.5m, 0.4m), Row("B", 40, 1, 0.8m), Row("C", 100, 1, 0.6m),
-        Row("Z", 0, 1, 0.2m));
+        Row("D", 50, 1, 1.2m), Row("Z", 0, 1, 0.2m));
 
     // 肥沃度 100% を保つ肥料．1 面あたり月あたりの量は，A が 60，B が 40，C が 50
     private static readonly Fertilizer Compost = new("Compost", 4, 100);
@@ -42,7 +43,7 @@ public class RotationPlannerTests
     private static void AssertConsistent(FarmingData data, Farm farm, Fertilizer? fertilizer, RotationResult result)
     {
         var total = Sum(result.Crops.Select(row => row.FieldsNeeded)).Ceiling();
-        Assert.InRange(result.Fields.Length, (int)total, (int)total + 3);
+        Assert.InRange(result.Fields.Length, (int)total, ((int)total * 2) + 3);
 
         foreach (var field in result.Fields)
         {
@@ -185,16 +186,29 @@ public class RotationPlannerTests
         Assert.Equal(Rational.Zero, result.FertilizerPerMonth);
     }
 
-    // 1 つの作物だけを肥料なしで植えると，続けて植える分だけ足りない．上限の面まで足して，足りないと返す
+    // 1 つの作物だけを肥料なしで植えると，続けて植える分だけ収量が減る．足りるまで面を足す
     [Fact]
-    public void Monoculture_WithoutFertilizer_CanBeUnsatisfied()
+    public void Monoculture_WithoutFertilizer_AddsFieldsUntilSatisfied()
     {
-        // B は，混ぜて植えた想定なら 100 − 0.8 ÷ 2 × 100 = 60% で 24．続けて植えると 40% で 16
+        // B は，混ぜて植えた想定なら 100 − 0.8 ÷ 2 × 100 = 60% で 24（必要 10 面）．続けて植えると 40% で 16（15 面）
         var result = Plan(null, ("B", 240));
 
+        Assert.True(result.IsSatisfied);
+        Assert.Equal(15, result.Fields.Length);
+        Assert.Equal(new RotationCropRow("B", 10, 15, 240, 240), Assert.Single(result.Crops));
+        AssertConsistent(Data, Field, null, result);
+    }
+
+    // 上限（切り上げ × 2 + 3 面）まで足しても足りなければ，足りないと返す
+    [Fact]
+    public void BeyondTheFieldLimit_IsUnsatisfied()
+    {
+        // D は，混ぜて植えた想定なら 40% で 20（必要 10 面）．続けて植えると 10% で 5（40 面要る）
+        var result = Plan(null, ("D", 200));
+
         Assert.False(result.IsSatisfied);
-        Assert.Equal(13, result.Fields.Length);
-        Assert.Equal(new RotationCropRow("B", 10, 13, 240, 208), Assert.Single(result.Crops));
+        Assert.Equal(23, result.Fields.Length);
+        Assert.Equal(new RotationCropRow("D", 10, 23, 200, 115), Assert.Single(result.Crops));
         AssertConsistent(Data, Field, null, result);
     }
 
@@ -222,8 +236,9 @@ public class RotationPlannerTests
 
         var result = RotationPlanner.Plan(data, farm, Compost, [.. Enumerable.Range(0, 6).Select(i => new RotationDemand($"C{i}", 1))]);
 
+        // 必要な面は 1 に満たないので，上限は 5 面．6 作物は入らない
         Assert.False(result.IsSatisfied);
-        Assert.Equal(4, result.Fields.Length);
+        Assert.Equal(5, result.Fields.Length);
     }
 
     // 桁外れの需要は，面を作らずに，足りないと返す（固まらない）
@@ -251,31 +266,37 @@ public class RotationPlannerTests
         AssertSame(first, Plan(fertilizer, ("C", 230), ("A", 370), ("B", 110)));
     }
 
-    // 需要 30 種類・面 200 でも 1 秒以内
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Plan_IsFastForManyCrops(bool fertilized)
+    /// <summary>時間を測るテスト．負荷で値が揺れないように，ほかのテストと並列に走らせない．</summary>
+    [CollectionDefinition(nameof(Timing), DisableParallelization = true)]
+    [Collection(nameof(Timing))]
+    public class Timing
     {
-        var crops = Enumerable.Range(0, 30).Select(i => MakeCrop($"C{i:00}", 30 + (i % 5 * 15))).ToList();
-        var farm = MakeFarm([.. Enumerable.Range(0, 30).Select(i => Row($"C{i:00}", 40 + i, 1, 0.1m + (i % 7 * 0.1m)))]);
-        var data = MakeData(crops);
-        var fertilizer = fertilized ? Compost : null;
+        // 需要 30 種類・面 200 でも 1 秒以内
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Plan_IsFastForManyCrops(bool fertilized)
+        {
+            var crops = Enumerable.Range(0, 30).Select(i => MakeCrop($"C{i:00}", 30 + (i % 5 * 15))).ToList();
+            var farm = MakeFarm([.. Enumerable.Range(0, 30).Select(i => Row($"C{i:00}", 40 + i, 1, 0.1m + (i % 7 * 0.1m)))]);
+            var data = MakeData(crops);
+            var fertilizer = fertilized ? Compost : null;
 
-        // 必要な面数の合計が 200 前後になる需要（作物ごとに 1 面あたりの量の 6.6 面ぶん）
-        var demands = crops.Select(crop => new RotationDemand(crop.Id,
-            FarmModel.Estimate(data, new FarmPlan(farm, [crop.Id], fertilizer, null, false))!.Crops[0].PerMonth
-            * new Rational(66, 10))).ToList();
+            // 必要な面数の合計が 200 前後になる需要（作物ごとに 1 面あたりの量の 6.6 面ぶん）
+            var demands = crops.Select(crop => new RotationDemand(crop.Id,
+                FarmModel.Estimate(data, new FarmPlan(farm, [crop.Id], fertilizer, null, false))!.Crops[0].PerMonth
+                * new Rational(66, 10))).ToList();
 
-        var watch = Stopwatch.StartNew();
-        var result = RotationPlanner.Plan(data, farm, fertilizer, demands);
-        watch.Stop();
+            var watch = Stopwatch.StartNew();
+            var result = RotationPlanner.Plan(data, farm, fertilizer, demands);
+            watch.Stop();
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"{watch.ElapsedMilliseconds} ms");
-        Assert.InRange(result.Fields.Length, 198, 201);
-        Assert.Equal(30, result.Crops.Length);
-        AssertConsistent(data, farm, fertilizer, result);
-        // 余裕の無い需要（30 作物が同じ 6.6 面ぶん）では，わずかに足りないことがある．大きくは外さない
-        Assert.All(result.Crops, row => Assert.True(row.Output >= row.Demand * new Rational(99, 100), $"{row.CropId}"));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"{watch.ElapsedMilliseconds} ms");
+            // 余裕の無い需要（30 作物が同じ 6.6 面ぶん）でも，面を足して足りるようにする．足しすぎない
+            Assert.True(result.IsSatisfied);
+            Assert.InRange(result.Fields.Length, 198, 240);
+            Assert.Equal(30, result.Crops.Length);
+            AssertConsistent(data, farm, fertilizer, result);
+        }
     }
 }
