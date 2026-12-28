@@ -63,7 +63,7 @@ public sealed record ChainProcess(ProcessKey Key, ImmutableArray<ChainRate> Inpu
     internal IEnumerable<string> ProductIds => Inputs.Concat(Outputs).Select(rate => rate.ProductId).Distinct();
 
     // 1 台あたりの差し引き（出力 − 入力）．正なら作る側，負なら使う側
-    internal Rational NetOf(string productId) => Total(Outputs, productId) - Total(Inputs, productId);
+    public Rational NetOf(string productId) => Total(Outputs, productId) - Total(Inputs, productId);
 
     private static Rational Total(ImmutableArray<ChainRate> rates, string productId) =>
         rates.Where(rate => rate.ProductId == productId).Aggregate(Rational.Zero, (total, rate) => total + rate.PerMachine);
