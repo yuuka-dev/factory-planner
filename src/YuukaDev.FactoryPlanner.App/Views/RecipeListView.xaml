@@ -182,6 +182,7 @@
             </Border.Style>
             <DockPanel>
                 <Button x:Name="ClearFocusButton" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="×"
+                        AutomationProperties.Name="{l:Text left.focus.clear}"
                         ToolTip="{l:Text left.focus.clear}" Command="{Binding ClearFocusCommand}" Padding="6,0" Margin="6,0,0,0" />
                 <ContentControl DockPanel.Dock="Left" Style="{StaticResource IconBox}" Content="{Binding Focus.IconPath}"
                                 Width="18" Height="18" Margin="0,0,6,0" />

@@ -1,4 +1,6 @@
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using YuukaDev.FactoryPlanner.App.Localization;
 using YuukaDev.FactoryPlanner.App.Panels;
 using YuukaDev.FactoryPlanner.App.State;
@@ -199,6 +201,7 @@ public sealed class RecipeListViewTests
             Assert.False(screen.View.ProductsTab.IsChecked);
             Assert.True(screen.View.FocusChip.IsVisible);
             Assert.Contains("見本の板", VisualTree.Descendants<TextBlock>(screen.View.FocusChip).Select(text => text.Text));
+            Assert.Equal("絞り込みをやめる", AutomationProperties.GetName(screen.View.ClearFocusButton));
             Assert.Equal(2, VisibleRows<RecipeRow>(screen.View).Count);
             WindowShot.Save(screen.View, "left-focus");
 
@@ -285,16 +288,13 @@ public sealed class RecipeListViewTests
         }, ManyBuildings(600), height: 600);
     }
 
-    // 行が差し替わったら（素材を開く，検索する），一覧は先頭に戻る．前の位置が残ると，新しい行の先頭（作るレシピ）が隠れる．
+    // 素材を開くと，レシピの一覧は先頭に戻る．前の位置が残ると，先頭の「作るレシピ」が隠れる．
     [Fact]
-    public void NewRows_ScrollBackToTop()
+    public void OpeningARow_ScrollsRecipesBackToTop()
     {
         OnScreen(screen =>
         {
-            var recipes = VisualTree.Descendants<ScrollViewer>(screen.View.RecipeRowsList).First();
-            recipes.ScrollToVerticalOffset(5000);
-            screen.Flush();
-            Assert.True(recipes.VerticalOffset > 1000);
+            var recipes = ScrolledDown(screen, screen.View.RecipeRowsList);
 
             // 素材のタブから開く．行は 600 のままなので，戻さなければ位置がそのまま残る
             screen.View.ProductsTab.IsChecked = true;
@@ -306,32 +306,91 @@ public sealed class RecipeListViewTests
             Assert.True(screen.View.RecipesTab.IsChecked);
             Assert.Equal(600, screen.ViewModel.Rows.Length);
             Assert.Equal(0, recipes.VerticalOffset);
-
-            // 検索で行が減るとき
-            recipes.ScrollToVerticalOffset(5000);
-            screen.Flush();
-            Assert.True(recipes.VerticalOffset > 1000);
-            screen.View.SearchBox.Text = "building00";
-            screen.Flush();
-
-            Assert.Equal(10, screen.ViewModel.Rows.Length);
-            Assert.Equal(0, recipes.VerticalOffset);
-
-            // 建物の一覧も同じ
-            screen.View.SearchBox.Text = "";
-            screen.View.BuildingsTab.IsChecked = true;
-            screen.Flush();
-            var buildings = VisualTree.Descendants<ScrollViewer>(screen.View.BuildingRowsList).First();
-            buildings.ScrollToVerticalOffset(5000);
-            screen.Flush();
-            Assert.True(buildings.VerticalOffset > 1000);
-            screen.View.SearchBox.Text = "building01";
-            screen.Flush();
-
-            Assert.Equal(10, screen.ViewModel.BuildingRows.Length);
-            Assert.Equal(0, buildings.VerticalOffset);
             Assert.Empty(screen.Watch.Messages);
         }, ManyBuildings(600), height: 600);
+    }
+
+    // 検索で行が替わると，その一覧は先頭に戻る．結果は 100 行で一覧に収まらないので，戻さなければ途中の位置が残る．
+    [Theory]
+    [InlineData("recipes")]
+    [InlineData("buildings")]
+    public void Searching_ScrollsListBackToTop(string tab)
+    {
+        OnScreen(screen =>
+        {
+            if (tab == "buildings")
+            {
+                screen.View.BuildingsTab.IsChecked = true;
+                screen.Flush();
+            }
+
+            var scroll = ScrolledDown(screen, tab == "buildings" ? screen.View.BuildingRowsList : screen.View.RecipeRowsList);
+
+            screen.View.SearchBox.Text = "building0";
+            screen.Flush();
+
+            Assert.Equal(100, tab == "buildings" ? screen.ViewModel.BuildingRows.Length : screen.ViewModel.Rows.Length);
+            Assert.True(scroll.ExtentHeight > scroll.ViewportHeight + 1000);
+            Assert.Equal(0, scroll.VerticalOffset);
+        }, ManyBuildings(600), height: 600);
+    }
+
+    // ダブルクリックの 2 回目が，1 回目とは別のボタンに当たるときは，押さない．
+    // 1 回目で一覧が入れ替わるので（行を開く，絞り込みをやめる），同じ場所に来たレシピの行を押して，箱を足してしまう．
+    [Fact]
+    public void DoubleClick_SecondPressOnAnotherButton_IsSwallowed()
+    {
+        OnScreen(screen =>
+        {
+            screen.View.ProductsTab.IsChecked = true;
+            screen.Flush();
+            var plate = VisibleRows<ProductRow>(screen.View).Single(row => ((ProductRow)row.DataContext).ProductId == "Sample_Plate");
+
+            Assert.False(Press(plate, clickCount: 1));
+            plate.Command.Execute(plate.CommandParameter);   // 1 回目で開く
+            screen.Flush();
+            var recipe = VisibleRows<RecipeRow>(screen.View)[0];
+
+            Assert.True(Press(recipe, clickCount: 2));        // 2 回目は，別のボタンの上
+            Assert.True(Press(recipe, clickCount: 3));
+            Assert.False(Press(recipe, clickCount: 1));       // 間をおいた次の押しは，通る
+            Assert.False(Press(recipe, clickCount: 2));       // 同じボタンのダブルクリックは，いままでどおり通る
+
+            // 絞り込みの × の 2 回目が，上がってきた行に当たるときも同じ
+            Assert.False(Press(screen.View.ClearFocusButton, clickCount: 1));
+            Assert.True(Press(recipe, clickCount: 2));
+
+            // ボタンでないもの（検索の欄，タブ，チェック）のダブルクリックは，そのまま
+            foreach (var other in new UIElement[]
+                     {
+                         screen.View.SearchBox, screen.View.RecipesTab, VisualTree.Descendants<CheckBox>(screen.View).Single(),
+                     })
+            {
+                Assert.False(Press(other, clickCount: 1));
+                Assert.False(Press(other, clickCount: 2));
+            }
+        }, height: 900);
+    }
+
+    // 一覧を下へ送り，送れたことを確かめてから，その ScrollViewer を返す．
+    private static ScrollViewer ScrolledDown(Screen screen, ItemsControl list)
+    {
+        var scroll = VisualTree.Descendants<ScrollViewer>(list).First();
+        scroll.ScrollToVerticalOffset(5000);
+        screen.Flush();
+        Assert.True(scroll.VerticalOffset > 1000);
+        return scroll;
+    }
+
+    // マウスの左を押した知らせを上げて，捨てられたか（Handled）を返す．clickCount は，ダブルクリックの何回目か．
+    private static bool Press(UIElement target, int clickCount)
+    {
+        ThreadKeys.ReleaseAll();
+        var args = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseDownEvent };
+        // ClickCount の set は公開されていないので，リフレクションで入れる
+        typeof(MouseButtonEventArgs).GetProperty(nameof(MouseButtonEventArgs.ClickCount))!.SetValue(args, clickCount);
+        target.RaiseEvent(args);
+        return args.Handled;
     }
 
     // 英語でも，タブと行が出る．

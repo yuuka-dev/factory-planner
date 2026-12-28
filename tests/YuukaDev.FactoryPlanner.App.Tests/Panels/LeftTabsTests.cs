@@ -207,8 +207,15 @@ public sealed class LeftTabsTests
         var (state, list) = Create();
         list.OpenProductCommand.Execute(list.ProductRows.Single(row => row.ProductId == "Sample_Plate"));
         list.Tab = LeftTab.Products;
+        var raised = Watch(list);
 
         state.Loc.Language = UiLanguage.English;
+
+        // 下の案内と「無い」の文は，言語が変わったと知らせないと，前の言語のまま残る
+        foreach (var name in new[] { "Hint", "EmptyText", "Focus", "Rows", "ProductRows", "BuildingRows" })
+        {
+            Assert.Contains(name, raised);
+        }
 
         Assert.Equal("Sample plate", list.Focus?.Name);
         Assert.Equal(("Sample ore", "Made by 0 · Used by 2"), (list.ProductRows[0].Name, list.ProductRows[0].Counts));
@@ -236,6 +243,25 @@ public sealed class LeftTabsTests
         state.SetDataset(SampleData.Load());
         Assert.Null(list.Focus);
         Assert.Equal(8, list.Rows.Length);
+    }
+
+    // 解放が不明（null）の建物は，解放済みだけのときも出て，「未解放」の印は付かない．はっきり未解放（false）なら出ない．
+    [Fact]
+    public void BuildingRows_UnknownUnlock_IsListedWithoutLockedMark()
+    {
+        var (state, list) = Create();
+
+        state.SetDataset(Loop(unlockedB: null));
+        Assert.Equal([("LoopA", false), ("LoopB", false)],
+            list.BuildingRows.Select(row => (row.BuildingId, row.IsLocked)).ToArray());
+        Assert.Equal(2, list.Rows.Length);
+
+        state.SetDataset(Loop(unlockedB: false));
+        Assert.Equal(["LoopA"], list.BuildingRows.Select(row => row.BuildingId).ToArray());
+
+        list.UnlockedOnly = false;
+        Assert.Equal([("LoopA", false), ("LoopB", true)],
+            list.BuildingRows.Select(row => (row.BuildingId, row.IsLocked)).ToArray());
     }
 
     // データを選んでいないときは，3 つの一覧とも空．
@@ -327,7 +353,7 @@ public sealed class LeftTabsTests
     }
 
     // 建物 LoopA に「ゲルを使って鉱石を作る」，LoopB に「ゲルを使ってゲルを増やす」がある，名前なしのデータ
-    private static Dataset Loop()
+    private static Dataset Loop(bool? unlockedB = true)
     {
         var products = ImmutableArray.Create(
             new Product("Sample_Gel", LocalizedNames.Empty, ProductKind.Fluid, null, null),
@@ -340,7 +366,7 @@ public sealed class LeftTabsTests
         ImmutableArray<Building> buildings =
         [
             new Building("LoopA", LocalizedNames.Empty, null, null, true, 1, [useGel]),
-            new Building("LoopB", LocalizedNames.Empty, null, null, true, 1, [regrow]),
+            new Building("LoopB", LocalizedNames.Empty, null, null, unlockedB, 1, [regrow]),
         ];
         return new Dataset(null, DatasetReader.SupportedFormatVersion, null, "輪", null, [], [], products, buildings, []);
     }
