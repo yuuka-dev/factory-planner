@@ -662,7 +662,7 @@ internal sealed class ChainResultViewModel : ObservableObject
             [.. fields],
             [.. rotation.Crops.Select(row => new ChainRotationCropRow(cropNames[row.CropId],
                 DisplayText.Machines(row.FieldsNeeded), DisplayText.Machines(row.FieldsActual),
-                DisplayText.Amount(row.Demand), DisplayText.Amount(row.Output), IsShort: row.Output < row.Demand))],
+                DisplayText.Amount(row.Demand), DisplayText.Amount(row.Output), IsShort: !row.IsSatisfied))],
             group.Fertilizer is null
                 ? ""
                 : _state.Loc.Format("chain.rotation.fertilizer", DisplayText.Amount(rotation.FertilizerPerMonth)),

@@ -80,6 +80,9 @@ public class RotationPlannerTests
 
         Assert.Equal(2, result.Fields.Length);
         Assert.True(result.IsSatisfied);
+        Assert.True(Assert.Single(result.Crops).IsSatisfied);   // 行の判定も，全体と同じ決まり（画面の不足の印に使う）
+        Assert.False(new RotationCropRow("A", 2, 2, 120, 119).IsSatisfied);
+        Assert.True(new RotationCropRow("A", 2, 2, 120, 120).IsSatisfied);
         Assert.Equal(new Rational(120, 1), Assert.Single(result.Crops).Output);
 
         // 0.1% を超える分は，足す

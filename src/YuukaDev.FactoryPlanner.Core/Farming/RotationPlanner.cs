@@ -22,7 +22,15 @@ public sealed record RotationField(ImmutableArray<string> CropIds, FarmEstimate 
 /// <param name="FieldsActual">実際の面数（各面の，この作物の日数の割合の合計）．</param>
 /// <param name="Demand">需要（月あたり）．</param>
 /// <param name="Output">できる量（月あたり）．</param>
-public sealed record RotationCropRow(string CropId, Rational FieldsNeeded, Rational FieldsActual, Rational Demand, Rational Output);
+public sealed record RotationCropRow(string CropId, Rational FieldsNeeded, Rational FieldsActual, Rational Demand, Rational Output)
+{
+    /// <summary>
+    /// できる量が，需要に足りているか．端数の許す不足（<see cref="ChainRounding.Tolerance"/>）までは，足りている扱い．
+    /// 組み合わせ全体の <see cref="RotationResult.IsSatisfied"/> と同じ決まり．
+    /// </summary>
+    public bool IsSatisfied =>
+        Output >= Demand - ChainRounding.Tolerance(Demand, FieldsNeeded.Sign > 0 ? Demand / FieldsNeeded : Demand);
+}
 
 /// <summary>輪作の組み合わせ．</summary>
 /// <param name="Fields">面ごとの作付け（同じ作付けの面は続く）．</param>
@@ -163,7 +171,7 @@ public static class RotationPlanner
         return new RotationResult(fields, rows,
             Sum(fields.Select(field => field.Estimate.FertilizerPerMonth)),
             Sum(fields.Select(field => field.Estimate.WaterPerMonth)),
-            rows.Zip(crops).All(pair => pair.First.Output >= pair.Second.Goal));
+            rows.All(row => row.IsSatisfied));
     }
 
     private static Rational Sum(IEnumerable<Rational> values) =>
