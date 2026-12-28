@@ -19,7 +19,8 @@ public sealed class MainViewModelTests : IDisposable
     public MainViewModelTests()
     {
         _paths = new AppPaths(_temp.Path);
-        _log = new AppLog(_paths);
+        // ログのファイル名は日付つきなので，時刻を固定する（日付をまたいで落ちないように）
+        _log = new AppLog(_paths, () => new DateTime(2026, 12, 28, 12, 0, 0));
     }
 
     public void Dispose() => _temp.Dispose();
@@ -98,6 +99,31 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal(UiLanguage.English, viewModel.State.Loc.Language);
         Assert.Equal("English", viewModel.SelectedLanguage.Label);
         Assert.Equal("Untitled — Factory Planner", viewModel.Title);
+    }
+
+    // 設定に言語が無ければ，OS の表示の言語から選ぶ（ja は日本語，ほかは英語）．
+    [Theory]
+    [InlineData("ja-JP", UiLanguage.Japanese)]
+    [InlineData("en-US", UiLanguage.English)]
+    [InlineData("de-DE", UiLanguage.English)]
+    public void Start_NoLanguageInSettings_UsesTheUiCulture(string culture, UiLanguage expected)
+    {
+        WriteSettings(new AppSettings(null, null, [], null));
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+            var viewModel = Create();
+
+            viewModel.Start(null);
+
+            Assert.Equal(expected, viewModel.State.Loc.Language);
+            Assert.Equal(expected, viewModel.SelectedLanguage.Language);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
     }
 
     // 起動の引数のファイルを開く．
@@ -311,6 +337,38 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Single(_dialogs.PickSaveCalls);
         Assert.False(viewModel.State.History.IsDirty);
         Assert.Equal(2, PlanFile.Load(_temp.File("a.fplan")).Plan.Nodes.Count);
+    }
+
+    // 2 回目の保存はファイルの名前が変わらないが，題の知らせは上がる（未保存の印が消えるため）．
+    [Fact]
+    public void Save_Twice_RaisesTitleEachTime()
+    {
+        var viewModel = Launch();
+        AddBox(viewModel);
+        _dialogs.NextSaveFile = _temp.File("a.fplan");
+        viewModel.SaveCommand.Execute(null);
+        AddBox(viewModel);
+        var raised = RaisedNames(viewModel);
+
+        viewModel.SaveCommand.Execute(null);
+
+        Assert.Contains(nameof(MainViewModel.Title), raised);
+        Assert.Equal("a.fplan — Factory Planner", viewModel.Title);
+    }
+
+    // 保存先の場所に使えない文字があっても，落ちずに知らせて，未保存の印を保つ．
+    [Fact]
+    public void Save_UnusablePath_ShowsError_KeepsDirty()
+    {
+        var viewModel = Launch();
+        AddBox(viewModel);
+        _dialogs.NextSaveFile = _temp.File("a\0.fplan");
+
+        viewModel.SaveCommand.Execute(null);
+
+        Assert.Single(_dialogs.Errors);
+        Assert.True(viewModel.State.History.IsDirty);
+        Assert.Null(viewModel.FilePath);
     }
 
     // 保存先の指定を取り消したら，何も変えない．
@@ -1025,6 +1083,19 @@ public sealed class MainViewModelTests : IDisposable
         Assert.False(viewModel.HasNoUsableDataset);
         Assert.True(viewModel.State.HasDataset);
         Assert.Empty(_dialogs.Errors);
+    }
+
+    // 見本を取り出すと，案内を出すかの知らせが上がる．
+    [Fact]
+    public void UseSample_RaisesGuideNotifications()
+    {
+        var viewModel = Launch();
+        var raised = RaisedNames(viewModel);
+
+        viewModel.UseSampleCommand.Execute(null);
+
+        Assert.Contains(nameof(MainViewModel.HasNoUsableDataset), raised);
+        Assert.Contains(nameof(MainViewModel.ShowsGuide), raised);
     }
 
     // 見本を選んだすぐあとに窓が前に出ても，読み直さない（自分で取り出したものなので）．

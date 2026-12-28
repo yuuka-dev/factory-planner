@@ -314,6 +314,22 @@ public sealed class EditorProjectionTests
         Assert.False(Output(Node(editor, smelterId), "Sample_Melt").IsConnected);
     }
 
+    // 出どころの箱が無い線は描かないが，行き先の箱に無い口は幻の丸にして出し，線は計画に残す．
+    [Fact]
+    public void PhantomPort_ForLinkWhoseOtherEndIsMissing()
+    {
+        var state = CreateState();
+        var casterId = Add(state, "SampleCaster", "SampleCastPlate");
+        AddRawLink(state, "n9", casterId, "Sample_Gel");
+
+        var editor = new EditorViewModel(state);
+
+        var phantom = Assert.Single(Node(editor, casterId).Inputs, port => port.IsPhantom);
+        Assert.Equal("Sample_Gel", phantom.ProductId);
+        Assert.Empty(editor.Links);
+        Assert.Single(state.Plan.Links);
+    }
+
     // まったく同じ線が 2 本あっても，描くのは 1 本．
     [Fact]
     public void DuplicateLinks_AreDrawnOnce()
@@ -430,6 +446,23 @@ public sealed class EditorProjectionTests
         Assert.Empty(editor.SelectedLinks);
     }
 
+    // 1 回の変更で同じ ID の箱が別の建物・レシピの機械になったら，別のインスタンスにする．
+    [Fact]
+    public void Refresh_ReplacesInstance_WhenSameIdBecomesAnotherMachine()
+    {
+        var state = CreateState();
+        var id = AddSmelter(state);
+        var editor = new EditorViewModel(state);
+        var smelter = Node(editor, id);
+
+        var caster = new MachineNode(id, "SampleCaster", "SampleCastPlate", 1, 0, 0);
+        state.Apply(state.Plan with { Nodes = state.Plan.Nodes.SetItem(0, caster) });
+
+        var node = Node(editor, id);
+        Assert.NotSame(smelter, node);
+        Assert.Equal("見本の鋳型", node.Title);
+    }
+
     // 消えた箱と線は，選択からも外す．
     [Fact]
     public void Refresh_DropsVanishedItemsFromSelection()
@@ -517,6 +550,28 @@ public sealed class EditorProjectionTests
         Assert.Equal(NodeKind.Machine, Node(editor, smelterId).Kind);
         Assert.Equal(NodeKind.Machine, Node(editor, casterId).Kind);
         Assert.Equal("24", Assert.Single(editor.Links).Label);
+    }
+
+    // 同じデータを入れ直しても（読み直し），箱と線は作り直し，選択は空になる（絵も名前も作り直すため）．
+    [Fact]
+    public void SetDataset_SameDataset_RebuildsAllInstances()
+    {
+        var state = CreateState();
+        var (smelterId, casterId) = ScenarioA(state);
+        var editor = new EditorViewModel(state);
+        var smelter = Node(editor, smelterId);
+        var caster = Node(editor, casterId);
+        var link = Assert.Single(editor.Links);
+        editor.SelectedNodes.Add(smelter);
+        editor.SelectedLinks.Add(link);
+
+        state.SetDataset(state.Dataset);
+
+        Assert.NotSame(smelter, Node(editor, smelterId));
+        Assert.NotSame(caster, Node(editor, casterId));
+        Assert.NotSame(link, Assert.Single(editor.Links));
+        Assert.Empty(editor.SelectedNodes);
+        Assert.Empty(editor.SelectedLinks);
     }
 
     // 箱を動かした計画を当てると，同じ箱が動く．
