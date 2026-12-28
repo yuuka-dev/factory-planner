@@ -39,9 +39,12 @@ public sealed class ChainTests
         var (state, chain) = Create();
 
         chain.IsPickerOpen = true;
-        Assert.Equal(
-            new[] { "見本のかす", "見本のもや", "見本の回転力", "見本の板", "見本の溶湯", "見本の煙", "見本の蒸気", "見本の部品", "電力" }.Order(),
-            chain.Matches.Select(option => option.Name).Order());
+        // 機械で作れる物と電力に加えて，農場と畜産でとれる物（見本の穀物 など）も並ぶ
+        var names = chain.Matches.Select(option => option.Name).ToHashSet();
+        Assert.Superset(
+            new HashSet<string> { "見本のかす", "見本のもや", "見本の回転力", "見本の板", "見本の溶湯", "見本の煙", "見本の蒸気", "見本の部品", "電力", "見本の穀物" },
+            names);
+        Assert.Equal(names.Count, chain.Matches.Count());
         Assert.False(chain.Matches.Single(option => option.ProductId == ChainProducts.Electricity).HasIcon);
 
         chain.SearchText = "板";
