@@ -42,6 +42,16 @@ internal static class Texts
         ["left.empty"] = ("当てはまるレシピがありません．", "No matching recipes."),
         ["left.hint"] = ("押すと，箱が 1 つ足される．量は 1 台・月あたり．", "Click to add one box. Amounts are per machine, per month."),
         ["left.locked"] = ("未解放", "locked"),
+        ["left.tab.recipes"] = ("レシピ", "Recipes"),
+        ["left.tab.products"] = ("素材", "Products"),
+        ["left.tab.buildings"] = ("建物", "Buildings"),
+        ["left.product.counts"] = ("作る {0}・使う {1}", "Made by {0} · Used by {1}"),
+        ["left.building.recipes"] = ("レシピ {0}", "Recipes: {0}"),
+        ["left.empty.products"] = ("当てはまる素材がありません．", "No matching products."),
+        ["left.empty.buildings"] = ("当てはまる建物がありません．", "No matching buildings."),
+        ["left.hint.products"] = ("押すと，その素材を作る・使うレシピを出す．", "Click to list the recipes that make or use it."),
+        ["left.hint.buildings"] = ("押すと，その建物のレシピを出す．", "Click to list its recipes."),
+        ["left.focus.clear"] = ("絞り込みをやめる", "Clear filter"),
 
         ["editor.empty"] = ("左の一覧から選ぶと，ここに箱が足されます．", "Pick a recipe on the left to add a box here."),
 

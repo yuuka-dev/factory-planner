@@ -19,7 +19,8 @@ public sealed record BuildingRecipe(Building Building, Recipe Recipe);
 /// 対象の製品の量が決まっていないレシピは，線をつなげないので，入れない．
 /// 対象の製品の 1 台あたりの量が 0 以下のレシピも，作れない・使えないので，入れない．
 /// <c>unlockedOnly</c> が真のときは，解放されていないと分かっている建物とレシピを外す（不明は外さない）．
-/// 製品で絞らずに全部の組を出すのは <see cref="All"/>（解放の決まりは，そこの 1 か所にある）．
+/// 製品で絞らずに全部の組を出すのは <see cref="All"/>．解放の決まりは <see cref="IsHidden"/> の 1 か所にあり，
+/// 一覧の数え方（<see cref="RecipeUsage"/>）も同じものを使う．
 /// </summary>
 public static class RecipeCandidates
 {
@@ -40,15 +41,14 @@ public static class RecipeCandidates
         var all = ImmutableArray.CreateBuilder<BuildingRecipe>();
         foreach (var building in dataset.Buildings)
         {
-            // null（不明）は false ではないので，外れない
-            if (unlockedOnly && building.IsUnlocked == false)
+            if (IsHidden(building.IsUnlocked, unlockedOnly))
             {
                 continue;
             }
 
             foreach (var recipe in building.Recipes)
             {
-                if (unlockedOnly && recipe.IsUnlocked == false)
+                if (IsHidden(recipe.IsUnlocked, unlockedOnly))
                 {
                     continue;
                 }
@@ -59,6 +59,11 @@ public static class RecipeCandidates
 
         return all.ToImmutable();
     }
+
+    /// <summary>
+    /// 「解放済みだけ」のときに外す建物・レシピか．外すのは，はっきり未解放（false）のものだけ．不明（null）は外さない．
+    /// </summary>
+    internal static bool IsHidden(bool? isUnlocked, bool unlockedOnly) => unlockedOnly && isUnlocked == false;
 
     // direction は，レシピの入口（使う）と出口（作る）のどちらを見るか
     private static ImmutableArray<RecipeCandidate> Find(Dataset dataset, string productId, bool unlockedOnly,
