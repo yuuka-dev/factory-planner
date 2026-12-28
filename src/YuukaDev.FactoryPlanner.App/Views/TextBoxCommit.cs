@@ -59,6 +59,19 @@ public static class TextBoxCommit
         }
     }
 
+    /// <summary>
+    /// 欄を確定して，Enter のときと同じく上の部品へフォーカスを移す（欄の外を押したときに呼ぶ）．
+    /// 確定の命令の無い欄では，何もしない．
+    /// </summary>
+    public static void CommitAndLeave(TextBox box)
+    {
+        if (GetCommitCommand(box) is not null)
+        {
+            Commit(box);
+            Leave(box);
+        }
+    }
+
     private static void OnCommandChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not TextBox box)
@@ -93,10 +106,16 @@ public static class TextBoxCommit
             return;
         }
 
-        // 続けてフォーカスが外れても，もう一度は確定しない（コマンドが欄の文字を書き直したあとに立てる）
+        Leave(box);
+        e.Handled = true;
+    }
+
+    // 上の部品へフォーカスを移す．移ってフォーカスが外れても，もう一度は確定しない
+    // （印は，命令が欄の文字を書き直したあとに立てる）
+    private static void Leave(TextBox box)
+    {
         box.SetValue(SkipNextCommitProperty, true);
         MoveFocusUp(box);
-        e.Handled = true;
     }
 
     private static void OnLostFocus(object sender, RoutedEventArgs e)

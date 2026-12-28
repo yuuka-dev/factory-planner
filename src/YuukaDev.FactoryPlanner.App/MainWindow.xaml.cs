@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using YuukaDev.FactoryPlanner.App.Services;
 using YuukaDev.FactoryPlanner.App.Shell;
 using YuukaDev.FactoryPlanner.App.Views;
@@ -75,6 +76,19 @@ public partial class MainWindow : Window
     }
 
     /// <inheritdoc />
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseDown(e);
+
+        // 収支の文字や下の知らせのようなフォーカスを取らない所を押しても，打ちかけの台数を確定する
+        // （確定の命令の無い欄には，何もしない）
+        if (Keyboard.FocusedElement is TextBox box && IsElsewhere(e.OriginalSource as DependencyObject, box))
+        {
+            TextBoxCommit.CommitAndLeave(box);
+        }
+    }
+
+    /// <inheritdoc />
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
@@ -93,6 +107,27 @@ public partial class MainWindow : Window
         }
 
         _viewModel.SaveSettings(CurrentPlacement());
+    }
+
+    // 押した所が，この窓の見た目の木の中で，欄・編集面・メニューの外か（編集面の中は編集面が，メニューは欄の側が受け持つ．
+    // ポップアップと欄の右クリックのメニューは，見た目の木が窓につながらない）
+    private bool IsElsewhere(DependencyObject? node, TextBox box)
+    {
+        for (; node is not null; node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(node, this))
+            {
+                return true;
+            }
+
+            // ContextMenu は，窓のプロパティと同じ名前なので，型は名前空間から書く
+            if (ReferenceEquals(node, box) || node is EditorView or Menu or System.Windows.Controls.ContextMenu)
+            {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     // 裏側が受け付けなかった選択は，一覧に残るので，裏側の値に戻す（選択の処理の中では書き換えられないので，あとで）

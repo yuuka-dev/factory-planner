@@ -15,18 +15,23 @@ public partial class EditorView : UserControl
     // 候補の欄の高さの上限（XAML の MaxHeight と同じ）
     private const double CandidatesMaxHeight = 340;
 
+    // 欄の中で押して，まだ離していない Enter・Esc
+    private readonly HashSet<Key> _keysFromFields = [];
+
     /// <summary>画面を作る．</summary>
     public EditorView()
     {
         InitializeComponent();
 
-        // Esc は，候補が開いているときだけ受ける
+        // Esc は，候補が開いていれば閉じる（WPF の KeyBinding は，実行できないときも，キーを処理済みにする）
         InputBindings.Add(new KeyBinding(
             new RelayCommand(() => ViewModel?.Candidates.Close(), () => ViewModel?.Candidates.IsOpen == true),
             Key.Escape, ModifierKeys.None));
 
         DataContextChanged += OnDataContextChanged;
         PreviewMouseDown += OnPreviewMouseDown;
+        PreviewKeyDown += OnPreviewKeyDown;
+        PreviewKeyUp += OnPreviewKeyUp;
         Editor.ViewportUpdated += (_, _) => MirrorViewportSize();
         Editor.Loaded += (_, _) => MirrorViewportSize();
 
@@ -77,6 +82,13 @@ public partial class EditorView : UserControl
     private void ShowCandidates()
     {
         var open = ViewModel?.Candidates.IsOpen == true;
+
+        // 行にフォーカスがあるまま欄を隠すと，フォーカスが窓へ移り，Delete が効かなくなる
+        if (!open && CandidatesPanel.IsKeyboardFocusWithin)
+        {
+            Editor.Focus();
+        }
+
         CandidatesPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         if (open)
         {
@@ -104,6 +116,34 @@ public partial class EditorView : UserControl
         var top = y + 14;
         Canvas.SetLeft(CandidatesPanel, Math.Max(0, Math.Min(left, Overlay.ActualWidth - width)));
         Canvas.SetTop(CandidatesPanel, Math.Max(0, Math.Min(top, Overlay.ActualHeight - CandidatesPanel.ActualHeight)));
+    }
+
+    // ----- キー -----
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        // 押しっぱなしの繰り返しは，フォーカスが移った先から来るので数えない
+        if (e.Key is Key.Enter or Key.Escape && !e.IsRepeat)
+        {
+            if (e.OriginalSource is TextBox)
+            {
+                _keysFromFields.Add(e.Key);
+            }
+            else
+            {
+                _keysFromFields.Remove(e.Key);
+            }
+        }
+    }
+
+    // 欄で押した Enter・Esc の KeyUp（確定でフォーカスが移った箱へ届く）と，欄にいる間の KeyUp は，箱へ流さない．
+    // Nodify は，Enter の KeyUp で箱の選択を反転し，Esc の KeyUp で全部の選択を外す
+    private void OnPreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Enter or Key.Escape && (_keysFromFields.Remove(e.Key) || e.OriginalSource is TextBox))
+        {
+            e.Handled = true;
+        }
     }
 
     // ----- マウス -----

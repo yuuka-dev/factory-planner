@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -621,6 +622,169 @@ public sealed class EditorViewTests
 
             Assert.Same(view.Editor, Keyboard.FocusedElement);
         });
+    }
+
+    // ----- 欄で押したキー，欄が消えるときのフォーカス -----
+
+    // 台数の欄で Enter・Esc を押して離しても，箱の選択は変わらない
+    // （欄が確定するとフォーカスが箱へ移り，続く KeyUp が箱に届くと，Nodify が選択を変える）．
+    [Theory]
+    [InlineData(Key.Enter, null)]
+    [InlineData(Key.Enter, "edited")]
+    [InlineData(Key.Enter, "other")]
+    [InlineData(Key.Escape, "edited")]
+    [InlineData(Key.Escape, "other")]
+    public void KeyUpAfterCountBox_KeepsSelection(Key key, string? selected)
+    {
+        OnTwoMachines((screen, edited, other) =>
+        {
+            Select(screen, selected switch { "edited" => edited, "other" => other, _ => null });
+            var box = screen.CountBox(edited);
+            Assert.True(box.Focus());
+            var before = screen.Editor.SelectedNodes.ToList();
+
+            KeyDown(box, key);
+            KeyUp(Keyboard.FocusedElement, key);
+            screen.Flush();
+
+            Assert.Equal(before, screen.Editor.SelectedNodes);
+        });
+    }
+
+    // キーを押しっぱなしにして，繰り返しが箱へ届いてから離しても，選択は変わらない．
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Escape)]
+    public void HeldKeyFromCountBox_KeepsSelection(Key key)
+    {
+        OnTwoMachines((screen, edited, other) =>
+        {
+            Select(screen, other);
+            var box = screen.CountBox(edited);
+            Assert.True(box.Focus());
+            var before = screen.Editor.SelectedNodes.ToList();
+
+            KeyDown(box, key);
+            KeyDown(Keyboard.FocusedElement, key, repeat: true);
+            KeyDown(Keyboard.FocusedElement, key, repeat: true);
+            KeyUp(Keyboard.FocusedElement, key);
+            screen.Flush();
+
+            Assert.Equal(before, screen.Editor.SelectedNodes);
+        });
+    }
+
+    // 欄にフォーカスがあるまま KeyUp が来ても（日本語入力の確定や空白），箱の選択は変わらない．
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Escape)]
+    [InlineData(Key.Space)]
+    public void KeyUpInsideCountBox_KeepsSelection(Key key)
+    {
+        OnTwoMachines((screen, edited, other) =>
+        {
+            Select(screen, other);
+            var box = screen.CountBox(edited);
+            Assert.True(box.Focus());
+            var before = screen.Editor.SelectedNodes.ToList();
+
+            KeyUp(box, key);
+            screen.Flush();
+
+            Assert.Equal(before, screen.Editor.SelectedNodes);
+        });
+    }
+
+    // 箱そのものを Enter で押したときは，これまでどおり Nodify が選択を切り替える（止めるのは欄で押した分だけ）．
+    [Fact]
+    public void EnterOnANode_StillTogglesSelection()
+    {
+        OnTwoMachines((screen, edited, other) =>
+        {
+            var box = screen.CountBox(edited);
+            Assert.True(box.Focus());
+            KeyDown(box, Key.Enter);
+            KeyUp(Keyboard.FocusedElement, Key.Enter);
+            var container = screen.Container(other);
+            Assert.True(container.Focus());
+
+            KeyDown(container, Key.Enter);
+            KeyUp(container, Key.Enter);
+            screen.Flush();
+
+            Assert.Same(screen.Node(other), Assert.Single(screen.Editor.SelectedNodes));
+        });
+    }
+
+    // 候補の行を押して箱を足すと欄が消えるが，フォーカスは編集面に残り，Delete で足した箱を消せる．
+    [Fact]
+    public void ChoosingACandidate_KeepsFocusInView_SoDeleteWorks()
+    {
+        var (plan, id) = Plans.Machine(Plan.Empty, "SampleCaster", "SampleCastPlate", count: 2, x: 400, y: 200);
+        OnScreen(plan, screen =>
+        {
+            screen.Editor.Candidates.Open(Melt(screen, id));
+            screen.Flush();
+            var row = VisualTree.Descendants<Button>(screen.View.CandidatesPanel).First(button => button.DataContext is CandidateItem);
+            Assert.True(row.Focus());
+
+            row.Command.Execute(row.CommandParameter);
+            screen.Flush();
+
+            Assert.True(screen.View.IsKeyboardFocusWithin);
+            var added = Assert.IsType<NodeViewModel>(Assert.Single(screen.Editor.SelectedNodes));
+            // 行を Enter で押したときは，離したキーが移った先へ届く
+            KeyUp(Keyboard.FocusedElement, Key.Enter);
+            Assert.Same(added, Assert.Single(screen.Editor.SelectedNodes));
+
+            KeyDown(Keyboard.FocusedElement, Key.Delete);
+
+            Assert.DoesNotContain(screen.State.Plan.Nodes, node => node.Id == added.Id);
+        });
+    }
+
+    // 台数の欄を持つ箱が 2 つ（edited: 打つほう，other: 別のほう）
+    private static void OnTwoMachines(Action<Screen, string, string> body)
+    {
+        var (plan, edited) = Plans.Machine(Plan.Empty, "SampleSmelter", "SampleSmeltOre", x: 40, y: 40);
+        var (both, other) = Plans.Machine(plan, "SampleCaster", "SampleCastPlate", x: 400, y: 40);
+        OnScreen(both, screen => body(screen, edited, other));
+    }
+
+    private static void Select(Screen screen, string? nodeId)
+    {
+        if (nodeId is not null)
+        {
+            screen.Editor.SelectOnly(nodeId);
+        }
+
+        screen.Flush();
+    }
+
+    private static readonly MethodInfo SetRepeat =
+        typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    // 実際の入力と同じに，Preview（上から下へ）のあと本体（下から上へ）を上げる（処理済みの印は引き継がれる）
+    private static void KeyDown(IInputElement target, Key key, bool repeat = false) =>
+        RaiseKey((UIElement)target, key, Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent, repeat);
+
+    private static void KeyUp(IInputElement target, Key key) =>
+        RaiseKey((UIElement)target, key, Keyboard.PreviewKeyUpEvent, Keyboard.KeyUpEvent, repeat: false);
+
+    private static void RaiseKey(UIElement target, Key key, RoutedEvent preview, RoutedEvent main, bool repeat)
+    {
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target)!, 0, key)
+        {
+            RoutedEvent = preview,
+        };
+        if (repeat)
+        {
+            SetRepeat.Invoke(args, [true]);
+        }
+
+        target.RaiseEvent(args);
+        args.RoutedEvent = main;
+        target.RaiseEvent(args);
     }
 
     // ----- 言語 -----

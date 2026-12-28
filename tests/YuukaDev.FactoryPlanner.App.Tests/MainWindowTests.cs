@@ -614,7 +614,94 @@ public sealed class MainWindowTests
         });
     }
 
+    // ----- 欄の外を押す -----
+
+    // 編集面の外の，フォーカスを取らない所（収支の文字，下の知らせ，上の帯）を押しても，打ちかけの台数を確定する．
+    // 編集面の空いた所（これまでどおり，編集面が受け持つ）も確かめる．
+    [Theory]
+    [InlineData("balance")]
+    [InlineData("notice")]
+    [InlineData("bar")]
+    [InlineData("canvas")]
+    public void PressElsewhere_CommitsTheTypedCount(string place)
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var box = TypeCount(fixture, "5");
+
+            Press(Place(window, place));
+            fixture.Flush();
+
+            Assert.Equal(5, Count(fixture));
+            Assert.NotSame(box, Keyboard.FocusedElement);
+        });
+    }
+
+    // 欄の中と，メニューのポップアップの中を押しても，確定しない．
+    [Theory]
+    [InlineData("box")]
+    [InlineData("popup")]
+    public void PressInTheBoxOrAMenuPopup_KeepsTyping(string place)
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var box = TypeCount(fixture, "5");
+
+            // 開いていないメニューの項目は，窓の見た目の木の外にある（ポップアップの中と同じ）
+            Press(place == "box" ? VisualTree.Descendants<ScrollViewer>(box).First() : window.RecentMenu);
+            fixture.Flush();
+
+            Assert.Equal(1, Count(fixture));
+            Assert.Same(box, Keyboard.FocusedElement);
+        });
+    }
+
+    // 左の検索の欄に打っている途中で収支を押しても，検索の欄はそのまま（確定の命令の無い欄には何もしない）．
+    [Fact]
+    public void PressElsewhere_LeavesTheSearchBoxAlone()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var search = VisualTree.Descendants<RecipeListView>(window).Single().SearchBox;
+            Assert.True(search.Focus());
+            search.Text = "鋳";
+
+            Press(Place(window, "balance"));
+            fixture.Flush();
+
+            Assert.Same(search, Keyboard.FocusedElement);
+            Assert.Equal("鋳", search.Text);
+        });
+    }
+
     // ----- 補助 -----
+
+    // 押す所: 収支の見出し，下の知らせ，上の帯の「単位」，編集面の地
+    private static UIElement Place(MainWindow window, string place)
+    {
+        TextBlock Text(DependencyObject root, Func<string, bool> match) =>
+            VisualTree.Descendants<TextBlock>(root).First(text => text.IsVisible && match(text.Text));
+
+        return place switch
+        {
+            "balance" => Text(VisualTree.Descendants<BalanceView>(window).Single(), text => text == "収支"),
+            "notice" => Text(window, text => text.StartsWith("保存しました", StringComparison.Ordinal)),
+            "bar" => Text(window, text => text == "単位"),
+            _ => VisualTree.Descendants<EditorView>(window).Single().Editor,
+        };
+    }
+
+    private static void Press(UIElement target) =>
+        target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.PreviewMouseDownEvent,
+        });
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
