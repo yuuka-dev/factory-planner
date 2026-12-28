@@ -281,8 +281,9 @@
                                           AllowOnlyConnectors="True" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" />
             </DataTemplate>
 
+            <!-- 絵が多いレシピは，欄の幅で折り返す -->
             <ItemsPanelTemplate x:Key="IconRow">
-                <StackPanel Orientation="Horizontal" />
+                <WrapPanel />
             </ItemsPanelTemplate>
 
             <DataTemplate x:Key="ItemIcon">
@@ -309,13 +310,13 @@
                                            Visibility="Collapsed" />
                                 <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12.5" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
-                            <StackPanel x:Name="Recipe" Orientation="Horizontal" Margin="0,1">
+                            <WrapPanel x:Name="Recipe" Margin="0,1">
                                 <ItemsControl ItemsSource="{Binding Inputs}" ItemsPanel="{StaticResource IconRow}"
                                               ItemTemplate="{StaticResource ItemIcon}" Focusable="False" />
                                 <TextBlock Text="→" Margin="2,0,4,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
                                 <ItemsControl ItemsSource="{Binding Outputs}" ItemsPanel="{StaticResource IconRow}"
                                               ItemTemplate="{StaticResource ItemIcon}" Focusable="False" />
-                            </StackPanel>
+                            </WrapPanel>
                             <TextBlock x:Name="PerMachine" Text="{Binding PerMachineText}" FontSize="11"
                                        Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                             <TextBlock x:Name="ManualAmount" Text="{Binding Detail}" FontSize="11"

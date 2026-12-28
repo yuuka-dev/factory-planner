@@ -1,0 +1,200 @@
+<!-- 手入力の箱の中身を変える窓．DataContext は ManualEditorViewModel．「決定」で DialogResult = true． -->
+<Window x:Class="YuukaDev.FactoryPlanner.App.Views.ManualEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:YuukaDev.FactoryPlanner.App.Localization"
+        Title="{l:Text manual.window}" Width="560" Height="620" MinWidth="440" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}"
+        FontFamily="{DynamicResource AppFont}" FontSize="13">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/FactoryPlanner;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="SectionTitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="Margin" Value="0,10,0,3" />
+            </Style>
+
+            <!-- 行: 絵・名前・量の欄・月あたり・消す -->
+            <DataTemplate x:Key="ManualRow">
+                <Grid Height="30">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="20" Height="20" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip="{Binding Name}" Margin="6,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBox x:Name="Amount" Grid.Column="2" Width="100" TextAlignment="Right" VerticalAlignment="Center"
+                             Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Grid.Column="3" Text="{l:Text manual.perMonth}" FontSize="11" Margin="6,0,10,0"
+                               VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                    <Button Grid.Column="4" Style="{StaticResource BarButton}" Content="{l:Text manual.remove}" Padding="8,1"
+                            VerticalAlignment="Center" CommandParameter="{Binding}"
+                            Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsValid}" Value="False">
+                        <Setter TargetName="Amount" Property="BorderBrush" Value="{StaticResource WarnBrush}" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- 足せる製品: 絵・名前・入口に足す・出口に足す -->
+            <DataTemplate x:Key="ProductLine">
+                <Grid Height="28" Margin="6,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="20" Height="20" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip="{Binding Name}" Margin="6,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Column="2" Style="{StaticResource BarButton}" Content="{l:Text manual.addInput}" Padding="8,1"
+                            VerticalAlignment="Center" CommandParameter="{Binding}"
+                            Command="{Binding DataContext.AddInputCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                    <Button Grid.Column="3" Style="{StaticResource BarButton}" Content="{l:Text manual.addOutput}" Padding="8,1"
+                            Margin="4,0,0,0" VerticalAlignment="Center" CommandParameter="{Binding}"
+                            Command="{Binding DataContext.AddOutputCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                </Grid>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border Background="{StaticResource BgBrush}">
+    <DockPanel Margin="16">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Style="{StaticResource BarButton}" Content="{l:Text manual.ok}" IsDefault="True" MinWidth="80"
+                        IsEnabled="{Binding CanAccept}" Click="OnOk" />
+                <Button Style="{StaticResource BarButton}" Content="{l:Text manual.cancel}" IsCancel="True" MinWidth="80"
+                        Margin="8,0,0,0" />
+            </StackPanel>
+            <TextBlock Text="{l:Text manual.invalid}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CanAccept}" Value="False">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </DockPanel>
+
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="{l:Text manual.title}" FontSize="11" Margin="0,0,0,3" Foreground="{StaticResource MutedBrush}" />
+            <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" />
+        </StackPanel>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" MinHeight="90" />
+            </Grid.RowDefinitions>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="230" Focusable="False">
+                <StackPanel>
+                    <TextBlock Text="{l:Text manual.inputs}" Style="{StaticResource SectionTitle}" />
+                    <ItemsControl ItemsSource="{Binding Inputs}" ItemTemplate="{StaticResource ManualRow}" Focusable="False" />
+                    <TextBlock Text="{l:Text manual.noRows}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Inputs.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{l:Text manual.outputs}" Style="{StaticResource SectionTitle}" />
+                    <ItemsControl ItemsSource="{Binding Outputs}" ItemTemplate="{StaticResource ManualRow}" Focusable="False" />
+                    <TextBlock Text="{l:Text manual.noRows}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Outputs.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid Grid.Row="1" Margin="0,14,0,6">
+                <TextBox x:Name="ProductSearch" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" />
+                <TextBlock Text="{l:Text manual.search}" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text, ElementName=ProductSearch}" Value="">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+
+            <Border Grid.Row="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                    CornerRadius="6" Padding="0,3">
+                <Grid>
+                    <ItemsControl ItemsSource="{Binding Products}" ItemTemplate="{StaticResource ProductLine}" Focusable="False"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                  VirtualizingPanel.ScrollUnit="Pixel">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.Template>
+                            <ControlTemplate TargetType="ItemsControl">
+                                <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                    <ItemsPresenter />
+                                </ScrollViewer>
+                            </ControlTemplate>
+                        </ItemsControl.Template>
+                    </ItemsControl>
+                    <TextBlock Text="{l:Text manual.noProducts}" Margin="8,4">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasNoProducts}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </Border>
+        </Grid>
+    </DockPanel>
+    </Border>
+</Window>

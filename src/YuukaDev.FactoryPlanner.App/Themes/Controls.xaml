@@ -145,9 +145,6 @@
                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
                         </Trigger>
@@ -155,6 +152,12 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <!-- 見た目の側で付けると，使う側の指定（読めない量の赤い縁など）より強いので，ここで付ける -->
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- チェック -->
@@ -273,8 +276,9 @@
         </Setter>
     </Style>
 
-    <!-- メニュー -->
+    <!-- メニュー．Windows の既定の見た目は字を Meiryo UI にするので，アプリの字を指定し直す -->
     <Style TargetType="Menu">
+        <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         <Setter Property="BorderThickness" Value="0" />
