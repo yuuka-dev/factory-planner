@@ -203,6 +203,7 @@ internal sealed class SettlementViewModel : ObservableObject
     // 「替える」で替えられなかった作物の数と，そのときのラインの入力（これが変わったら知らせを消す）
     private int _leftCrops;
     private ChainInput _chainAfterReplace = ChainInput.Empty;
+    private SettlementInput _inputAfterReplace = SettlementInput.Empty;
 
     // 欄に書いた，計画の人口．これが変わったときだけ欄を書き直す（打ちかけを消さない）
     private long? _shownPopulation;
@@ -394,8 +395,9 @@ internal sealed class SettlementViewModel : ObservableObject
             _needRows.Clear();
         }
 
-        // 元に戻すなどで選択が変わったら，前の「替える」の知らせは合わなくなる
-        if (_leftCrops > 0 && !_state.Plan.Chain.Equals(_chainAfterReplace))
+        // 元に戻す・新規・集落の入力の変更などで，選択か入力が変わったら，前の「替える」の知らせは合わなくなる
+        if (_leftCrops > 0
+            && (!_state.Plan.Chain.Equals(_chainAfterReplace) || !_state.Plan.Settlement.Equals(_inputAfterReplace)))
         {
             ShowLeftCrops(0);
         }
@@ -794,6 +796,7 @@ internal sealed class SettlementViewModel : ObservableObject
         }
 
         _chainAfterReplace = _state.Plan.Chain;
+        _inputAfterReplace = _state.Plan.Settlement;
         ShowLeftCrops(left.Count);
     }
 

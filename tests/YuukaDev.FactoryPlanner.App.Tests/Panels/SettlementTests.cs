@@ -622,6 +622,13 @@ public sealed class SettlementTests
         Assert.True(settlement.HasReplaceNotice);
         state.History.Undo();
         Assert.False(settlement.HasReplaceNotice);
+
+        // 集落の入力が変わっても（ラインの選択は同じまま），知らせは消える
+        settlement.SelectedFarm = settlement.FarmChoices[1];
+        settlement.ReplaceFarmCommand.Execute(null);
+        Assert.True(settlement.HasReplaceNotice);
+        state.Apply(PlanEdits.SetSettlement(state.Plan, state.Plan.Settlement with { Population = 1 }));
+        Assert.False(settlement.HasReplaceNotice);
     }
 
     // 農場の情報の無いデータでは，切り替えの欄を出さない．
