@@ -246,6 +246,44 @@ public sealed class MainWindowTests
         });
     }
 
+    // 切り替えの並びは「計画｜ライン｜集落」．「ライン」にすると，目標と工程の行が出る．
+    [Fact]
+    public void PageTabs_ChainPage()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show(1040, 760);
+            Assert.Equal(["計画", "ライン", "集落"], VisualTree.Descendants<RadioButton>(window.PageTabs)
+                .Select(tab => (string)tab.Content).ToArray());
+            var chain = VisualTree.Descendants<ChainView>(window).Single();
+            Assert.False(chain.IsVisible);
+            fixture.ViewModel.State.Apply(PlanEdits.SetChain(fixture.ViewModel.State.Plan, ChainViewTests.Deep()));
+
+            window.ChainTab.IsChecked = true;
+            fixture.Flush();
+
+            Assert.True(chain.IsVisible);
+            Assert.False(fixture.Editor.IsVisible);
+            Assert.False(VisualTree.Descendants<SettlementView>(window).Single().IsVisible);
+            Assert.Contains("見本の部品", VisibleTexts(chain));
+            WindowShot.Save((FrameworkElement)window.Content, "main-chain");
+
+            // 「計画に入れる」で，「計画」のページへ移り，箱が見える
+            var results = VisualTree.Descendants<ChainResultView>(chain).Single();
+            Assert.True(results.AppendToPlan.IsEnabled);
+            results.AppendToPlan.Command.Execute(null);
+            fixture.Flush();
+
+            Assert.True(window.PlanTab.IsChecked);
+            Assert.True(fixture.Editor.IsVisible);
+            Assert.Equal(4, fixture.ViewModel.State.Plan.Nodes.Count);
+            WindowShot.Save((FrameworkElement)window.Content, "main-chain-appended");
+            Assert.Empty(watch.Messages);
+        });
+    }
+
     // データが無いときの入れ方の案内は「計画」だけ．「集落」では，集落の案内を出す．
     [Fact]
     public void NoDataset_SettlementPage_ShowsItsOwnGuide()
