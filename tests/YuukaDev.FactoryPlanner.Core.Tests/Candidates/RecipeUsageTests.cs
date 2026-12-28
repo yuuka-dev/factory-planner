@@ -86,6 +86,20 @@ public class RecipeUsageTests
             Rows(RecipeUsage.Buildings(Data, unlockedOnly: false)));
     }
 
+    // 解放が不明（null）の建物は，解放済みだけのときも出し，そのレシピも数える．はっきり未解放（false）の建物だけを外す．
+    [Fact]
+    public void Buildings_UnknownUnlock_IsListed()
+    {
+        var data = TestData.MakeDataset(
+            TestData.MakeBuilding("Maybe", 1, TestData.MakeRecipe("Hum", 100, "", "X:1")) with { IsUnlocked = null },
+            TestData.MakeBuilding("Locked", 1, TestData.MakeRecipe("Buzz", 100, "", "X:1")) with { IsUnlocked = false });
+
+        Assert.Equal([("Maybe", 1)], Rows(RecipeUsage.Buildings(data, unlockedOnly: true)));
+        Assert.Equal([("X", 1, 0)], Rows(RecipeUsage.Products(data, unlockedOnly: true)));
+        Assert.Equal([("Maybe", 1), ("Locked", 1)], Rows(RecipeUsage.Buildings(data, unlockedOnly: false)));
+        Assert.Equal([("X", 2, 0)], Rows(RecipeUsage.Products(data, unlockedOnly: false)));
+    }
+
     // 建物ごとの数の合計は，レシピの一覧の行の数と同じ．
     [Theory]
     [InlineData(true)]

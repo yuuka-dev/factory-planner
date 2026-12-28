@@ -10,7 +10,8 @@ public sealed record ProductUsage(Product Product, int MadeBy, int UsedBy);
 public sealed record BuildingUsage(Building Building, int RecipeCount);
 
 /// <summary>
-/// 素材ごと・建物ごとの，レシピの数．建物とレシピの組を数える（解放の決まりは <see cref="RecipeCandidates.All"/> のとおり）．
+/// 素材ごと・建物ごとの，レシピの数．建物とレシピの組（<see cref="RecipeCandidates.All"/>）を数える．
+/// 建物を出すかどうかも，同じ解放の決まり（<see cref="RecipeCandidates.IsHidden"/>）で決める．
 /// </summary>
 public static class RecipeUsage
 {
@@ -58,7 +59,7 @@ public static class RecipeUsage
         return
         [
             .. dataset.Buildings
-                .Where(building => !unlockedOnly || building.IsUnlocked != false)
+                .Where(building => !RecipeCandidates.IsHidden(building.IsUnlocked, unlockedOnly))
                 .Select(building => new BuildingUsage(building, counts.GetValueOrDefault(building))),
         ];
     }
