@@ -8,6 +8,7 @@ using YuukaDev.FactoryPlanner.App.Services;
 using YuukaDev.FactoryPlanner.App.Shell;
 using YuukaDev.FactoryPlanner.App.State;
 using YuukaDev.FactoryPlanner.App.Views;
+using YuukaDev.FactoryPlanner.Core.Settlements;
 
 namespace YuukaDev.FactoryPlanner.App.Tests;
 
@@ -188,6 +189,100 @@ public sealed class MainWindowTests
             Assert.False(VisualTree.Descendants<EmptyStateView>(window).Single().IsVisible);
             Assert.Contains(VisibleTexts(window.DatasetList), text => text.Contains("［見本］", StringComparison.Ordinal));
         }, withDataset: false);
+    }
+
+    // ----- ページの切り替え -----
+
+    // 「集落」にすると集落のページが出て編集面が隠れる．左と右の欄はそのまま．戻すと編集面の大きさは変わらない．
+    [Fact]
+    public void PageTabs_SwitchTheCentre()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            // 窓の幅は，CI の画面（1024 × 768）でも抑えられないものにする
+            var window = fixture.Show(1000, 720);
+            var settlement = VisualTree.Descendants<SettlementView>(window).Single();
+            var viewport = fixture.ViewModel.Editor.ViewportSize;
+            Assert.False(settlement.IsVisible);
+            Assert.True(fixture.Editor.IsVisible);
+            Assert.True(window.PlanTab.IsChecked);
+
+            window.SettlementTab.IsChecked = true;
+            fixture.Flush();
+
+            Assert.Equal(MainPage.Settlement, fixture.ViewModel.Page);
+            Assert.False(window.PlanTab.IsChecked);
+            Assert.True(settlement.IsVisible);
+            Assert.False(fixture.Editor.IsVisible);
+            Assert.True(VisualTree.Descendants<RecipeListView>(window).Single().IsVisible);
+            Assert.True(VisualTree.Descendants<BalanceView>(window).Single().IsVisible);
+
+            fixture.ViewModel.State.Apply(PlanEdits.SetSettlement(fixture.ViewModel.State.Plan, SettlementInput.Empty with
+            {
+                Population = 10000,
+                HousingId = "SampleHouse",
+                FoodProductIds = SettlementInput.Empty.FoodProductIds.Add("Sample_Bean").Add("Sample_Grain").Add("Sample_Root"),
+                ModuleByNeed = SettlementInput.Empty.ModuleByNeed
+                    .Add("SampleNeedWater", "SampleWaterPost")
+                    .Add("SampleNeedPower", "SamplePowerPost"),
+                HospitalId = "SampleClinic",
+                MedicalProductId = "Sample_Tonic",
+            }));
+            fixture.Flush();
+
+            Assert.Contains("月あたりに要る量", VisibleTexts(window));
+            Assert.Contains("3600 kW", VisibleTexts(window));
+            WindowShot.Save((FrameworkElement)window.Content, "main-settlement");
+
+            window.PlanTab.IsChecked = true;
+            fixture.Flush();
+
+            Assert.False(settlement.IsVisible);
+            Assert.True(fixture.Editor.IsVisible);
+            Assert.Equal(viewport, fixture.ViewModel.Editor.ViewportSize);
+            Assert.Empty(watch.Messages);
+        });
+    }
+
+    // データが無いときの入れ方の案内は「計画」だけ．「集落」では，集落の案内を出す．
+    [Fact]
+    public void NoDataset_SettlementPage_ShowsItsOwnGuide()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            window.SettlementTab.IsChecked = true;
+            fixture.Flush();
+
+            Assert.False(VisualTree.Descendants<EmptyStateView>(window).Single().IsVisible);
+            Assert.Contains("このデータには集落の情報がありません．MOD を新しくして書き出し直してください．", VisibleTexts(window));
+        }, withDataset: false);
+    }
+
+    // 打ちかけの人口は，欄の外を押しても，ページを替えても，確定する．
+    [Fact]
+    public void Population_TypedThenPressElsewhere_Commits()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            window.SettlementTab.IsChecked = true;
+            fixture.Flush();
+            var box = VisualTree.Descendants<SettlementView>(window).Single().PopulationBox;
+            Assert.True(box.Focus());
+            box.Text = "500";
+
+            Press(Place(window, "balance"));
+            fixture.Flush();
+
+            Assert.Equal(500, fixture.ViewModel.State.Plan.Settlement.Population);
+            Assert.True(window.HasUnsavedChanges());
+        });
     }
 
     // ----- データの一覧 -----
