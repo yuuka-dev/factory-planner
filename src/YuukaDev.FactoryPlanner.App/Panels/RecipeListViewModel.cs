@@ -21,7 +21,7 @@ internal sealed class RecipeRow
         Inputs = DisplayText.RecipeItems(recipe, PortDirection.Input, state);
         Outputs = DisplayText.RecipeItems(recipe, PortDirection.Output, state);
         Detail = DisplayText.RecipeDetail(recipe, state);
-        IsLocked = building.IsUnlocked == false || recipe.IsUnlocked == false;
+        IsLocked = DisplayText.IsLocked(building, recipe);
     }
 
     /// <summary>建物の ID．</summary>

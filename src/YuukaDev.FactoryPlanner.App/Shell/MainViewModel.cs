@@ -242,7 +242,7 @@ internal sealed partial class MainViewModel : ObservableObject
     public void SaveSettings(WindowPlacement? placement)
     {
         // 有限でない値（出していない窓の NaN など）がある窓は，null と同じに扱う
-        var window = placement is not null && IsFinite(placement) ? placement : _settings.Window;
+        var window = placement is { IsFinite: true } ? placement : _settings.Window;
         ChangeSettings(_settings with { Window = window });
     }
 
@@ -297,8 +297,4 @@ internal sealed partial class MainViewModel : ObservableObject
             ChangeSettings(_settings with { LastDatasetFolder = folder });
         }
     }
-
-    private static bool IsFinite(WindowPlacement placement) =>
-        double.IsFinite(placement.Left) && double.IsFinite(placement.Top)
-        && double.IsFinite(placement.Width) && double.IsFinite(placement.Height);
 }

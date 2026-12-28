@@ -51,6 +51,17 @@ public sealed class AppSettingsTests
         Assert.Empty(settings.RecentFiles);
     }
 
+    // パスとして読めない文字があるものも，同じ文字で外せる．例外を出さない．
+    [Fact]
+    public void WithoutRecentFile_UnusablePath_DoesNotThrow()
+    {
+        var settings = AppSettings.Default with { RecentFiles = ["C:\\x\\a\0b.fplan"] };
+
+        var removed = settings.WithoutRecentFile("C:\\x\\a\0b.fplan");
+
+        Assert.Empty(removed.RecentFiles);
+    }
+
     // 画面の中にある窓は，そのまま．
     [Fact]
     public void FitTo_InsideScreen_IsUnchanged()

@@ -74,7 +74,7 @@ internal sealed class CandidateItem
             Outputs = DisplayText.RecipeItems(recipe, PortDirection.Output, state),
             PerMachineText = state.Loc.Format("cand.perMachine", productName, DisplayText.Amount(perMachine)),
             CountText = state.Loc.Format("cand.count", count),
-            IsLocked = building.IsUnlocked == false || recipe.IsUnlocked == false,
+            IsLocked = DisplayText.IsLocked(building, recipe),
             BuildingId = building.Id,
             RecipeId = recipe.Id,
             Count = count,

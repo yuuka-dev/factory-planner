@@ -13,6 +13,10 @@ internal sealed record WindowPlacement(double Left, double Top, double Width, do
     // 幅も高さも，これだけ画面に見えていれば使う
     private const double MinVisible = 100;
 
+    /// <summary>左・上・幅・高さが，全部有限か．</summary>
+    public bool IsFinite =>
+        double.IsFinite(Left) && double.IsFinite(Top) && double.IsFinite(Width) && double.IsFinite(Height);
+
     /// <summary>
     /// 画面（全部のモニターを合わせた四角）に収まるように直す．見えている部分が 100 × 100 に満たなければ null（既定の位置で開く）．
     /// 画面より大きければ，画面の大きさまで縮める．上にはみ出していれば，上端を画面の上端に合わせる．
@@ -63,9 +67,12 @@ internal sealed record AppSettings(string? Language, string? LastDatasetFolder, 
         return this with { RecentFiles = files };
     }
 
-    /// <summary>一覧から消す（比べ方は <see cref="WithRecentFile"/> と同じ）．</summary>
-    public AppSettings WithoutRecentFile(string path) => this with { RecentFiles = Without(Path.GetFullPath(path)) };
+    /// <summary>
+    /// 一覧から消す．覚えている文字と，そのまま比べる（大文字・小文字は区別しない）．
+    /// フルパスには直さない（パスとして読めない文字があるものも外せるように）．
+    /// </summary>
+    public AppSettings WithoutRecentFile(string path) => this with { RecentFiles = Without(path) };
 
-    private ImmutableList<string> Without(string fullPath) =>
-        RecentFiles.RemoveAll(file => string.Equals(file, fullPath, StringComparison.OrdinalIgnoreCase));
+    private ImmutableList<string> Without(string path) =>
+        RecentFiles.RemoveAll(file => string.Equals(file, path, StringComparison.OrdinalIgnoreCase));
 }

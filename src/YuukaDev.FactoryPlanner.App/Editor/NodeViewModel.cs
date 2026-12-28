@@ -246,7 +246,7 @@ internal sealed class NodeViewModel : ObservableObject
             next.Add(Port(productId, null, isDisposal: false));
         }
 
-        EditorViewModel.Reconcile(ports, next);
+        CollectionSync.Reconcile(ports, next);
 
         PortViewModel Port(string productId, PortResult? result, bool isDisposal)
         {

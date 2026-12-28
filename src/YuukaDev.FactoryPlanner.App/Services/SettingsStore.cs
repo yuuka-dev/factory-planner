@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using YuukaDev.FactoryPlanner.App.Localization;
 
 namespace YuukaDev.FactoryPlanner.App.Services;
 
@@ -34,7 +35,7 @@ internal sealed class SettingsStore(AppPaths paths, AppLog log)
 
             var language = ReadString(root, "language");
             return new AppSettings(
-                language is "ja" or "en" ? language : null,
+                Loc.FromCode(language) is null ? null : language,
                 ReadString(root, "lastDatasetFolder") is { Length: > 0 } folder ? folder : null,
                 ReadRecentFiles(root),
                 ReadWindow(root));
@@ -100,7 +101,7 @@ internal sealed class SettingsStore(AppPaths paths, AppLog log)
 
             writer.WriteEndArray();
             // 有限でない値（NaN，無限大）は JSON に書けない．窓の項目だけを落として，ほかの項目は保存する
-            if (settings.Window is { } window && IsFinite(window))
+            if (settings.Window is { IsFinite: true } window)
             {
                 writer.WriteStartObject("window");
                 writer.WriteNumber("left", window.Left);
@@ -116,10 +117,6 @@ internal sealed class SettingsStore(AppPaths paths, AppLog log)
 
         return buffer.WrittenSpan.ToArray();
     }
-
-    private static bool IsFinite(WindowPlacement window) =>
-        double.IsFinite(window.Left) && double.IsFinite(window.Top)
-        && double.IsFinite(window.Width) && double.IsFinite(window.Height);
 
     private static ImmutableList<string> ReadRecentFiles(JsonElement root)
     {

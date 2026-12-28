@@ -158,11 +158,9 @@ internal sealed partial class MainViewModel
         ShowRecentFiles();
     }
 
-    // 設定の文字をそのまま比べる（パスとして読めない文字があるものも外せるように）
     private void ForgetRecentFile(string path)
     {
-        var files = _settings.RecentFiles.RemoveAll(file => string.Equals(file, path, StringComparison.OrdinalIgnoreCase));
-        ChangeSettings(_settings with { RecentFiles = files });
+        ChangeSettings(_settings.WithoutRecentFile(path));
         ShowRecentFiles();
     }
 

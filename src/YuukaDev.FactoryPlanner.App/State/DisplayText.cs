@@ -24,6 +24,10 @@ internal static class DisplayText
     /// <summary>決まっていない量（null）は <see cref="Unknown"/>．</summary>
     public static string Amount(Rational? value) => value is { } known ? Amount(known) : Unknown;
 
+    /// <summary>建物かレシピが，はっきり「未解放」のとき．分からない（null）は未解放にしない．</summary>
+    public static bool IsLocked(Building building, Recipe recipe) =>
+        building.IsUnlocked == false || recipe.IsUnlocked == false;
+
     /// <summary>
     /// 箱の上の段の要約: 入力の先頭 2 つと，出力の先頭 1 つの名前．発電するレシピは出力に電力を足し，
     /// 捨てるレシピは全体に「（捨てる）」を付ける．
