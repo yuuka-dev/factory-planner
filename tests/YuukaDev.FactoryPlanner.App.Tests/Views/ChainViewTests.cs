@@ -55,6 +55,29 @@ public sealed class ChainViewTests
         }, height: 1150);
     }
 
+    // 作物の工程があると，作付けの欄が出る．無ければ出ない．
+    [Fact]
+    public void Rotation_Renders()
+    {
+        OnScreen(ChainTests.Input([("Sample_Grain", 400), ("Sample_Bean", 120)]), (view, _, watch, _) =>
+        {
+            var results = VisualTree.Descendants<ChainResultView>(view).Single();
+            Assert.True(results.Rotation.IsVisible);
+            var texts = Texts(results.Rotation);
+            string[] expected =
+            [
+                "作付け", "面数は，同じ作物を続けない前提の目安．作付けは自動で決めた一例．", "見本の畑（肥料: 見本の鉱物肥料）",
+                "面 1", "作物", "必要な面数", "実際の面数", "需要", "できる量", "見本の豆の作物", "見本の穀物の作物",
+            ];
+            Assert.Empty(expected.Except(texts));
+            Assert.DoesNotContain("足りない作物があります．", texts);
+            Assert.Empty(watch.Messages);
+            WindowShot.Save(view, "chain-rotation");
+        }, height: 900);
+        OnScreen(Deep(), (view, _, _, _) =>
+            Assert.False(VisualTree.Descendants<ChainResultView>(view).Single().Rotation.IsVisible));
+    }
+
     // 何も無ければ，案内の文と，押せないボタン．
     [Fact]
     public void Empty_ShowsHint()

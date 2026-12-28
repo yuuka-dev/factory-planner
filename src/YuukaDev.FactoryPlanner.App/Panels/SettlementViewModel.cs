@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Windows.Input;
 using YuukaDev.FactoryPlanner.App.Mvvm;
 using YuukaDev.FactoryPlanner.App.State;
+using YuukaDev.FactoryPlanner.Core.Chains;
 using YuukaDev.FactoryPlanner.Core.Datasets;
 using YuukaDev.FactoryPlanner.Core.Numerics;
 using YuukaDev.FactoryPlanner.Core.Plans;
@@ -146,6 +147,11 @@ internal sealed class SettlementFoodGroup : ObservableObject
     public ObservableCollection<SettlementCheckRow> Rows { get; } = [];
 }
 
+/// <summary>Unity の内訳の 1 行．</summary>
+/// <param name="Name">需要の名前か，「食料の種類」．</param>
+/// <param name="Value">値の文字．</param>
+internal sealed record SettlementUnityRow(string Name, string Value);
+
 /// <summary>結果の欄の種類．並びは，欄を出す順．</summary>
 internal enum SettlementResultKind { Food, Supply, Medical, Output }
 
@@ -172,6 +178,11 @@ internal sealed class SettlementViewModel : ObservableObject
     private const string Housing = "housing";
     private const string Hospital = "hospital";
     private const string Medicine = "medicine";
+    private const string Farm = "farm";
+    private const string Fertilizer = "fertilizer";
+
+    // 肥料の欄の「肥料なし」の ID（「そのまま」は null）
+    private const string NoFertilizer = "";
 
     private readonly PlannerState _state;
     // 選ぶ欄ごとの項目．欄の名前と ID（「なし」は null）で引く
@@ -180,7 +191,14 @@ internal sealed class SettlementViewModel : ObservableObject
     private readonly Dictionary<string, SettlementCheckRow> _foodRows = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SettlementNeedRow> _needRows = new(StringComparer.Ordinal);
 
+    private readonly RelayCommand _replaceFarm;
+
     private string _populationText = "";
+
+    // 「農場」「肥料」をまとめて替える欄の選択（計画には保存しない）．null は「そのまま」
+    private string? _farmId;
+    private string? _fertilizerId;
+    private bool _canReplace;
 
     // 欄に書いた，計画の人口．これが変わったときだけ欄を書き直す（打ちかけを消さない）
     private long? _shownPopulation;
@@ -191,6 +209,8 @@ internal sealed class SettlementViewModel : ObservableObject
         _state = state;
         CommitPopulationCommand = new RelayCommand(CommitPopulation);
         RevertPopulationCommand = new RelayCommand(ShowPopulation);
+        _replaceFarm = new RelayCommand(ReplaceFarm, () => _canReplace);
+        Chain = new ChainResultViewModel(state, Goals, "settlement.chain.empty");
         Sync();
         state.Refreshed += OnRefreshed;
     }
@@ -284,6 +304,63 @@ internal sealed class SettlementViewModel : ObservableObject
     /// <summary>出す結果があるか．</summary>
     public bool HasResults => !Results.IsEmpty;
 
+    /// <summary>Unity の内訳の行があるか．無ければ欄ごと出さない．</summary>
+    public bool HasUnity => !UnityRows.IsEmpty;
+
+    /// <summary>住宅による Unity の増加率の文字．</summary>
+    public string UnityBonus { get; private set; } = "";
+
+    /// <summary>需要ごとの行と，食料の種類の行．</summary>
+    public ImmutableArray<SettlementUnityRow> UnityRows { get; private set; } = [];
+
+    /// <summary>Unity の合計の文字．</summary>
+    public string UnityTotal { get; private set; } = "";
+
+    /// <summary>ラインの部品: 集落の消費を目標に，出てくる物を供給にする．工程の選択は「ライン」のページと同じ．</summary>
+    public ChainResultViewModel Chain { get; }
+
+    /// <summary>農場と肥料を替える欄を出すか（データに農場があるか）．</summary>
+    public bool HasFarms => FarmChoices.Count > 0;
+
+    /// <summary>農場の選ぶ欄の項目．先頭は「そのまま」．</summary>
+    public ObservableCollection<SettlementChoice> FarmChoices { get; } = [];
+
+    /// <summary>替える先の農場．</summary>
+    public SettlementChoice? SelectedFarm
+    {
+        get => Find(FarmChoices, _farmId);
+        set
+        {
+            if (value is not null && value.Id != _farmId)
+            {
+                _farmId = value.Id;
+                Raise();
+                UpdateReplace();
+            }
+        }
+    }
+
+    /// <summary>肥料の選ぶ欄の項目．「そのまま」「肥料なし」と，各肥料．</summary>
+    public ObservableCollection<SettlementChoice> FertilizerChoices { get; } = [];
+
+    /// <summary>替える先の肥料．</summary>
+    public SettlementChoice? SelectedFertilizer
+    {
+        get => Find(FertilizerChoices, _fertilizerId);
+        set
+        {
+            if (value is not null && value.Id != _fertilizerId)
+            {
+                _fertilizerId = value.Id;
+                Raise();
+                UpdateReplace();
+            }
+        }
+    }
+
+    /// <summary>いまの結果の作物の工程を，選んだ農場・肥料の工程に入れ替える．</summary>
+    public ICommand ReplaceFarmCommand => _replaceFarm;
+
     private SettlementData? Data => _state.Dataset.Settlement;
 
     private SettlementInput Input => _state.Plan.Settlement;
@@ -293,6 +370,8 @@ internal sealed class SettlementViewModel : ObservableObject
         // データが変わったら，行と項目を作り直す
         if (reason.HasFlag(RefreshReason.Dataset))
         {
+            _farmId = null;
+            _fertilizerId = null;
             ClearRows();
             _groups.Clear();
             _foodRows.Clear();
@@ -319,12 +398,15 @@ internal sealed class SettlementViewModel : ObservableObject
             SyncFoods(data);
             SyncNeeds(data);
             SyncMedical(data);
+            SyncFarms();
             Results = MakeResults(data);
+            SyncUnity(data);
         }
         else
         {
             ClearRows();
             Results = [];
+            UnityRows = [];
         }
 
         Raise(nameof(HasData));
@@ -337,6 +419,14 @@ internal sealed class SettlementViewModel : ObservableObject
         Raise(nameof(SelectedMedicine));
         Raise(nameof(Results));
         Raise(nameof(HasResults));
+        Raise(nameof(HasUnity));
+        Raise(nameof(UnityBonus));
+        Raise(nameof(UnityRows));
+        Raise(nameof(UnityTotal));
+        Raise(nameof(HasFarms));
+        Raise(nameof(SelectedFarm));
+        Raise(nameof(SelectedFertilizer));
+        UpdateReplace();
     }
 
     // 空の一覧は触らない（Clear は，空でも画面に知らせる）
@@ -347,6 +437,8 @@ internal sealed class SettlementViewModel : ObservableObject
         CollectionSync.Reconcile(HousingChoices, []);
         CollectionSync.Reconcile(HospitalChoices, []);
         CollectionSync.Reconcile(MedicineChoices, []);
+        CollectionSync.Reconcile(FarmChoices, []);
+        CollectionSync.Reconcile(FertilizerChoices, []);
     }
 
     private void ShowPopulation()
@@ -573,6 +665,93 @@ internal sealed class SettlementViewModel : ObservableObject
         }
 
         Apply(Input with { HospitalId = hospitalId, MedicalProductId = medicine });
+    }
+
+    // ----- ライン・農場と肥料 -----
+
+    // 集落の消費を目標に，出てくる物を供給にする
+    private ChainGoals Goals()
+    {
+        if (Data is not { } data)
+        {
+            return new ChainGoals([], []);
+        }
+
+        var demand = SettlementChain.ToDemand(SettlementCalculator.Calculate(data, Input));
+        return new ChainGoals(demand.Targets, demand.Supplies);
+    }
+
+    private void SyncFarms()
+    {
+        if (_state.Dataset.Farming is not { Farms.IsEmpty: false } farming)
+        {
+            CollectionSync.Reconcile(FarmChoices, []);
+            CollectionSync.Reconcile(FertilizerChoices, []);
+            return;
+        }
+
+        var keep = _state.Loc["settlement.farm.keep"];
+        CollectionSync.Reconcile(FarmChoices,
+        [
+            Choice(Farm, null, keep),
+            .. farming.Farms.Select(farm => Named(Farm, farm.Id, farm.Names, farm.IsUnlocked)),
+        ]);
+        CollectionSync.Reconcile(FertilizerChoices,
+        [
+            Choice(Fertilizer, null, keep),
+            Choice(Fertilizer, NoFertilizer, _state.Loc["settlement.fertilizer.none"]),
+            .. farming.Fertilizers.Select(item => Choice(Fertilizer, item.ProductId, _state.ProductName(item.ProductId))),
+        ]);
+    }
+
+    private void UpdateReplace()
+    {
+        var canReplace = HasFarms && (_farmId is not null || _fertilizerId is not null);
+        if (canReplace != _canReplace)
+        {
+            _canReplace = canReplace;
+            _replaceFarm.RaiseCanExecuteChanged();
+        }
+    }
+
+    // 結果に出ている作物の工程を（既定で選ばれている物も）選択に入れてから，農場と肥料を替える．元に戻すのは 1 回
+    private void ReplaceFarm()
+    {
+        var saved = _state.Plan.Chain;
+        var choices = saved.Choices;
+        foreach (var step in Chain.Result.Steps)
+        {
+            var key = step.Process.Key;
+            if (!step.Process.IsMachineRecipe && FarmProcesses.TryParseCrop(key.RecipeId, out _, out _))
+            {
+                foreach (var productId in step.AssignedProductIds)
+                {
+                    choices = choices.SetItem(productId, key);
+                }
+            }
+        }
+
+        var replaced = FarmProcesses.ReplaceFarm(saved with { Choices = choices }, _state.Dataset, _farmId,
+            fertilizerChange: _fertilizerId is not null,
+            fertilizerProductId: _fertilizerId == NoFertilizer ? null : _fertilizerId);
+        _state.Apply(PlanEdits.SetChain(_state.Plan, replaced));
+    }
+
+    // ----- Unity -----
+
+    private void SyncUnity(SettlementData data)
+    {
+        var unity = SettlementUnity.Calculate(data, Input);
+        UnityBonus = _state.Loc.Format("settlement.unity.percent", DisplayText.Unity(unity.HousingBonusPercent));
+        UnityRows =
+        [
+            .. unity.Rows.Select(row => new SettlementUnityRow(
+                row.Kind == UnityRowKind.Need && data.Needs.FirstOrDefault(need => need.Id == row.NeedId) is { } need
+                    ? Resolve(need.Names, need.Id)
+                    : _state.Loc["settlement.unity.variety"],
+                DisplayText.Unity(row.Unity))),
+        ];
+        UnityTotal = DisplayText.Unity(unity.Total);
     }
 
     // ----- 項目と名前 -----

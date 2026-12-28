@@ -339,6 +339,136 @@ public sealed class ChainTests
         Assert.Contains(chain.Results.Surplus, row => row.ProductId == "Sample_Dross" && row.Amount == "20");
     }
 
+    // ----- 農場と畜産 -----
+
+    // 農場の工程は「農場の名前・作物の名前」（肥料つきは肥料の名前も），アイコンは農場のもの．建物の ID は出さない．
+    [Fact]
+    public void Farm_ProcessesAreNamedByFarmCropAndFertilizer()
+    {
+        var (state, chain) = Create([("Sample_Grain", 100)]);
+
+        var step = Assert.Single(chain.Results.Steps);
+        var choice = step.Assignments[0].Choice;
+        Assert.Equal("見本の畑・見本の穀物の作物 + 見本の鉱物肥料", choice.Selected.Label);
+        Assert.True(choice.Selected.HasIcon);
+        Assert.Equal(
+            new[]
+            {
+                "既定", "見本の畑・見本の穀物の作物", "見本の畑・見本の穀物の作物 + 見本の堆肥",
+                "見本の畑・見本の穀物の作物 + 見本の鉱物肥料",
+            }.Order(),
+            choice.Options.Select(option => option.Label).Order());
+        Assert.False(choice.Options[0].HasIcon);
+        Assert.Contains("見本の穀物", choice.Selected.Detail, StringComparison.Ordinal);
+
+        state.Loc.Language = UiLanguage.English;
+
+        Assert.Equal("Sample field · Sample grain crop + Sample mineral fertilizer",
+            chain.Results.Steps[0].Assignments[0].Choice.Selected.Label);
+    }
+
+    // 畜産は，畜産の名前だけ．使えない選択の気づきでも，農場は名前で出す．
+    [Fact]
+    public void AnimalFarm_IsNamed()
+    {
+        var (_, chain) = Create([("Sample_Egg", 8)]);
+
+        Assert.Equal("見本の飼育小屋", chain.Results.Steps[0].Assignments[0].Choice.Selected.Label);
+
+        // 穀物を作らない工程を選んでいることにする
+        var (_, wrong) = Create([("Sample_Grain", 10)], ("Sample_Grain", "SampleField", "crop:SampleCropBean"));
+        Assert.Equal("見本の穀物 の選択（見本の畑・見本の豆の作物）が使えません．", wrong.Results.Issues[0].Text);
+    }
+
+    // 「計画に入れる」と，農場の工程は手入力の箱になり，題は同じ名前．同じ農場の 2 つの作物も取り違えない．
+    [Fact]
+    public void Append_FarmStepsBecomeManualBoxesWithTheirNames()
+    {
+        var (state, chain) = Create([("Sample_Grain", 100), ("Sample_Bean", 20), ("Sample_Egg", 8)]);
+
+        chain.Results.AppendCommand.Execute(null);
+
+        var boxes = state.Plan.Nodes.Cast<ManualNode>().ToList();
+        string Title(string productId) =>
+            boxes.Single(box => box.Outputs.Any(item => item.ProductId == productId)).Title;
+        Assert.Equal("見本の畑・見本の穀物の作物 + 見本の鉱物肥料", Title("Sample_Grain"));
+        Assert.Equal("見本の畑・見本の豆の作物 + 見本の鉱物肥料", Title("Sample_Bean"));
+        Assert.Equal("見本の飼育小屋", Title("Sample_Egg"));
+    }
+
+    // ----- 作付け -----
+
+    // 作物の工程があると，農場と肥料の組ごとの作付けが出る．行は，作物ごとの面数・需要・できる量．
+    [Fact]
+    public void Rotation_ShowsFieldsAndCrops()
+    {
+        var (state, chain) = Create([("Sample_Grain", 100), ("Sample_Bean", 20)]);
+
+        Assert.True(chain.Results.HasRotations);
+        var group = Assert.Single(chain.Results.RotationRows);
+        Assert.Equal("見本の畑（肥料: 見本の鉱物肥料）", group.Title);
+        Assert.Equal(["見本の豆の作物", "見本の穀物の作物"], group.Crops.Select(row => row.Name).ToArray());
+        Assert.Equal(["20", "100"], group.Crops.Select(row => row.Demand).ToArray());
+        var rotation = Assert.Single(chain.Results.Rotations).Rotation;
+        Assert.Equal(rotation.Crops.Select(row => DisplayText.Machines(row.FieldsNeeded)), group.Crops.Select(row => row.Needed));
+        Assert.Equal(rotation.Crops.Select(row => DisplayText.Machines(row.FieldsActual)), group.Crops.Select(row => row.Actual));
+        Assert.Equal(rotation.Crops.Select(row => DisplayText.Amount(row.Output)), group.Crops.Select(row => row.Output));
+        Assert.Equal("面 1", group.Fields[0].Label);
+        Assert.Contains("見本の穀物の作物", string.Join(' ', group.Fields.Select(field => field.Crops)), StringComparison.Ordinal);
+        Assert.Equal(rotation.Fields.Length, group.Fields.Sum(field => field.FieldCount));
+        Assert.StartsWith("肥料 ", group.Fertilizer, StringComparison.Ordinal);
+        Assert.StartsWith("水 ", group.Water, StringComparison.Ordinal);
+        Assert.False(group.IsShort);
+
+        state.Loc.Language = UiLanguage.English;
+
+        Assert.Equal("Sample field (fertilizer: Sample mineral fertilizer)", chain.Results.RotationRows[0].Title);
+        Assert.Equal("Field 1", chain.Results.RotationRows[0].Fields[0].Label);
+    }
+
+    // 同じ作付けの面は「× 3」のようにまとめ，番号は続きから数える．
+    [Fact]
+    public void Rotation_GroupsSameFields()
+    {
+        var (_, chain) = Create([("Sample_Grain", 1000)]);
+
+        var group = Assert.Single(chain.Results.RotationRows);
+        var fields = Assert.Single(chain.Results.Rotations).Rotation.Fields;
+        var line = Assert.Single(group.Fields);
+        Assert.True(fields.Length > 1);
+        Assert.Equal(("面 1", $"× {fields.Length}", "見本の穀物の作物"), (line.Label, line.Count, line.Crops));
+    }
+
+    // 面を作れないほどの需要は，「足りない」と示す．
+    [Fact]
+    public void Rotation_Unsatisfied_IsMarked()
+    {
+        var (_, chain) = Create([("Sample_Grain", 10_000_000)]);
+
+        var group = Assert.Single(chain.Results.RotationRows);
+        Assert.True(group.IsShort);
+        Assert.Empty(group.Fields);
+    }
+
+    // 作物の工程が無ければ，欄は無い．結果が変わらなければ，作付けは決め直さない．
+    [Fact]
+    public void Rotation_HiddenWithoutCrops_AndKeptWhileTheResultIsSame()
+    {
+        var (_, plates) = Create([("Sample_Plate", 24)]);
+        Assert.False(plates.Results.HasRotations);
+        Assert.Empty(plates.Results.RotationRows);
+
+        var (state, chain) = Create([("Sample_Grain", 100)]);
+        var rotations = chain.Results.Rotations;
+
+        state.Apply(Plans.Machine(state.Plan, "SampleCaster", "SampleCastPlate").Plan);
+        state.Loc.Language = UiLanguage.English;
+        Assert.True(rotations == chain.Results.Rotations);
+
+        state.History.Reset(Plan.Empty);
+        Assert.False(chain.Results.HasRotations);
+    }
+
     // ----- 全部作る・全部外から -----
 
     [Fact]

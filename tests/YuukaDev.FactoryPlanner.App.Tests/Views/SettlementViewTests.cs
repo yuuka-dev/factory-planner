@@ -1,3 +1,5 @@
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -13,7 +15,7 @@ namespace YuukaDev.FactoryPlanner.App.Tests;
 public sealed class SettlementViewTests
 {
     private static void OnScreen(SettlementInput input, Action<SettlementView, PlannerState, BindingErrorWatch, ViewHost> body,
-        Action<PlannerState>? prepare = null) => Sta.Run(() =>
+        Action<PlannerState>? prepare = null, double height = 660) => Sta.Run(() =>
     {
         Loc.Instance.Language = UiLanguage.Japanese;
         try
@@ -24,7 +26,7 @@ public sealed class SettlementViewTests
             prepare?.Invoke(state);
             state.Apply(PlanEdits.SetSettlement(state.Plan, input));
             var view = new SettlementView { DataContext = new SettlementViewModel(state) };
-            using var host = new ViewHost(view, 480, 660);
+            using var host = new ViewHost(view, 480, height);
             body(view, state, watch, host);
         }
         finally
@@ -56,7 +58,37 @@ public sealed class SettlementViewTests
             Assert.Equal("4000", view.PopulationBox.Text);
             Assert.Equal("見本の住宅", Assert.IsType<SettlementChoice>(view.HousingList.SelectedItem).Label);
             Assert.Equal("見本の飲み薬", Assert.IsType<SettlementChoice>(view.MedicineList.SelectedItem).Label);
+            string[] below =
+            [
+                "Unity（目安）", "全員が満たされているときの目安．", "住宅の増加率", "+15%", "食料の種類", "合計", "4.78",
+                "ライン", "農場", "肥料", "替える", "全部作る", "計画に入れる", "外から要る物", "余る物",
+            ];
+            Assert.Empty(below.Except(texts));
             WindowShot.Save(view, "settlement-view");
+        }, height: 1450);
+    }
+
+    // 「農場」「肥料」を選んで「替える」を押すと，作物の工程が入れ替わる．入力が空なら，集落向けの案内文．
+    [Fact]
+    public void FarmSwitch_AndEmptyHint()
+    {
+        OnScreen(SettlementInput.Empty, (view, state, watch, host) =>
+        {
+            Assert.Contains("人口と供給する物を入れると，ここにラインが出ます．", Texts(view));
+            Assert.False(view.ReplaceFarm.IsEnabled);
+
+            state.Apply(PlanEdits.SetSettlement(state.Plan, Filled()));
+            host.Flush();
+            view.FarmList.SelectedIndex = 2;
+            host.Flush();
+            Assert.True(view.ReplaceFarm.IsEnabled);
+
+            ((IInvokeProvider)new ButtonAutomationPeer(view.ReplaceFarm).GetPattern(PatternInterface.Invoke)).Invoke();
+            host.Flush();
+
+            Assert.Equal("SampleGreenhouse", state.Plan.Chain.Choices["Sample_Grain"].BuildingId);
+            Assert.DoesNotContain("人口と供給する物を入れると，ここにラインが出ます．", Texts(view));
+            Assert.Empty(watch.Messages);
         });
     }
 

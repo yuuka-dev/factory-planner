@@ -89,6 +89,7 @@ internal sealed partial class MainViewModel : ObservableObject
             () => ShowAdded(Editor.AddManual()));
         Balance = new BalanceViewModel(state);
         Settlement = new SettlementViewModel(state);
+        Settlement.Chain.Appended += ShowAppended;
         Chain = new ChainViewModel(state);
         Chain.Results.Appended += ShowAppended;
         Editor.RequestManualEdit = node => _dialogs.EditManual(new ManualEditorViewModel(state, node));

@@ -27,6 +27,20 @@
                 <Setter Property="ToolTip" Value="{Binding Detail}" />
             </Style>
 
+            <!-- 工程を選ぶ欄の項目: 建物・農場の絵と名前 -->
+            <DataTemplate x:Key="ChoiceLine">
+                <StackPanel Orientation="Horizontal">
+                    <ContentControl x:Name="Icon" Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="16" Height="16"
+                                    Margin="0,0,5,0" />
+                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                        <Setter TargetName="Icon" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
             <!-- 割り当てた製品: 絵・名前・量と，工程の選び直し -->
             <DataTemplate x:Key="Assignment">
                 <WrapPanel Margin="0,1">
@@ -37,7 +51,7 @@
                         <TextBlock x:Name="Processing" Text="{l:Text chain.processing}" Style="{StaticResource Muted}" Margin="6,0,0,0"
                                    Visibility="Collapsed" />
                     </StackPanel>
-                    <ComboBox ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected}" DisplayMemberPath="Label"
+                    <ComboBox ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected}" ItemTemplate="{StaticResource ChoiceLine}" TextSearch.TextPath="Label"
                               ItemContainerStyle="{StaticResource ChoiceItem}" ToolTip="{Binding Choice.Selected.Detail}"
                               MinWidth="160" MaxWidth="320" VerticalAlignment="Center" />
                 </WrapPanel>
@@ -127,7 +141,7 @@
                                    TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                     <ComboBox x:Name="Choice" ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected}"
-                              DisplayMemberPath="Label" ItemContainerStyle="{StaticResource ChoiceItem}" Margin="26,1,0,3"
+                              ItemTemplate="{StaticResource ChoiceLine}" TextSearch.TextPath="Label" ItemContainerStyle="{StaticResource ChoiceItem}" Margin="26,1,0,3"
                               ToolTip="{l:Text chain.processing}"
                               Visibility="{Binding HasChoice, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
@@ -145,6 +159,71 @@
                             Visibility="{Binding CanRemove, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}" VerticalAlignment="Center" />
                 </DockPanel>
+            </DataTemplate>
+
+            <!-- 作付けの，面の 1 行 -->
+            <DataTemplate x:Key="FieldLine">
+                <DockPanel Margin="0,1">
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" Style="{StaticResource Muted}" MinWidth="52"
+                               VerticalAlignment="Top" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Style="{StaticResource PageFigure}" VerticalAlignment="Top" />
+                    <TextBlock Text="{Binding Crops}" TextWrapping="Wrap" />
+                </DockPanel>
+            </DataTemplate>
+
+            <!-- 作付けの，作物の 1 行（見出しと同じ列の幅） -->
+            <DataTemplate x:Key="CropLine">
+                <Grid Margin="0,1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="66" />
+                        <ColumnDefinition Width="66" />
+                        <ColumnDefinition Width="62" />
+                        <ColumnDefinition Width="62" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding Needed}" Style="{StaticResource PageFigure}" TextAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="{Binding Actual}" Style="{StaticResource PageFigure}" TextAlignment="Right" />
+                    <TextBlock Grid.Column="3" Text="{Binding Demand}" Style="{StaticResource PageFigure}" TextAlignment="Right" />
+                    <TextBlock x:Name="Output" Grid.Column="4" Text="{Binding Output}" Style="{StaticResource PageFigure}"
+                               TextAlignment="Right" />
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsShort}" Value="True">
+                        <Setter TargetName="Output" Property="Foreground" Value="{StaticResource WarnBrush}" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- 農場と肥料の 1 組の作付け -->
+            <DataTemplate x:Key="RotationGroup">
+                <StackPanel>
+                    <Border Style="{StaticResource PageHeading}">
+                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource FieldLine}" Focusable="False" />
+                    <Grid Margin="0,6,0,1" TextElement.Foreground="{StaticResource MutedBrush}" TextElement.FontSize="11">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="66" />
+                            <ColumnDefinition Width="66" />
+                            <ColumnDefinition Width="62" />
+                            <ColumnDefinition Width="62" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{l:Text chain.rotation.crop}" />
+                        <TextBlock Grid.Column="1" Text="{l:Text chain.rotation.needed}" TextAlignment="Right" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="2" Text="{l:Text chain.rotation.actual}" TextAlignment="Right" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="3" Text="{l:Text chain.rotation.demand}" TextAlignment="Right" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="4" Text="{l:Text chain.rotation.output}" TextAlignment="Right" TextWrapping="Wrap" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Crops}" ItemTemplate="{StaticResource CropLine}" Focusable="False" />
+                    <WrapPanel Margin="0,4,0,0">
+                        <TextBlock Text="{Binding Fertilizer}" Margin="0,0,14,0" />
+                        <TextBlock Text="{Binding Water}" />
+                    </WrapPanel>
+                    <TextBlock Text="{l:Text chain.rotation.short}" Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap"
+                               Visibility="{Binding IsShort, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
             </DataTemplate>
 
             <DataTemplate x:Key="BuildCostLine">
@@ -174,7 +253,7 @@
         <ItemsControl x:Name="IssueList" ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource Issue}" Margin="0,4,0,0"
                       Focusable="False" />
 
-        <TextBlock Text="{l:Text chain.empty}">
+        <TextBlock x:Name="EmptyHint" Text="{Binding EmptyText}">
             <TextBlock.Style>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource PageHint}">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -236,5 +315,15 @@
                 </StackPanel>
             </Border>
         </WrapPanel>
+
+        <!-- 作付け．作物の工程が無ければ欄ごと出さない -->
+        <Border x:Name="Rotation" Style="{StaticResource PageCard}" MaxWidth="460" HorizontalAlignment="Left" Margin="0,5,0,0"
+                Visibility="{Binding HasRotations, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{l:Text chain.rotation}" FontWeight="Bold" />
+                <TextBlock Text="{l:Text chain.rotation.note}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding RotationRows}" ItemTemplate="{StaticResource RotationGroup}" Focusable="False" />
+            </StackPanel>
+        </Border>
     </StackPanel>
 </UserControl>

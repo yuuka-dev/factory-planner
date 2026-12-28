@@ -56,6 +56,15 @@
                 </WrapPanel>
             </DataTemplate>
 
+            <!-- Unity の 1 行 -->
+            <DataTemplate x:Key="UnityLine">
+                <DockPanel Height="24">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Style="{StaticResource PageFigure}" />
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </DataTemplate>
+
             <!-- 結果の行: 絵（電力は無し）・名前・量 -->
             <DataTemplate x:Key="ResultLine">
                 <DockPanel Height="25">
@@ -103,6 +112,10 @@
                       FocusVisualStyle="{x:Null}"
                       Visibility="{Binding HasData, Converter={StaticResource BoolToVisibility}}">
             <Grid Margin="10" MaxWidth="760">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="10" />
@@ -164,8 +177,9 @@
                     </StackPanel>
                 </Border>
 
+                <StackPanel Grid.Column="2">
                 <!-- 月あたりに要る量 -->
-                <Border x:Name="Amounts" Grid.Column="2" Style="{StaticResource PageCard}">
+                <Border x:Name="Amounts" Style="{StaticResource PageCard}">
                     <StackPanel>
                         <TextBlock Text="{l:Text settlement.result}" FontWeight="Bold" />
                         <ItemsControl ItemsSource="{Binding Results}" ItemTemplate="{StaticResource ResultGroup}" Focusable="False" />
@@ -182,6 +196,49 @@
                         </TextBlock>
                     </StackPanel>
                 </Border>
+
+                <!-- Unity（目安）．行が無ければ欄ごと出さない -->
+                <Border x:Name="Unity" Style="{StaticResource PageCard}" Margin="0,10,0,0"
+                        Visibility="{Binding HasUnity, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="{l:Text settlement.unity}" FontWeight="Bold" />
+                        <TextBlock Text="{l:Text settlement.unity.note}" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                        <DockPanel Height="24">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding UnityBonus}" Style="{StaticResource PageFigure}" />
+                            <TextBlock Text="{l:Text settlement.unity.bonus}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding UnityRows}" ItemTemplate="{StaticResource UnityLine}" Focusable="False" />
+                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,3,0,0">
+                            <DockPanel Height="24">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding UnityTotal}" Style="{StaticResource PageFigure}" />
+                                <TextBlock Text="{l:Text settlement.unity.total}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+                </StackPanel>
+
+                <!-- ライン: 集落の消費を作る．結果の部品は「ライン」のページと同じ -->
+                <StackPanel x:Name="Line" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,14,0,0">
+                    <TextBlock Text="{l:Text settlement.chain}" FontWeight="Bold" Margin="0,0,0,6" />
+                    <WrapPanel x:Name="FarmSwitch" Margin="0,0,0,6"
+                               Visibility="{Binding HasFarms, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                            <TextBlock Text="{l:Text settlement.farm}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <ComboBox x:Name="FarmList" ItemsSource="{Binding FarmChoices}" SelectedItem="{Binding SelectedFarm}"
+                                      DisplayMemberPath="Label" MinWidth="120" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                            <TextBlock Text="{l:Text settlement.fertilizer}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <ComboBox x:Name="FertilizerList" ItemsSource="{Binding FertilizerChoices}"
+                                      SelectedItem="{Binding SelectedFertilizer}" DisplayMemberPath="Label" MinWidth="120" />
+                        </StackPanel>
+                        <Button x:Name="ReplaceFarm" Style="{StaticResource BarButton}" Content="{l:Text settlement.farm.replace}"
+                                Command="{Binding ReplaceFarmCommand}" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <v:ChainResultView DataContext="{Binding Chain}" />
+                </StackPanel>
             </Grid>
         </ScrollViewer>
     </Grid>
