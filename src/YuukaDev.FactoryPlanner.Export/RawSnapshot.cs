@@ -26,6 +26,9 @@ public sealed class RawSnapshot
     /// <summary>読んだ建物．順は問わない．</summary>
     public List<RawBuilding> Buildings { get; } = new();
 
+    /// <summary>集落のデータ．読めなければ null．</summary>
+    public RawSettlement? Settlement { get; set; }
+
     /// <summary>読み取りで分かったこと（読めなかった項目など）．報告のファイルに 1 行ずつ書く．</summary>
     public List<string> Notes { get; } = new();
 }

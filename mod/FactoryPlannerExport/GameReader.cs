@@ -7,6 +7,7 @@ using Mafi.Base.Prototypes.Machines.PowerGenerators;
 using Mafi.Collections.ImmutableCollections;
 using Mafi.Collections.ReadonlyCollections;
 using Mafi.Core;
+using Mafi.Core.Buildings.Settlements;
 using Mafi.Core.Economy;
 using Mafi.Core.Entities;
 using Mafi.Core.Factory.Machines;
@@ -14,6 +15,7 @@ using Mafi.Core.Factory.NuclearReactors;
 using Mafi.Core.Factory.Recipes;
 using Mafi.Core.Game;
 using Mafi.Core.Mods;
+using Mafi.Core.Population;
 using Mafi.Core.Products;
 using Mafi.Core.PropertiesDb;
 using Mafi.Core.Prototypes;
@@ -74,6 +76,7 @@ internal sealed class GameReader
         Step("製品で発電する建物", () => ReadElectricityGeneratorsFromProduct(protos));
         Step("回転力を作る建物", () => ReadMechPowerGeneratorsFromProduct(protos));
         Step("建設コスト", ReadBuildCosts);
+        ReadSettlement(protos);
         Step("入れなかった建物の一覧", () => NoteOtherBuildings(protos));
         Step("MOD の一覧", ReadMods);
 
@@ -441,6 +444,213 @@ internal sealed class GameReader
 
         return items;
     }
+
+    // ----- 集落 -----
+
+    // 集落のデータは，部分ごとに読む．どれかが読めなくても，ほかの部分と，建物・レシピは残る
+    private void ReadSettlement(ProtosDb protos)
+    {
+        var settlement = new RawSettlement();
+        _snapshot.Settlement = settlement;
+        Step("集落の需要", () => ReadPopNeeds(protos, settlement));
+        Step("食料", () => ReadFoods(protos, settlement));
+        Step("集落の施設", () => ReadSettlementModules(protos, settlement));
+        Step("病院", () => ReadHospitals(protos, settlement));
+        Step("住宅", () => ReadHousing(protos, settlement));
+        Step("集落のごみ", () => ReadLandfill(settlement));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadPopNeeds(ProtosDb protos, RawSettlement settlement)
+    {
+        IPropertiesDb properties = _resolver.Resolve<IPropertiesDb>();
+        foreach (PopNeedProto need in protos.All<PopNeedProto>())
+        {
+            settlement.Needs.Add(new RawPopNeed
+            {
+                Id = need.Id.Value ?? "",
+                Name = need.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(need),
+                Kind = need.IsFoodNeed ? "food" : need.IsHealthcareNeed ? "healthcare" : "other",
+                Unity = ToDecimal(need.Unity.Value),
+                ConsumptionMultiplier = MultiplierOf(properties, need.ConsumptionMultiplierProperty),
+                UnityMultiplier = MultiplierOf(properties, need.UnityMultiplierProperty),
+            });
+        }
+    }
+
+    // 倍率の指定が無い需要は，等倍
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static decimal MultiplierOf(IPropertiesDb properties, PropertyId<Percent>? id) =>
+        id.HasValue ? Ratio(properties.GetProperty(id.Value).Value) : 1m;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadFoods(ProtosDb protos, RawSettlement settlement)
+    {
+        foreach (FoodCategoryProto category in protos.All<FoodCategoryProto>())
+        {
+            settlement.FoodCategories.Add(new RawFoodCategory
+            {
+                Id = category.Id.Value ?? "",
+                Name = category.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(category),
+                HasHealthBenefit = category.HasHealthBenefit,
+            });
+        }
+
+        foreach (FoodProto food in protos.All<FoodProto>())
+        {
+            if (!food.Product.IsAvailable)
+            {
+                continue;
+            }
+
+            settlement.Foods.Add(new RawFood
+            {
+                ProductId = Item(food.Product, 0).ProductId,
+                CategoryId = food.FoodCategory.Id.Value ?? "",
+
+                // 100 人が 1 か月（30 日）に食べる量．倍率は掛けない
+                PerHundredPopsPerMonth = ToDecimal(food.GetConsumedQuantityFromPopDays(100 * 30, Percent.Hundred).Value),
+                Unity = ToDecimal(food.GetUnityProvided(Percent.Hundred).Value),
+            });
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadSettlementModules(ProtosDb protos, RawSettlement settlement)
+    {
+        foreach (SettlementModuleProto module in protos.All<SettlementModuleProto>())
+        {
+            if (!module.IsAvailable)
+            {
+                continue;
+            }
+
+            // 1 人あたりの量は小さいので，1 万人ぶんを求めて割る
+            ProductProto input = module.InputProduct;
+            var raw = new RawSettlementModule
+            {
+                Id = module.Id.Value ?? "",
+                ModId = ModIdOf(module),
+                IconPath = module.IconPath,
+                IsUnlocked = module.IsUnlockedAndAvailable,
+                Name = module.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(module),
+                NeedId = module.PopsNeed.Id.Value ?? "",
+                InputProductId = Item(input, 0).ProductId,
+                InputIsElectricity = input.Id == IdsCore.Products.Electricity,
+                InputPerPopPerMonth = PerPop(module.GetConsumedPerPopPerMonth(PopsForRates, Percent.Hundred)),
+            };
+
+            ProductProto? output = module.OutputProduct.ValueOrNull;
+            if (output != null)
+            {
+                raw.OutputProductId = Item(output, 0).ProductId;
+                raw.OutputPerPopPerMonth = PerPop(module.GetProducedPerPopPerMonth(PopsForRates, Percent.Hundred));
+            }
+
+            settlement.Modules.Add(raw);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadHospitals(ProtosDb protos, RawSettlement settlement)
+    {
+        foreach (HospitalProto hospital in protos.All<HospitalProto>())
+        {
+            if (!hospital.IsAvailable)
+            {
+                continue;
+            }
+
+            var raw = new RawHospital
+            {
+                Id = hospital.Id.Value ?? "",
+                ModId = ModIdOf(hospital),
+                IconPath = hospital.IconPath,
+                IsUnlocked = hospital.IsUnlockedAndAvailable,
+                Name = hospital.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(hospital),
+                NeedId = hospital.PopsNeed.Id.Value ?? "",
+                PerHundredPopsPerMonth = ToDecimal(hospital.GetSuppliesConsumedQuantityFromPopDays(100 * 30, Percent.Hundred).Value),
+            };
+            foreach (ProductProto supply in hospital.SupportedProducts)
+            {
+                raw.SupplyProductIds.Add(Item(supply, 0).ProductId);
+            }
+
+            settlement.Hospitals.Add(raw);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadHousing(ProtosDb protos, RawSettlement settlement)
+    {
+        foreach (SettlementHousingModuleProto housing in protos.All<SettlementHousingModuleProto>())
+        {
+            if (!housing.IsAvailable)
+            {
+                continue;
+            }
+
+            var raw = new RawHousing
+            {
+                Id = housing.Id.Value ?? "",
+                ModId = ModIdOf(housing),
+                IconPath = housing.IconPath,
+                IsUnlocked = housing.IsUnlockedAndAvailable,
+                Name = housing.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(housing),
+                Capacity = housing.Capacity,
+            };
+            foreach (KeyValuePair<PopNeedProto, Percent> increase in housing.NeedsIncreases)
+            {
+                raw.NeedsIncreases.Add(new RawNeedIncrease
+                {
+                    NeedId = increase.Key.Id.Value ?? "",
+                    Percent = Ratio(increase.Value) * 100m,
+                });
+            }
+
+            foreach (KeyValuePair<ImmutableArray<PopNeedProto>, Percent> increase in housing.UnityIncreases)
+            {
+                var unity = new RawUnityIncrease { Percent = Ratio(increase.Value) * 100m };
+                foreach (PopNeedProto need in increase.Key)
+                {
+                    unity.NeedIds.Add(need.Id.Value ?? "");
+                }
+
+                raw.UnityIncreases.Add(unity);
+            }
+
+            settlement.Housing.Add(raw);
+        }
+    }
+
+    // ごみの基本の量は，いまある集落から読む（難易度の設定を反映した値）．集落が無ければ，不明のまま
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadLandfill(RawSettlement settlement)
+    {
+        foreach (Settlement live in _resolver.Resolve<SettlementsManager>().Settlements)
+        {
+            settlement.LandfillPerPopPerMonth = decimal.Round(ToDecimal(live.BaseLandfillPerPopPerDay.Value) * 30m, 6);
+            return;
+        }
+    }
+
+    private const int PopsForRates = 10000;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static decimal PerPop(PartialQuantity forManyPops) =>
+        decimal.Round(ToDecimal(forManyPops.Value) / PopsForRates, 6);
+
+    // 固定小数の値を，生の値の比で decimal に直す（丸めの決まりに頼らないため）
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static decimal ToDecimal(Fix32 value) => decimal.Round((decimal)value.RawValue / Fix32.One.RawValue, 6);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static decimal Ratio(Percent percent) => decimal.Round((decimal)percent.RawValue / Percent.Hundred.RawValue, 6);
 
     // 「月あたりに直さない」は，製品の印を見る．機械的な動力は，印が無くても直さない（単位が kW の値のため）
     [MethodImpl(MethodImplOptions.NoInlining)]
