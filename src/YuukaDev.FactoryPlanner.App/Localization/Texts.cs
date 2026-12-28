@@ -128,6 +128,22 @@ internal static class Texts
         ["settlement.unknown"] = ("不明: {0}", "Unknown: {0}"),
         ["settlement.locked.choice"] = ("{0}（未解放）", "{0} (locked)"),
 
+        ["settlement.unity"] = ("Unity（目安）", "Unity (estimate)"),
+        ["settlement.unity.note"] = ("全員が満たされているときの目安．", "Estimate for when everyone is supplied."),
+        ["settlement.unity.bonus"] = ("住宅の増加率", "Housing bonus"),
+        ["settlement.unity.percent"] = ("+{0}%", "+{0}%"),
+        ["settlement.unity.variety"] = ("食料の種類", "Food variety"),
+        ["settlement.unity.total"] = ("合計", "Total"),
+        ["settlement.chain"] = ("ライン", "Production lines"),
+        ["settlement.chain.empty"] = (
+            "人口と供給する物を入れると，ここにラインが出ます．",
+            "Enter the population and what you supply to see the production lines here."),
+        ["settlement.farm"] = ("農場", "Farm"),
+        ["settlement.fertilizer"] = ("肥料", "Fertilizer"),
+        ["settlement.farm.keep"] = ("そのまま", "Keep"),
+        ["settlement.fertilizer.none"] = ("肥料なし", "No fertilizer"),
+        ["settlement.farm.replace"] = ("替える", "Replace"),
+
         ["chain.tab"] = ("ライン", "Lines"),
         ["chain.noData"] = ("データを選ぶと，ここでラインを組めます．", "Select data to build production lines here."),
         ["chain.targets"] = ("目標", "Targets"),

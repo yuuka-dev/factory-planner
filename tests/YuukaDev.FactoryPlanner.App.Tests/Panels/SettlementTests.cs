@@ -4,6 +4,7 @@ using YuukaDev.FactoryPlanner.App.Panels;
 using YuukaDev.FactoryPlanner.App.Services;
 using YuukaDev.FactoryPlanner.App.Shell;
 using YuukaDev.FactoryPlanner.App.State;
+using YuukaDev.FactoryPlanner.Core.Chains;
 using YuukaDev.FactoryPlanner.Core.Settlements;
 
 namespace YuukaDev.FactoryPlanner.App.Tests;
@@ -369,6 +370,177 @@ public sealed class SettlementTests
         Assert.False(water.ShowsChoice);
     }
 
+    // ----- Unity -----
+
+    // 住宅の増加率，満たしている需要ごとの行，食料の種類の行，合計（小数 2 桁まで）．人口には比例しない．
+    [Fact]
+    public void Unity_ShowsRowsAndTotal()
+    {
+        var (state, settlement) = Create(Supplied() with { Population = 0 });
+
+        Assert.True(settlement.HasUnity);
+        Assert.Equal("+15%", settlement.UnityBonus);
+        Assert.Equal(
+            [("見本の食事", "1.15"), ("見本の医療", "0.58"), ("見本の電力", "0.58"), ("見本の給水", "1.73"), ("食料の種類", "0.75")],
+            Unity(settlement));
+        Assert.Equal("4.78", settlement.UnityTotal);
+
+        state.Loc.Language = UiLanguage.English;
+        Assert.Equal("Sample food", Unity(settlement)[0].Name);
+        Assert.Equal("Food variety", Unity(settlement)[^1].Name);
+
+        state.History.Reset(Plan.Empty);
+        Assert.False(settlement.HasUnity);
+        Assert.Empty(settlement.UnityRows);
+    }
+
+    // ----- ライン -----
+
+    // 消費は目標（電力も），出てくる物は供給になる．入力を変えると，ラインも変わる．
+    [Fact]
+    public void Chain_TargetsAreTheConsumption_SuppliesAreTheProduction()
+    {
+        var (_, settlement) = Create(Supplied() with { HousingId = null, HospitalId = null, MedicalProductId = null });
+        var chain = settlement.Chain;
+
+        var made = chain.Steps.SelectMany(step => step.Assignments).Select(row => (row.ProductId, row.Amount)).ToList();
+        Assert.Contains(("Sample_Bean", "50"), made);
+        Assert.Contains(("Sample_Grain", "80"), made);
+        Assert.Contains(("@electricity", "1200 kW"), made);
+        Assert.Contains(chain.Issues, issue => issue.Text == "見本の水 を作るレシピがありません．");
+        var surplus = chain.Surplus.Select(row => (row.Name, row.Amount)).ToList();
+        Assert.Contains(("見本の汚水", "200"), surplus);
+        Assert.Contains(("見本のごみ", "80"), surplus);
+
+        Population(settlement, "8000");
+
+        Assert.Contains(("Sample_Grain", "160"),
+            chain.Steps.SelectMany(step => step.Assignments).Select(row => (row.ProductId, row.Amount)));
+    }
+
+    // 選択は，ラインのページと同じ（計画の Chain.Choices）．目標は足さない．
+    [Fact]
+    public void Chain_SharesTheChoicesWithTheLinePage()
+    {
+        var (state, settlement) = Create(Supplied());
+        var line = new ChainViewModel(state);
+
+        settlement.Chain.Steps.SelectMany(step => step.Inputs).First(row => row.ProductId == "Sample_Torque")
+            .MakeCommand.Execute(null);
+
+        Assert.True(state.Plan.Chain.Choices.ContainsKey("Sample_Torque"));
+        Assert.Empty(state.Plan.Chain.Targets);
+        Assert.Empty(line.Targets);
+        Assert.Empty(line.Results.Steps);
+    }
+
+    // 集落の入力が空なら，集落向けの案内文を出す．
+    [Fact]
+    public void Chain_Empty_ShowsSettlementHint()
+    {
+        var (state, settlement) = Create();
+
+        Assert.True(settlement.Chain.IsEmpty);
+        Assert.Equal("人口と供給する物を入れると，ここにラインが出ます．", settlement.Chain.EmptyText);
+        Assert.Empty(settlement.Chain.Steps);
+        Assert.False(settlement.Chain.MakeAllCommand.CanExecute(null));
+
+        state.Loc.Language = UiLanguage.English;
+
+        Assert.Equal("Enter the population and what you supply to see the production lines here.", settlement.Chain.EmptyText);
+    }
+
+    // ----- 農場と肥料の切り替え -----
+
+    // 選ぶ欄は「そのまま」が初め．両方「そのまま」なら押せない．
+    [Fact]
+    public void Farm_Choices()
+    {
+        var (state, settlement) = Create(Supplied());
+
+        Assert.True(settlement.HasFarms);
+        Assert.Equal(["そのまま", "見本の畑", "見本の温室（未解放）"], Labels(settlement.FarmChoices));
+        Assert.Equal(["そのまま", "肥料なし", "見本の堆肥", "見本の鉱物肥料"], Labels(settlement.FertilizerChoices));
+        Assert.Equal("そのまま", settlement.SelectedFarm?.Label);
+        Assert.Equal("そのまま", settlement.SelectedFertilizer?.Label);
+        Assert.False(settlement.ReplaceFarmCommand.CanExecute(null));
+
+        settlement.SelectedFertilizer = settlement.FertilizerChoices[1];
+        Assert.True(settlement.ReplaceFarmCommand.CanExecute(null));
+        Assert.False(state.History.IsDirty);
+
+        settlement.SelectedFertilizer = settlement.FertilizerChoices[0];
+        Assert.False(settlement.ReplaceFarmCommand.CanExecute(null));
+
+        state.Loc.Language = UiLanguage.English;
+        Assert.Equal("Keep", settlement.FarmChoices[0].Label);
+        Assert.Equal("No fertilizer", settlement.FertilizerChoices[1].Label);
+    }
+
+    // 「替える」は，結果に出ている作物の工程（既定で選ばれている物も）を入れ替える．1 回で元に戻る．ほかの選択はそのまま．
+    [Fact]
+    public void Farm_Replace_SwapsTheCropProcesses()
+    {
+        var (state, settlement) = Create(Supplied());
+        state.Apply(PlanEdits.SetChain(state.Plan, state.Plan.Chain with
+        {
+            Choices = state.Plan.Chain.Choices.Add("Sample_Torque", new ProcessKey("SampleTurbine", "SampleSpin")),
+        }));
+        var before = state.Plan;
+
+        settlement.SelectedFarm = settlement.FarmChoices[2];
+        settlement.ReplaceFarmCommand.Execute(null);
+
+        var choices = state.Plan.Chain.Choices;
+        Assert.Equal(new ProcessKey("SampleGreenhouse", "crop:SampleCropGrain+fert:Sample_Mineral"), choices["Sample_Grain"]);
+        Assert.Equal(new ProcessKey("SampleGreenhouse", "crop:SampleCropBean+fert:Sample_Mineral"), choices["Sample_Bean"]);
+        Assert.Equal("SampleTurbine", choices["Sample_Torque"].BuildingId);
+        Assert.Equal(3, choices.Count);
+        Assert.Contains(settlement.Chain.Steps.SelectMany(step => step.Assignments),
+            row => row.Choice.Selected.Label.StartsWith("見本の温室・", StringComparison.Ordinal));
+
+        state.History.Undo();
+        Assert.Equal(before.Chain, state.Plan.Chain);
+
+        settlement.SelectedFarm = settlement.FarmChoices[0];
+        settlement.SelectedFertilizer = settlement.FertilizerChoices[1];
+        settlement.ReplaceFarmCommand.Execute(null);
+
+        Assert.Equal(new ProcessKey("SampleField", "crop:SampleCropGrain"), state.Plan.Chain.Choices["Sample_Grain"]);
+        Assert.Equal(new ProcessKey("SampleField", "crop:SampleCropBean"), state.Plan.Chain.Choices["Sample_Bean"]);
+    }
+
+    // 農場の情報の無いデータでは，切り替えの欄を出さない．
+    [Fact]
+    public void Farm_NoFarmingData_HidesTheSwitch()
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = Create(Supplied());
+
+        state.SetDataset(LoadChanged(temp, root => root.Remove("farming")));
+
+        Assert.False(settlement.HasFarms);
+        Assert.Empty(settlement.FarmChoices);
+        Assert.False(settlement.ReplaceFarmCommand.CanExecute(null));
+    }
+
+    // 集落のページの「計画に入れる」でも，「計画」のページへ移る．
+    [Fact]
+    public void MainViewModel_AppendFromSettlement_ShowsThePlanPage()
+    {
+        using var temp = new TempFolder();
+        var viewModel = Launch(temp);
+        SampleData.CopyTo(new AppPaths(temp.Path).DatasetsRoot, "A-factory");
+        viewModel.ReloadDatasetsCommand.Execute(null);
+        viewModel.IsSettlementPage = true;
+        viewModel.State.Apply(PlanEdits.SetSettlement(viewModel.State.Plan, Supplied()));
+
+        viewModel.Settlement.Chain.AppendCommand.Execute(null);
+
+        Assert.Equal(MainPage.Plan, viewModel.Page);
+        Assert.NotEmpty(viewModel.State.Plan.Nodes);
+    }
+
     // ----- 選ぶ欄のある行 -----
 
     // 施設が 2 つ以上ある需要は，選ぶ欄を出す．チェックを入れたときは，解放済みのものを先に使う．
@@ -512,6 +684,22 @@ public sealed class SettlementTests
         MedicalProductId = "Gone_Medicine",
     };
 
+    // 食料 2 つ・電力と給水・病院と医療品を選んだ，4000 人の入力
+    internal static SettlementInput Supplied() => SettlementInput.Empty with
+    {
+        Population = 4000,
+        HousingId = "SampleHouse",
+        FoodProductIds = SettlementInput.Empty.FoodProductIds.Add("Sample_Bean").Add("Sample_Grain"),
+        ModuleByNeed = SettlementInput.Empty.ModuleByNeed
+            .Add("SampleNeedWater", "SampleWaterPost")
+            .Add("SampleNeedPower", "SamplePowerPost"),
+        HospitalId = "SampleClinic",
+        MedicalProductId = "Sample_Tonic",
+    };
+
+    private static (string Name, string Value)[] Unity(SettlementViewModel settlement) =>
+        settlement.UnityRows.Select(row => (row.Name, row.Value)).ToArray();
+
     private static void Population(SettlementViewModel settlement, string typed)
     {
         settlement.PopulationText = typed;
@@ -527,6 +715,10 @@ public sealed class SettlementTests
         Assert.Empty(settlement.HospitalChoices);
         Assert.Empty(settlement.MedicineChoices);
         Assert.Empty(settlement.Results);
+        Assert.False(settlement.HasUnity);
+        Assert.False(settlement.HasFarms);
+        Assert.Empty(settlement.FarmChoices);
+        Assert.Empty(settlement.Chain.Steps);
     }
 
     private static IEnumerable<SettlementCheckRow> Foods(SettlementViewModel settlement) =>

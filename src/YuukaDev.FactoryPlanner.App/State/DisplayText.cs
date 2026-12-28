@@ -45,6 +45,9 @@ internal static class DisplayText
             : string.Create(CultureInfo.InvariantCulture, $"{integer}.{fraction:00}").TrimEnd('0');
     }
 
+    /// <summary>Unity の値と増加率の文字．小数は 2 桁まで（書き方は <see cref="Machines"/> と同じ）．</summary>
+    public static string Unity(Rational value) => Machines(value);
+
     /// <summary>決まっていない量（null）は <see cref="Unknown"/>．</summary>
     public static string Amount(Rational? value) => value is { } known ? Amount(known) : Unknown;
 

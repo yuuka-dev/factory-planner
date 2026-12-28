@@ -188,7 +188,7 @@
         <ItemsControl x:Name="IssueList" ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource Issue}" Margin="0,4,0,0"
                       Focusable="False" />
 
-        <TextBlock Text="{l:Text chain.empty}">
+        <TextBlock x:Name="EmptyHint" Text="{Binding EmptyText}">
             <TextBlock.Style>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource PageHint}">
                     <Setter Property="Visibility" Value="Collapsed" />

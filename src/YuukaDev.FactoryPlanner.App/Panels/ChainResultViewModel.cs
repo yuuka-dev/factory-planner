@@ -144,6 +144,7 @@ internal sealed class ChainResultViewModel : ObservableObject
 
     private readonly PlannerState _state;
     private readonly Func<ChainGoals> _goals;
+    private readonly string _emptyTextKey;
     private readonly RelayCommand _makeAll;
     private readonly RelayCommand _externalAll;
     private readonly RelayCommand _append;
@@ -159,10 +160,12 @@ internal sealed class ChainResultViewModel : ObservableObject
 
     /// <param name="state">計画とデータ．</param>
     /// <param name="goals">いまの目標と供給を返す．計画かデータから作ること（<c>Refreshed</c> のたびに読み直す）．</param>
-    public ChainResultViewModel(PlannerState state, Func<ChainGoals> goals)
+    /// <param name="emptyTextKey">目標も供給も無いときの案内の文言のキー．</param>
+    public ChainResultViewModel(PlannerState state, Func<ChainGoals> goals, string emptyTextKey = "chain.empty")
     {
         _state = state;
         _goals = goals;
+        _emptyTextKey = emptyTextKey;
         _makeAll = new RelayCommand(MakeAll, () => _enabled.MakeAll);
         _externalAll = new RelayCommand(ExternalAll, () => _enabled.ExternalAll);
         _append = new RelayCommand(Append, () => _enabled.Append);
@@ -194,6 +197,9 @@ internal sealed class ChainResultViewModel : ObservableObject
 
     /// <summary>目標も供給も無いか（データが無いときも）．</summary>
     public bool IsEmpty { get; private set; } = true;
+
+    /// <summary>目標も供給も無いときの案内の文．</summary>
+    public string EmptyText => _state.Loc[_emptyTextKey];
 
     /// <summary>気づきの行．</summary>
     public ImmutableArray<ChainIssueRow> Issues { get; private set; } = [];
@@ -293,7 +299,7 @@ internal sealed class ChainResultViewModel : ObservableObject
 
         foreach (var name in (string[])
                  [
-                     nameof(IsEmpty), nameof(Issues), nameof(Steps), nameof(External), nameof(Surplus), nameof(HasExternal),
+                     nameof(IsEmpty), nameof(EmptyText), nameof(Issues), nameof(Steps), nameof(External), nameof(Surplus), nameof(HasExternal),
                      nameof(HasSurplus), nameof(HasTotals), nameof(Built), nameof(Workers), nameof(PowerConsumed),
                      nameof(PowerGenerated), nameof(BuildCostRows), nameof(HasUnknownCost), nameof(HasBuildCost),
                      nameof(UnknownCostNote),
