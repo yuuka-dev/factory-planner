@@ -234,6 +234,24 @@ public sealed class BalanceTests
         Assert.Contains(nameof(BalanceViewModel.IsEmpty), raised);
         Assert.Equal("1 台", balance.Machines);
 
+        // 建設コストも，計画を変えたら出し直す
+        Assert.Contains(nameof(BalanceViewModel.BuildCostRows), raised);
+        Assert.Contains(nameof(BalanceViewModel.HasBuildCost), raised);
+        Assert.NotEmpty(balance.BuildCostRows);
+        Assert.True(balance.HasBuildCost);
+        Assert.False(balance.HasUnknownCost);
+
+        raised.Clear();
+        var (withMixer, mixerId) = Plans.Machine(state.Plan, "SampleMixer", "SampleMixGel", count: 2);
+        state.Apply(withMixer);
+
+        Assert.Contains(nameof(BalanceViewModel.HasUnknownCost), raised);
+        Assert.Contains(nameof(BalanceViewModel.UnknownCostNote), raised);
+        Assert.True(balance.HasUnknownCost);
+        Assert.StartsWith("2 台はコストが不明", balance.UnknownCostNote, StringComparison.Ordinal);
+        state.Apply(PlanEdits.RemoveNodes(state.Plan, [mixerId]));
+        Assert.False(balance.HasUnknownCost);
+
         state.Loc.Language = UiLanguage.English;
 
         Assert.Equal("Needed from outside", balance.Groups[0].Title);
@@ -244,6 +262,9 @@ public sealed class BalanceTests
         Assert.True(balance.IsEmpty);
         Assert.Empty(balance.Groups);
         Assert.Contains(nameof(BalanceViewModel.IsEmpty), raised);
+        Assert.Contains(nameof(BalanceViewModel.BuildCostRows), raised);
+        Assert.Empty(balance.BuildCostRows);
+        Assert.False(balance.HasBuildCost);
     }
 
     // データを外しても，箱が残っていれば空の案内にはせず，数えられる箱が無いので欄は出ない．
