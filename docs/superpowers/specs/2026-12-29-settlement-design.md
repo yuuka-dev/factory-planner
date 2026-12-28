@@ -185,3 +185,74 @@
 
 - 型・項目の細かい名前，XAML の寸法，区分の並び順．
 - 需要 1 つに施設が 1 つしか無いときに，選ぶ欄を出すかどうか．
+
+---
+
+# 3 段目: 農場と作物（#11）— データの形（先に決める分）
+
+書き出し直しを 1 回で済ませるため，データの形と MOD の読み取りだけ，1 段目と一緒に作る．計算と画面は，3 段目で設計する．
+
+## ゲームの持ち方（公開メンバーから分かったこと）
+
+- **作物**は，とれる製品・育つ日数・水の消費・肥沃度の消費を持つ．農場ごとの値（収量・水・肥沃度）は，ゲームのメソッドが農場の倍率を掛けて返す．
+- **農場**は，収量の倍率・消費の倍率・肥沃度が自然に戻る速さ・温室かどうか・水やりと肥料に対応しているかを持つ．
+- **肥料**は製品の属性で，1 個で上がる肥沃度と，上げられる上限を持つ．
+- **畜産**は，飼える数・1 匹あたりのえさと水・とれる製品・生まれる数・と畜でとれる量を持つ．
+- 定数: 同じ作物を続けたときの肥沃度の消費の増加，100% を超えたときの戻る速さの倍率，作付けの枠の数．
+- 倍率（難易度と布告）: 収量，水の消費．
+
+肥沃度と収量の式は，公開メンバーからは分からない．MOD は，設置済みの農場についてゲームが出している見積もり（収量・水・肥料）を
+報告のファイル（`export-report.txt`）に書く．これと参考のページの数字で，式を確かめる（3 段目）．
+
+## データの形
+
+`dataset.json` に，項目 `farming` を足す．形式の版は 1 のまま．無いデータは「農場の情報なし」として読める．
+
+```json
+"farming": {
+  "crops": [
+    { "id": "…", "names": { … }, "icon": "…", "mod": "…", "isUnlocked": true,
+      "product": "…", "daysToGrow": 60, "minFertilityPercent": 20, "requiresGreenhouse": false }
+  ],
+  "farms": [
+    { "id": "…", "names": { … }, "icon": "…", "mod": "…", "isUnlocked": true, "workers": 12,
+      "buildCost": [ { "product": "…", "quantity": 40 } ],
+      "isGreenhouse": false, "hasIrrigationAndFertilizer": true,
+      "fertilityReplenishPercentPerDay": 1.0, "yieldMultiplierPercent": 125, "demandsMultiplierPercent": 100,
+      "waterProduct": "…", "rainWaterPerDay": 0.5, "evaporationPerDay": 0.2,
+      "crops": [ { "crop": "…", "yield": 12.5, "waterPerDay": 1.2, "fertilityPercentPerDay": 0.4 } ] }
+  ],
+  "fertilizers": [ { "product": "…", "fertilityPercentPerQuantity": 2.5, "maxFertilityPercent": 140 } ],
+  "animalFarms": [
+    { "id": "…", "names": { … }, "icon": "…", "mod": "…", "isUnlocked": true, "workers": 12,
+      "buildCost": [ … ], "capacity": 500,
+      "food": { "product": "…", "perAnimalPerMonth": 0.03 },
+      "water": { "product": "…", "perAnimalPerMonth": 0.03 },
+      "produced": { "product": "…", "perAnimalPerMonth": 0.02 },
+      "carcass": { "product": "…", "perAnimal": 1.0 },
+      "bornPer100PerMonth": 2.0 }
+  ],
+  "sameCropFertilityPenaltyPercent": 50,
+  "replenishAbove100Percent": 200,
+  "cropSlots": 4,
+  "yieldMultiplierPercent": 100,
+  "waterMultiplierPercent": 100
+}
+```
+
+項目の決まり:
+- 農場と畜産の `id`・`names`・`mod`・`icon`・`isUnlocked`・`workers`・`buildCost` は，建物と同じ形・同じ扱い（`buildCost` は，不明なら書かない）．
+  農場と畜産は，`buildings` には入れない（レシピを持たないため）．
+- `crops[].product` は，何もとれない作物（休ませる枠）では書かない．
+- `animalFarms[].produced` は，無ければ書かない．
+- `sameCropFertilityPenaltyPercent`・`replenishAbove100Percent`・`cropSlots` は，分からなければ書かない．倍率の 2 つは，無ければ 100 として読む．
+- 並びは，どの配列も ID（肥料は製品の ID，農場の中の `crops` は作物の ID）の順（文字コード順）．数は，小数 6 桁までの 10 進の数．
+- 製品（作物の製品・水・肥料・えさ・とれる製品）は，`products` に入れる．
+
+組み立て（書き出し側）で落とすもの．落としたら，報告のファイルに 1 行ずつ残す:
+- ID が空の要素．同じ ID の 2 つ目からあと．
+- 製品が，読んだ製品の一覧に無い作物・肥料．えさ・水・と畜の製品が一覧に無い畜産（`produced` だけが無いときは，`produced` を外して残す）．
+- 育つ日数が 0 以下の作物．飼える数が 0 以下の畜産．
+- 農場の中の `crops` は，作物が `crops` に無い行だけを外す（農場は残す）．`waterProduct` は，一覧に無ければ書かない．
+
+読み込み（Core）: 集落と同じ考え方．`farming` が無ければ null．おかしい要素は，その要素だけ読み飛ばして警告 1 件．

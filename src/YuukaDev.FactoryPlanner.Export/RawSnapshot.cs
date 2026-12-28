@@ -29,6 +29,9 @@ public sealed class RawSnapshot
     /// <summary>集落のデータ．読めなければ null．</summary>
     public RawSettlement? Settlement { get; set; }
 
+    /// <summary>農場・作物・肥料・畜産のデータ．読めなければ null．</summary>
+    public RawFarming? Farming { get; set; }
+
     /// <summary>読み取りで分かったこと（読めなかった項目など）．報告のファイルに 1 行ずつ書く．</summary>
     public List<string> Notes { get; } = new();
 }
