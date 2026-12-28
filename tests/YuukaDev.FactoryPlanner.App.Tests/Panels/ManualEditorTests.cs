@@ -313,13 +313,15 @@ public sealed class ManualEditorTests
         Assert.True(editor.CanAccept);
     }
 
-    // 同じ製品をまとめた行は，丸めない合計を覚える．
+    // 同じ製品をまとめた行は，丸めない合計を覚える（その側のほかの行を変えたときに，この合計で返す）．
     [Fact]
     public void Result_MergedRows_KeepExactSum()
     {
         var editor = Create(Node("買う", inputs: "Sample_Ore:0.00001, Sample_Ore:0.00002"));
 
-        Assert.Equal(0.00003m, Assert.Single(editor.Result()!.Inputs).PerMonth);
+        editor.AddInputCommand.Execute(Choice(editor, "Sample_Fuel"));
+
+        Assert.Equal([("Sample_Ore", 0.00003m), ("Sample_Fuel", 0m)], Items(editor.Result()!.Inputs));
     }
 
     // 何も触らずに決定した結果を当てても，計画は変わらない．
@@ -333,6 +335,71 @@ public sealed class ManualEditorTests
         var updated = PlanEdits.UpdateManualNode(plan, id, result.Title, result.Inputs, result.Outputs);
 
         Assert.Same(plan, updated);
+    }
+
+    // 同じ製品の行が 2 つある箱（手で書いた計画ファイル）でも，何も触らずに決定した結果を当てると，計画は変わらない
+    // （窓では 1 行にまとめて見せるが，返すのは箱にあった行のまま）．
+    [Fact]
+    public void Result_Untouched_WithDuplicateRows_LeavesPlanUnchanged()
+    {
+        var (plan, id) = Plans.Manual(Plan.Empty, "買う",
+            outputs: "Sample_Water:1, Sample_Water:2", inputs: "Sample_Ore:10, Sample_Fuel:3, Sample_Ore:5");
+        var editor = Create((ManualNode)plan.FindNode(id)!);
+        Assert.Equal([("Sample_Ore", "15"), ("Sample_Fuel", "3")], Amounts(editor.Inputs));
+
+        var result = editor.Result()!;
+
+        Assert.Equal([("Sample_Ore", 10m), ("Sample_Fuel", 3m), ("Sample_Ore", 5m)], Items(result.Inputs));
+        Assert.Equal([("Sample_Water", 1m), ("Sample_Water", 2m)], Items(result.Outputs));
+        Assert.Same(plan, PlanEdits.UpdateManualNode(plan, id, result.Title, result.Inputs, result.Outputs));
+    }
+
+    // まとめた行に触ったら，その側は窓の行のとおりになる（1 行にまとまる）．触っていない側は，箱にあった行のまま．
+    [Fact]
+    public void Result_EditedSide_UsesTheRows_OtherSideKeepsItsItems()
+    {
+        var editor = Create(Node("買う",
+            inputs: "Sample_Ore:10, Sample_Fuel:3, Sample_Ore:5", outputs: "Sample_Water:1, Sample_Water:2"));
+
+        editor.Inputs[1].AmountText = "4";
+
+        var result = editor.Result()!;
+        Assert.Equal([("Sample_Ore", 15m), ("Sample_Fuel", 4m)], Items(result.Inputs));
+        Assert.Equal([("Sample_Water", 1m), ("Sample_Water", 2m)], Items(result.Outputs));
+    }
+
+    // 行を消したら，その側は窓の行のとおりになる．
+    [Fact]
+    public void Result_RowRemoved_UsesTheRows()
+    {
+        var editor = Create(Node("買う", inputs: "Sample_Ore:10, Sample_Fuel:3, Sample_Ore:5"));
+
+        editor.RemoveCommand.Execute(editor.Inputs[1]);
+
+        Assert.Equal([("Sample_Ore", 15m)], Items(editor.Result()!.Inputs));
+    }
+
+    // 行を足したら，その側は窓の行のとおりになる（足した行が後ろに付く）．
+    [Fact]
+    public void Result_RowAdded_UsesTheRows()
+    {
+        var editor = Create(Node("買う", inputs: "Sample_Ore:10, Sample_Ore:5"));
+
+        editor.AddInputCommand.Execute(Choice(editor, "Sample_Fuel"));
+
+        Assert.Equal([("Sample_Ore", 15m), ("Sample_Fuel", 0m)], Items(editor.Result()!.Inputs));
+    }
+
+    // 打ち直して元の文字に戻したら，箱にあった行のまま返す．
+    [Fact]
+    public void Result_RetypedSameText_WithDuplicateRows_KeepsItems()
+    {
+        var editor = Create(Node("買う", inputs: "Sample_Ore:10, Sample_Ore:5"));
+
+        editor.Inputs[0].AmountText = "99";
+        editor.Inputs[0].AmountText = "15";
+
+        Assert.Equal([("Sample_Ore", 10m), ("Sample_Ore", 5m)], Items(editor.Result()!.Inputs));
     }
 
     // 題は前後の空白を除き，行の順はそのまま．
@@ -422,6 +489,10 @@ public sealed class ManualEditorTests
     // 行を（製品の ID，量の文字）の並びにする．
     private static (string, string)[] Amounts(IEnumerable<ManualRowViewModel> rows) =>
         rows.Select(row => (row.ProductId, row.AmountText)).ToArray();
+
+    // 結果の行を（製品の ID，量）の並びにする．
+    private static (string, decimal)[] Items(IEnumerable<ManualItem> items) =>
+        items.Select(item => (item.ProductId, item.PerMonth)).ToArray();
 
     // 上がった PropertyChanged の名前を覚える．
     private static List<string?> Watch(ManualEditorViewModel editor)

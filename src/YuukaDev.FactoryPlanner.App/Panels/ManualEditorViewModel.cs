@@ -52,6 +52,9 @@ internal sealed class ManualRowViewModel : ObservableObject
         }
     }
 
+    /// <summary>欄の文字が，箱から読み込んだときのままか．足した行と，合計が decimal を超えた行は，いつも偽．</summary>
+    public bool IsUntouched => _loaded is { } loaded && loaded.Text == AmountText;
+
     /// <summary>量が決まるか（欄の文字が読み込んだときのままか，読める）．</summary>
     public bool IsValid => TryGetAmount(out _);
 
@@ -72,6 +75,9 @@ internal sealed class ManualRowViewModel : ObservableObject
     }
 }
 
+/// <summary>箱にあった片側の行（<paramref name="Items"/>）と，それを読んで作った窓の行（<paramref name="Rows"/>）．</summary>
+internal sealed record LoadedSide(ImmutableList<ManualItem> Items, ImmutableArray<ManualRowViewModel> Rows);
+
 /// <summary>足せる製品の 1 つ．</summary>
 internal sealed record ProductChoice(string ProductId, string Name, string? IconPath);
 
@@ -86,6 +92,10 @@ internal sealed class ManualEditorViewModel : ObservableObject
     // 箱にあった題．新しい箱には無い．
     private readonly string? _loadedTitle;
 
+    // 箱にあった入口・出口の行と，それを読んで作った窓の行．新しい箱には無い．
+    private readonly LoadedSide? _loadedInputs;
+    private readonly LoadedSide? _loadedOutputs;
+
     private string _title;
     private string _searchText = "";
     private bool _canAccept;
@@ -98,6 +108,8 @@ internal sealed class ManualEditorViewModel : ObservableObject
         _title = _loadedTitle ?? state.Loc["node.manual.defaultTitle"];
         Inputs = Load(node?.Inputs);
         Outputs = Load(node?.Outputs);
+        _loadedInputs = node is null ? null : new LoadedSide(node.Inputs, [.. Inputs]);
+        _loadedOutputs = node is null ? null : new LoadedSide(node.Outputs, [.. Outputs]);
         Inputs.CollectionChanged += (_, _) => UpdateCanAccept();
         Outputs.CollectionChanged += (_, _) => UpdateCanAccept();
         _canAccept = AllValid();
@@ -166,15 +178,27 @@ internal sealed class ManualEditorViewModel : ObservableObject
     /// 題は，箱にあったときのままなら，そのまま返す（開いた計画の中身を，黙って書き換えないため）．変えていれば，前後の空白を除く．
     /// </summary>
     public ManualEdit? Result() =>
-        CanAccept ? new ManualEdit(Title == _loadedTitle ? Title : Title.Trim(), ToItems(Inputs), ToItems(Outputs)) : null;
+        CanAccept
+            ? new ManualEdit(Title == _loadedTitle ? Title : Title.Trim(),
+                ToItems(Inputs, _loadedInputs), ToItems(Outputs, _loadedOutputs))
+            : null;
 
     // 量が決まることを確かめた行を，計画の行にする．
-    private static ImmutableList<ManualItem> ToItems(IEnumerable<ManualRowViewModel> rows) =>
-        rows.Select(row =>
+    private static ImmutableList<ManualItem> ToItems(ObservableCollection<ManualRowViewModel> rows, LoadedSide? loaded)
+    {
+        // その側の行が，読み込んだときと同じ並びで，どの欄も読み込んだときのままなら，箱にあった行をそのまま返す．
+        // 同じ製品の行が 2 つある箱（手で書いた計画ファイル）を，開いて決定しただけで 1 行にまとめてしまわないため．
+        if (loaded is not null && rows.SequenceEqual(loaded.Rows) && rows.All(row => row.IsUntouched))
+        {
+            return loaded.Items;
+        }
+
+        return rows.Select(row =>
         {
             row.TryGetAmount(out var amount);
             return new ManualItem(row.ProductId, amount);
         }).ToImmutableList();
+    }
 
     // 同じ製品の行の量の合計．decimal を超えるときは null（計画ファイルの量に上限は無く，そのまま足すと例外になる）．
     // 量は 0 以上．
