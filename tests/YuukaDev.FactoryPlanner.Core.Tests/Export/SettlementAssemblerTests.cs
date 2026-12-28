@@ -67,16 +67,20 @@ public class SettlementAssemblerTests
     [Fact]
     public void Settlement_NotRead_IsNull() => Assert.Null(Assemble(MakeSnapshot(null)).Dataset.Settlement);
 
-    // 中身が空でも，読めていれば項目を作る
+    // 全部読めずに中身が空なら，項目を作らない（区分やごみの量だけでは，作らない）
     [Fact]
-    public void Settlement_Empty_IsKept()
+    public void Settlement_Empty_IsNull()
     {
-        var (settlement, result) = AssembleSettlement(new RawSettlement());
+        var raw = new RawSettlement { LandfillProductId = "Sample_Trash", LandfillPerPopPerMonth = 0.03m };
+        raw.FoodCategories.Add(new RawFoodCategory { Id = "Sample_Carb" });
+        raw.Needs.Add(new RawPopNeed { Id = "" });
 
-        Assert.Empty(settlement.Needs);
-        Assert.Null(settlement.LandfillProduct);
-        Assert.Null(settlement.LandfillPerPopPerMonth);
-        Assert.Empty(result.Notes);
+        var result = Assemble(MakeSnapshot(raw));
+
+        Assert.Null(result.Dataset.Settlement);
+        Assert.Empty(result.Dataset.Products);
+        Assert.Single(result.Notes);
+        Assert.Null(Assemble(MakeSnapshot(new RawSettlement())).Dataset.Settlement);
     }
 
     // 値と名前は写す．知らない種類は other にする
@@ -414,7 +418,9 @@ public class SettlementAssemblerTests
     [Fact]
     public void Landfill_IsCopied_AndCountsAsProduct()
     {
-        var raw = new RawSettlement { LandfillProductId = "Sample_Trash", LandfillPerPopPerMonth = 0.03m };
+        var raw = BaseSettlement();
+        raw.LandfillProductId = "Sample_Trash";
+        raw.LandfillPerPopPerMonth = 0.03m;
 
         var (settlement, result) = AssembleSettlement(raw);
 
@@ -430,7 +436,9 @@ public class SettlementAssemblerTests
     [InlineData(Power)]
     public void Landfill_UnknownProduct_IsOmitted(string productId)
     {
-        var raw = new RawSettlement { LandfillProductId = productId, LandfillPerPopPerMonth = 0.03m };
+        var raw = BaseSettlement();
+        raw.LandfillProductId = productId;
+        raw.LandfillPerPopPerMonth = 0.03m;
 
         var (settlement, result) = AssembleSettlement(raw);
 
@@ -447,7 +455,8 @@ public class SettlementAssemblerTests
     [InlineData(-1)]
     public void Landfill_NonPositiveAmount_IsOmitted(int? amount)
     {
-        var raw = new RawSettlement { LandfillPerPopPerMonth = amount };
+        var raw = BaseSettlement();
+        raw.LandfillPerPopPerMonth = amount;
 
         Assert.Null(AssembleSettlement(raw).Settlement.LandfillPerPopPerMonth);
     }

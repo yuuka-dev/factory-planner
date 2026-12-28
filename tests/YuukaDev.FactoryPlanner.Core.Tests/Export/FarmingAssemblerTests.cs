@@ -69,39 +69,48 @@ public class FarmingAssemblerTests
     [Fact]
     public void Farming_NotRead_IsNull() => Assert.Null(Assemble(MakeSnapshot(null)).Dataset.Farming);
 
-    // 中身が空でも，読めていれば項目を作る．定数は不明，倍率は 100
+    // 全部読めずに中身が空なら，項目を作らない（定数と倍率だけでは，作らない）
     [Fact]
-    public void Farming_Empty_IsKept()
+    public void Farming_Empty_IsNull()
     {
-        var (farming, result) = AssembleFarming(new RawFarming());
+        var result = Assemble(MakeSnapshot(new RawFarming { CropSlots = 4, YieldMultiplierPercent = 110m }));
 
-        Assert.Empty(farming.Crops);
-        Assert.Null(farming.SameCropFertilityPenaltyPercent);
-        Assert.Null(farming.ReplenishAbove100Percent);
-        Assert.Null(farming.CropSlots);
-        Assert.Equal(100m, farming.YieldMultiplierPercent);
-        Assert.Equal(100m, farming.WaterMultiplierPercent);
+        Assert.Null(result.Dataset.Farming);
         Assert.Empty(result.Notes);
     }
 
-    // 定数と倍率は写す
+    // 定数と倍率は写す．分からない定数は書かず，倍率は 100
     [Fact]
     public void Constants_AreCopied()
     {
-        var (farming, _) = AssembleFarming(new RawFarming
+        var raw = new RawFarming
         {
             SameCropFertilityPenaltyPercent = 50m,
             ReplenishAbove100Percent = 200m,
             CropSlots = 4,
             YieldMultiplierPercent = 110m,
             WaterMultiplierPercent = 90m,
-        });
+        };
+        raw.Crops.Add(Crop());
+
+        var (farming, _) = AssembleFarming(raw);
 
         Assert.Equal(50m, farming.SameCropFertilityPenaltyPercent);
         Assert.Equal(200m, farming.ReplenishAbove100Percent);
         Assert.Equal(4, farming.CropSlots);
         Assert.Equal(110m, farming.YieldMultiplierPercent);
         Assert.Equal(90m, farming.WaterMultiplierPercent);
+
+        var unknown = new RawFarming();
+        unknown.Fertilizers.Add(Fertilizer());
+        var (bare, result) = AssembleFarming(unknown);
+        Assert.Empty(bare.Crops);
+        Assert.Null(bare.SameCropFertilityPenaltyPercent);
+        Assert.Null(bare.ReplenishAbove100Percent);
+        Assert.Null(bare.CropSlots);
+        Assert.Equal(100m, bare.YieldMultiplierPercent);
+        Assert.Equal(100m, bare.WaterMultiplierPercent);
+        Assert.Empty(result.Notes);
     }
 
     // 作物の値と名前は写し，ID の順にする．製品の無い作物（休ませる枠）も残す
@@ -147,9 +156,9 @@ public class FarmingAssemblerTests
         var raw = new RawFarming();
         raw.Crops.Add(Crop(productId: productId, days: days));
 
-        var (farming, result) = AssembleFarming(raw);
+        var result = Assemble(MakeSnapshot(raw));
 
-        Assert.Empty(farming.Crops);
+        Assert.Null(result.Dataset.Farming);
         Assert.Contains("Sample_GrainCrop", Assert.Single(result.Notes));
         Assert.Empty(result.Dataset.Products);
     }
@@ -164,12 +173,9 @@ public class FarmingAssemblerTests
         raw.Fertilizers.Add(Fertilizer(productId: ""));
         raw.AnimalFarms.Add(AnimalFarm(id: ""));
 
-        var (farming, result) = AssembleFarming(raw);
+        var result = Assemble(MakeSnapshot(raw));
 
-        Assert.Empty(farming.Crops);
-        Assert.Empty(farming.Farms);
-        Assert.Empty(farming.Fertilizers);
-        Assert.Empty(farming.AnimalFarms);
+        Assert.Null(result.Dataset.Farming);
         Assert.Equal(4, result.Notes.Count);
         Assert.Empty(result.Dataset.Products);
     }
@@ -417,9 +423,9 @@ public class FarmingAssemblerTests
         var raw = new RawFarming();
         raw.AnimalFarms.Add(coop);
 
-        var (farming, result) = AssembleFarming(raw);
+        var result = Assemble(MakeSnapshot(raw));
 
-        Assert.Empty(farming.AnimalFarms);
+        Assert.Null(result.Dataset.Farming);
         Assert.Contains("Sample_Coop", Assert.Single(result.Notes));
         Assert.Empty(result.Dataset.Products);
     }

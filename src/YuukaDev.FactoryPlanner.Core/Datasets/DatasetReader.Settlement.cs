@@ -295,12 +295,12 @@ public static partial class DatasetReader
             var unityIncreases = ImmutableArray.CreateBuilder<UnityIncrease>();
             foreach (var row in ReadArray(house, DatasetFields.UnityIncreases))
             {
+                // 挙げた需要の 1 つでも使えなければ，行ごと外す（需要だけを外すと，条件がゆるくなる．書く側と同じ）
                 var listed = ReadArray(row, DatasetFields.Needs).Select(AsString).ToList();
                 var needs = listed.OfType<string>().Where(needIds.Contains).ToImmutableArray();
-                if (!needs.IsEmpty && ReadAmount(row, DatasetFields.Percent) is { } percent)
+                if (!needs.IsEmpty && needs.Length == listed.Count && ReadAmount(row, DatasetFields.Percent) is { } percent)
                 {
                     unityIncreases.Add(new UnityIncrease(needs, percent));
-                    isDropped |= needs.Length < listed.Count;
                 }
                 else
                 {
