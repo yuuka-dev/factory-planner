@@ -1,3 +1,4 @@
+using YuukaDev.FactoryPlanner.Core.Chains;
 using YuukaDev.FactoryPlanner.Core.Settlements;
 
 namespace YuukaDev.FactoryPlanner.Core.Tests;
@@ -317,5 +318,56 @@ public class PlanEditsTests
         Assert.Equal(Town(100), PlanEdits.SetCount(plan, "n1", 5).Settlement);
         Assert.Equal(Town(100), PlanEdits.MoveNodes(plan, new Dictionary<string, (double, double)> { ["n1"] = (1, 2) }).Settlement);
         Assert.Equal(Town(100), PlanEdits.RemoveLinks(plan, plan.Links).Settlement);
+    }
+
+    private static ChainInput Line(int amount) =>
+        ChainInput.Empty with { Targets = [new ChainTarget("Cap", amount)] };
+
+    // 自動で組む入力を変える．箱と線と集落の入力は変わらず，元の計画もそのまま
+    [Fact]
+    public void SetChain_ReplacesInputOnly()
+    {
+        var plan = PlanEdits.SetSettlement(Chain(), Town(100));
+
+        var changed = PlanEdits.SetChain(plan, Line(5));
+
+        Assert.Equal(Line(5), changed.Chain);
+        Assert.Same(plan.Nodes, changed.Nodes);
+        Assert.Same(plan.Links, changed.Links);
+        Assert.Equal(Town(100), changed.Settlement);
+        Assert.Equal(ChainInput.Empty, plan.Chain);
+        Assert.Equal(Line(5), PlanEdits.SetSettlement(changed, Town(200)).Chain);
+    }
+
+    // 同じ内容なら，同じ計画を返す．変えたら，元に戻すの対象になる
+    [Fact]
+    public void SetChain_SameContent_ReturnsSameInstance_AndCanBeUndone()
+    {
+        var plan = PlanEdits.SetChain(Chain(), Line(5));
+        Assert.Same(plan, PlanEdits.SetChain(plan, Line(5)));
+        Assert.Same(Plan.Empty, PlanEdits.SetChain(Plan.Empty, ChainInput.Empty));
+
+        var history = new PlanHistory(Plan.Empty);
+        history.Apply(PlanEdits.SetChain(history.Current, Line(5)));
+        Assert.True(history.IsDirty);
+        Assert.True(history.Undo());
+        Assert.Equal(ChainInput.Empty, history.Current.Chain);
+        Assert.True(history.Redo());
+        Assert.Equal(Line(5), history.Current.Chain);
+    }
+
+    // ほかの編集で，自動で組む入力は消えない
+    [Fact]
+    public void OtherEdits_KeepChain()
+    {
+        var plan = PlanEdits.SetChain(Chain(), Line(5));
+        var (withManual, id) = PlanEdits.AddManualNode(plan, "T", [new ManualItem("P", 1)], [], 0, 0);
+
+        Assert.Equal(Line(5), PlanEdits.RemoveNodes(plan, ["n1"]).Chain);
+        Assert.Equal(Line(5), PlanEdits.UpdateManualNode(withManual, id, "U", [], []).Chain);
+        Assert.Equal(Line(5), PlanEdits.SetCount(plan, "n1", 5).Chain);
+        Assert.Equal(Line(5), PlanEdits.MoveNodes(plan, new Dictionary<string, (double, double)> { ["n1"] = (1, 2) }).Chain);
+        Assert.Equal(Line(5), PlanEdits.RemoveLinks(plan, plan.Links).Chain);
+        Assert.Equal(Line(5), withManual.Chain);
     }
 }

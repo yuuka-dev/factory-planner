@@ -1,3 +1,4 @@
+using YuukaDev.FactoryPlanner.Core.Chains;
 using YuukaDev.FactoryPlanner.Core.Settlements;
 
 namespace YuukaDev.FactoryPlanner.Core.Tests;
@@ -528,5 +529,100 @@ public class PlanFileTests
         Assert.Equal("WaterPost", Assert.Single(town.ModuleByNeed).Value);
         Assert.Equal("Clinic", town.HospitalId);
         Assert.Equal("Salve", town.MedicalProductId);
+    }
+
+    private static ChainInput ReadChain(string chain) =>
+        PlanFile.Deserialize($$"""{ "formatVersion": 1, "chain": {{chain}} }""").Plan.Chain;
+
+    private static string Write(ChainInput input) =>
+        PlanFile.Serialize(new PlanDocument(Plan.Empty with { Chain = input }, null, PlanView.Default));
+
+    // 自動で組む入力は往復で変わらない．目標の並びと，データに無い ID もそのまま残る
+    [Fact]
+    public void Chain_RoundTrips()
+    {
+        var input = new ChainInput(
+            [new ChainTarget("Zeta", new Rational(5, 2)), new ChainTarget("Gone", 120), new ChainTarget("Zeta", 1)],
+            ChainInput.Empty.Choices.Add("Sheet", new ProcessKey("Gone_Building", "Gone_Recipe"))
+                .Add(ChainProducts.Electricity, new ProcessKey("Plant", "Burn")));
+
+        var json = Write(input);
+        var again = PlanFile.Deserialize(json);
+
+        Assert.Equal(input, again.Plan.Chain);
+        Assert.Equal(json, PlanFile.Serialize(again));
+    }
+
+    // 項目の名前と形
+    [Fact]
+    public void Chain_Json_UsesTheFixedNames()
+    {
+        var json = Write(new ChainInput([new ChainTarget("Cap", 120)],
+            ChainInput.Empty.Choices.Add("Sheet", new ProcessKey("Roller", "Roll"))));
+
+        using var parsed = JsonDocument.Parse(json);
+        var chain = parsed.RootElement.GetProperty("chain");
+        Assert.Equal(["targets", "choices"], chain.EnumerateObject().Select(property => property.Name));
+        var target = Assert.Single(chain.GetProperty("targets").EnumerateArray());
+        Assert.Equal("Cap", target.GetProperty("product").GetString());
+        Assert.Equal("120", target.GetProperty("perMonth").GetRawText());
+        var choice = chain.GetProperty("choices").GetProperty("Sheet");
+        Assert.Equal("Roller", choice.GetProperty("building").GetString());
+        Assert.Equal("Roll", choice.GetProperty("recipe").GetString());
+    }
+
+    // 入力が空なら項目を書かず，項目の無いファイルは空として読む
+    [Fact]
+    public void Chain_EmptyIsNotWritten_AndMissingIsEmpty()
+    {
+        var json = Write(ChainInput.Empty);
+
+        using var parsed = JsonDocument.Parse(json);
+        Assert.False(parsed.RootElement.TryGetProperty("chain", out _));
+        Assert.Equal(ChainInput.Empty, PlanFile.Deserialize(json).Plan.Chain);
+        Assert.Equal(ChainInput.Empty, PlanFile.Deserialize(SpecExample).Plan.Chain);
+    }
+
+    // 10 進で書き切れない量は小数 6 桁に丸める（0 にはしない）．大きすぎる量でも保存できる
+    [Fact]
+    public void Chain_InexactAmounts_AreRounded()
+    {
+        var input = new ChainInput(
+            [new ChainTarget("A", new Rational(2, 3)), new ChainTarget("B", new Rational(1, 30_000_000)),
+             new ChainTarget("C", new Rational(BigInteger.Pow(10, 40), 3)),
+             new ChainTarget("D", new Rational(BigInteger.Pow(10, 25), 3))],
+            ChainInput.Empty.Choices);
+
+        var again = PlanFile.Deserialize(Write(input)).Plan.Chain;
+
+        Assert.Equal(
+            [Rational.FromDecimal(0.666667m), Rational.FromDecimal(0.000001m), Rational.FromDecimal(decimal.MaxValue)],
+            again.Targets.Take(3).Select(target => target.PerMonth));
+        Assert.Equal(Rational.FromDecimal(3_333_333_333_333_333_333_333_333.3333m), again.Targets[3].PerMonth);    // 入る桁数まで
+    }
+
+    // おかしい項目は空にして読む（ファイル全体は開ける）
+    [Theory]
+    [InlineData("null")]
+    [InlineData("5")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{ "targets": "Cap", "choices": [ "a" ] }""")]
+    [InlineData("""{ "targets": [ 1, null, {}, { "product": "" , "perMonth": 1 }, { "product": 5, "perMonth": 1 } ] }""")]
+    [InlineData("""{ "targets": [ { "product": "Cap" }, { "product": "Cap", "perMonth": "1" }, { "product": "Cap", "perMonth": 0 }, { "product": "Cap", "perMonth": -2 }, { "product": "Cap", "perMonth": 1e400 } ] }""")]
+    [InlineData("""{ "choices": { "a": 1, "b": {}, "c": { "building": "B" }, "d": { "recipe": "R" }, "e": { "building": 1, "recipe": "R" }, "f": { "building": "B", "recipe": "" }, "": { "building": "B", "recipe": "R" } } }""")]
+    public void Chain_BadValues_AreSkipped(string chain) => Assert.Equal(ChainInput.Empty, ReadChain(chain));
+
+    // おかしい要素があっても，ほかは読める
+    [Fact]
+    public void Chain_BadValues_DoNotAffectOthers()
+    {
+        var chain = ReadChain("""
+            { "targets": [ 1, { "product": "Cap", "perMonth": 2.5, "future": 1 } ],
+              "choices": { "Bad": null, "Sheet": { "building": "Roller", "recipe": "Roll", "future": 1 } }, "future": 1 }
+            """);
+
+        Assert.Equal([new ChainTarget("Cap", new Rational(5, 2))], chain.Targets);
+        Assert.Equal(new ProcessKey("Roller", "Roll"), Assert.Single(chain.Choices).Value);
     }
 }

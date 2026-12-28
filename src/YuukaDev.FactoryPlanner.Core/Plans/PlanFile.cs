@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using YuukaDev.FactoryPlanner.Core.Chains;
+using YuukaDev.FactoryPlanner.Core.Numerics;
 using YuukaDev.FactoryPlanner.Core.Settlements;
 
 namespace YuukaDev.FactoryPlanner.Core.Plans;
@@ -19,7 +21,7 @@ public sealed record PlanView(double X, double Y, double Zoom)
 }
 
 /// <summary>計画ファイル 1 つの中身．元に戻す・やり直しの対象は <c>Plan</c> だけ．</summary>
-/// <param name="Plan">箱と線と，集落の入力．</param>
+/// <param name="Plan">箱と線と，集落の入力と，自動で組む入力．</param>
 /// <param name="DatasetGameName">計画を組んだデータのゲーム名．無ければ null．</param>
 /// <param name="View">画面の見え方．</param>
 public sealed record PlanDocument(Plan Plan, string? DatasetGameName, PlanView View);
@@ -28,6 +30,7 @@ public sealed record PlanDocument(Plan Plan, string? DatasetGameName, PlanView V
 /// 計画ファイル（<c>.fplan</c>）の読み書き．
 /// 開いた計画の中身は，黙って消さない・書き換えない．中身がおかしいファイルは，直して開かずに <see cref="PlanFileException"/> にする．
 /// ただし集落の入力（<c>settlement</c>）のおかしい値は，その項目だけを既定（0 か空）にして開く．
+/// 自動で組む入力（<c>chain</c>）のおかしい要素は，その要素だけを読み飛ばす．
 /// </summary>
 public static class PlanFile
 {
@@ -180,6 +183,11 @@ public static class PlanFile
             WriteSettlement(writer, document.Plan.Settlement);
         }
 
+        if (!document.Plan.Chain.IsEmpty)
+        {
+            WriteChain(writer, document.Plan.Chain);
+        }
+
         writer.WriteStartObject("view");
         writer.WriteNumber("x", FiniteOr(document.View.X, 0));
         writer.WriteNumber("y", FiniteOr(document.View.Y, 0));
@@ -213,6 +221,33 @@ public static class PlanFile
 
         WriteOptional(writer, "hospital", input.HospitalId);
         WriteOptional(writer, "medicalProduct", input.MedicalProductId);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteChain(Utf8JsonWriter writer, ChainInput input)
+    {
+        writer.WriteStartObject("chain");
+        writer.WriteStartArray("targets");
+        foreach (var target in input.Targets)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("product", target.ProductId);
+            writer.WriteNumber("perMonth", ChainToPlan.ToDecimal(target.PerMonth));
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+
+        writer.WriteStartObject("choices");
+        foreach (var (product, process) in input.Choices)
+        {
+            writer.WriteStartObject(product);
+            writer.WriteString("building", process.BuildingId);
+            writer.WriteString("recipe", process.RecipeId);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndObject();
         writer.WriteEndObject();
     }
 
@@ -346,7 +381,44 @@ public static class PlanFile
         return new Plan(nodes.ToImmutable(), ReadArray(root, "links").Select(ReadLink).Distinct().ToImmutableList())
         {
             Settlement = ReadSettlement(root),
+            Chain = ReadChain(root),
         };
+    }
+
+    // 自動で組む入力．項目が無ければ空．おかしい目標と選択は，その要素だけを読み飛ばす
+    private static ChainInput ReadChain(JsonElement root)
+    {
+        // chain が無いか，オブジェクトでなければ，中の項目も「無い」になる
+        TryGet(root, "chain", out var chain);
+
+        var targets = ChainInput.Empty.Targets.ToBuilder();
+        if (TryGet(chain, "targets", out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var element in list.EnumerateArray())
+            {
+                if (ReadOptionalId(element, "product") is { } product
+                    && TryGet(element, "perMonth", out var value) && value.ValueKind == JsonValueKind.Number
+                    && value.TryGetDecimal(out var perMonth) && perMonth > 0)
+                {
+                    targets.Add(new ChainTarget(product, Rational.FromDecimal(perMonth)));
+                }
+            }
+        }
+
+        var choices = ChainInput.Empty.Choices.ToBuilder();
+        if (TryGet(chain, "choices", out var byProduct) && byProduct.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in byProduct.EnumerateObject())
+            {
+                if (property.Name.Length > 0 && ReadOptionalId(property.Value, "building") is { } building
+                    && ReadOptionalId(property.Value, "recipe") is { } recipe)
+                {
+                    choices[property.Name] = new ProcessKey(building, recipe);
+                }
+            }
+        }
+
+        return new ChainInput(targets.ToImmutable(), choices.ToImmutable());
     }
 
     // 集落の入力．項目が無ければ空．おかしい値は，その項目だけを既定にする（ファイル全体は失敗にしない）

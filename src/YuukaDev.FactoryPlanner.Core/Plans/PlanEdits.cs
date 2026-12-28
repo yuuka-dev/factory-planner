@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
+using YuukaDev.FactoryPlanner.Core.Chains;
 using YuukaDev.FactoryPlanner.Core.Settlements;
 
 namespace YuukaDev.FactoryPlanner.Core.Plans;
@@ -130,6 +131,10 @@ public static class PlanEdits
     /// <summary>集落の入力を入れ替える．</summary>
     public static Plan SetSettlement(Plan plan, SettlementInput input) =>
         plan.Settlement.Equals(input) ? plan : plan with { Settlement = input };
+
+    /// <summary>自動で組む入力を入れ替える．</summary>
+    public static Plan SetChain(Plan plan, ChainInput input) =>
+        plan.Chain.Equals(input) ? plan : plan with { Chain = input };
 
     /// <summary>
     /// この線を足せるか．両方の箱があり，別の箱で，同じ製品で，同じ線がまだ無いときに真．
