@@ -589,6 +589,39 @@ public sealed class MainWindowTests
         });
     }
 
+    // Windows の終了の前に聞かれる「未保存か」．変更が無ければ偽，箱を足したら真．
+    [Fact]
+    public void HasUnsavedChanges_FollowsThePlan()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            Assert.False(window.HasUnsavedChanges());
+
+            AddBox(fixture.ViewModel);
+
+            Assert.True(window.HasUnsavedChanges());
+            Assert.Empty(fixture.Dialogs.ConfirmSaveCalls);
+        });
+    }
+
+    // 打ちかけの台数だけでも，確定して「未保存」と答える（打った値を黙って失わない）．
+    [Fact]
+    public void HasUnsavedChanges_CommitsTheTypedCount()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TypeCount(fixture, "5");
+
+            Assert.True(window.HasUnsavedChanges());
+
+            Assert.Equal(5, Count(fixture));
+        });
+    }
+
     // Ctrl+S・Ctrl+O・Ctrl+N の前に，打ちかけの台数を確定する（古い台数で保存しない）．
     [Theory]
     [InlineData(Key.S)]

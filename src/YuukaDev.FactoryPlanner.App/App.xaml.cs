@@ -30,6 +30,19 @@ public partial class App : Application
         }
     }
 
+    /// <summary>
+    /// Windows の終了・再起動・サインアウト．未保存の計画があれば，窓は出さずに終了を止める
+    /// （終了の中では，窓を閉じる側の「取消」が効かないため．Windows が，このアプリが終了を妨げていると出し，戻って保存できる）．
+    /// </summary>
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        if (MainWindow is MainWindow window && window.HasUnsavedChanges())
+        {
+            e.Cancel = true;
+        }
+    }
+
     // 部品を組み立てて，窓を出す
     private void Start(string? fileToOpen)
     {

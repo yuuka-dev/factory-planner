@@ -56,6 +56,13 @@ public partial class MainWindow : Window
         return new WindowPlacement(left, top, width, height, WindowState == WindowState.Maximized);
     }
 
+    /// <summary>打ちかけの台数を確定してから，計画に未保存の変更があるかを返す（Windows の終了の前に聞く）．</summary>
+    internal bool HasUnsavedChanges()
+    {
+        CommitTypedCount();
+        return _viewModel.State.History.IsDirty;
+    }
+
     /// <inheritdoc />
     protected override void OnActivated(EventArgs e)
     {
@@ -97,9 +104,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        // 打ちかけの台数を確定してから，未保存かを見る．
-        // 別のアプリへ移ったあとはキーボードのフォーカスが無いので，窓の中のフォーカス（移る前のもの）で見る
-        TextBoxCommit.CommitPending(FocusManager.GetFocusedElement(this) as TextBox);
+        // 打ちかけの台数を確定してから，未保存かを見る
+        CommitTypedCount();
         if (!_viewModel.CanClose())
         {
             e.Cancel = true;
@@ -108,6 +114,11 @@ public partial class MainWindow : Window
 
         _viewModel.SaveSettings(CurrentPlacement());
     }
+
+    // 打ちかけの台数を確定する．別のアプリへ移ったあとはキーボードのフォーカスが無いので，
+    // 窓の中のフォーカス（移る前のもの）で見る
+    private void CommitTypedCount() =>
+        TextBoxCommit.CommitPending(FocusManager.GetFocusedElement(this) as TextBox);
 
     // 押した所が，この窓の見た目の木の中で，欄・編集面・メニューの外か（編集面の中は編集面が，メニューは欄の側が受け持つ．
     // ポップアップと欄の右クリックのメニューは，見た目の木が窓につながらない）
