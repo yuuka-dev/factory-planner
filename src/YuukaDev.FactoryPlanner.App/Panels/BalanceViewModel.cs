@@ -71,6 +71,7 @@ internal sealed class BalanceViewModel : ObservableObject
     {
         _state = state;
         Groups = BuildGroups();
+        BuildCostRows = MakeBuildCostRows();
         state.Refreshed += _ => Rebuild();
     }
 
@@ -92,6 +93,23 @@ internal sealed class BalanceViewModel : ObservableObject
     /// <summary>発電する電力の合計．</summary>
     public string PowerGenerated => Kilowatts(_state.Result.Totals.ElectricityGeneratedKw);
 
+    /// <summary>建設コストの行（資材ごとの合計）．並びは，個数の多い順 → 名前の順．</summary>
+    public ImmutableArray<BuildCostView> BuildCostRows { get; private set; }
+
+    /// <summary>建設コストの欄を出すか（行か，コストが不明な機械があるとき）．</summary>
+    public bool HasBuildCost => !BuildCostRows.IsEmpty || HasUnknownCost;
+
+    /// <summary>コストが不明な機械があるか．</summary>
+    public bool HasUnknownCost => _state.Result.BuildCost.UnknownMachines > 0;
+
+    /// <summary>コストが不明な台数の注記．不明な機械が無ければ空．</summary>
+    public string UnknownCostNote => HasUnknownCost
+        ? _state.Loc.Format("right.buildcost.unknown", _state.Result.BuildCost.UnknownMachines)
+        : "";
+
+    private ImmutableArray<BuildCostView> MakeBuildCostRows() => DisplayText.BuildCostItems(
+        _state.Result.BuildCost.Rows.Select(row => (row.ProductId, row.Quantity)), _state);
+
     private string Kilowatts(Rational kilowatts) =>
         _state.Loc.Format("right.kw", DisplayText.Amount(kilowatts));
 
@@ -99,12 +117,17 @@ internal sealed class BalanceViewModel : ObservableObject
     private void Rebuild()
     {
         Groups = BuildGroups();
+        BuildCostRows = MakeBuildCostRows();
         Raise(nameof(Groups));
         Raise(nameof(IsEmpty));
         Raise(nameof(Machines));
         Raise(nameof(Workers));
         Raise(nameof(PowerConsumed));
         Raise(nameof(PowerGenerated));
+        Raise(nameof(BuildCostRows));
+        Raise(nameof(HasBuildCost));
+        Raise(nameof(HasUnknownCost));
+        Raise(nameof(UnknownCostNote));
     }
 
     private ImmutableArray<BalanceGroup> BuildGroups()

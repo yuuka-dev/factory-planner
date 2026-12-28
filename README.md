@@ -29,6 +29,7 @@ Target game version: Captain of Industry v0.8.9 (Update 4).
 - **Machine counts**: set the number of machines per node. Each port shows its surplus or shortage.
 - **Suggestions**: click a port to see the recipes that make or use that product, and add a node with the required machine count.
 - **Product and building lists**: the "Products" and "Buildings" tabs on the left show, per product, how many recipes make it and use it, and per building, how many recipes it has. Click a row to narrow the recipe list to that product or building.
+- **Construction cost**: the panel on the right totals the materials needed to build the machines in the plan, and the "Buildings" tab shows the cost per building. This needs data exported by the updated mod.
 - **Manual nodes**: place nodes with a fixed amount, such as "brought in from outside" or "sent elsewhere".
 - **Balance**: the panel on the right shows, for the whole plan, shortages, required imports, surpluses and discarded amounts, plus total machines, workers and electricity.
 - **Saving**: save a plan to a file (`*.fplan`) and open it later. Undo and redo are supported.
@@ -143,6 +144,7 @@ Without the game or any data, click "Try the sample data" in the guide shown aft
 - **台数**: 箱ごとに台数を指定できます．入口・出口ごとに，余りと不足が出ます．
 - **候補**: 丸を押すと，その製品を作るレシピ・使うレシピの候補が出て，必要な台数つきで箱を足せます．
 - **素材と建物の一覧**: 左の欄の「素材」「建物」のタブで，素材ごとの「作るレシピの数・使うレシピの数」と，建物ごとのレシピの数を見られます．行を押すと，その素材を作る・使うレシピ（その建物のレシピ）だけに絞れます．
+- **建設コスト**: 右の欄に，計画の機械を建てるのに要る資材の合計が出ます．「建物」のタブには 1 台あたりが出ます．新しい MOD で書き出したデータが要ります．
 - **手入力の箱**: 「外から持ってくる」「ほかへ出す」のように，量を手で決める箱を置けます．
 - **収支**: 右の欄に，計画全体の不足・外から要る量・余る量・捨てる量と，機械の台数・労働者・電力の合計が出ます．
 - **保存**: 計画をファイル（`*.fplan`）に保存して，あとで開けます．元に戻す・やり直しができます．

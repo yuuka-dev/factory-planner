@@ -494,6 +494,83 @@ public class DatasetReaderTests
         Assert.Equal(DatasetError.Broken, exception.Error);
     }
 
+    // 建物 SampleTarget の buildCost だけを変えるデータ．もう 1 つの建物 SampleOther は，いつも正しい
+    private static Dataset ParseWithBuildCost(string buildCostProperty) => DatasetReader.Parse($$"""
+        { "formatVersion": 1, "products": [ { "id": "P" }, { "id": "Q" } ],
+          "buildings": [ { "id": "SampleTarget"{{buildCostProperty}} },
+                         { "id": "SampleOther", "buildCost": [ { "product": "Q", "quantity": 2 } ] } ] }
+        """);
+
+    // buildCost が無ければ不明（古い MOD のデータ）．警告は出さない
+    [Fact]
+    public void Parse_NoBuildCost_IsUnknown()
+    {
+        var dataset = ParseWithBuildCost("");
+
+        Assert.Null(dataset.FindBuilding("SampleTarget")!.BuildCost);
+        Assert.Empty(dataset.Warnings);
+    }
+
+    // 空の配列は「ただで建つ」で，不明とは別
+    [Fact]
+    public void Parse_EmptyBuildCost_IsEmpty()
+    {
+        var dataset = ParseWithBuildCost(""", "buildCost": []""");
+
+        var cost = dataset.FindBuilding("SampleTarget")!.BuildCost;
+        Assert.NotNull(cost);
+        Assert.Empty(cost.Value);
+        Assert.Empty(dataset.Warnings);
+    }
+
+    // 資材は，書いてある順に読む．個数は long の範囲
+    [Fact]
+    public void Parse_BuildCost_ReadsItems()
+    {
+        var dataset = ParseWithBuildCost(
+            """, "buildCost": [ { "product": "Q", "quantity": 3000000000 }, { "product": "P", "quantity": 1, "future": true } ]""");
+
+        var cost = dataset.FindBuilding("SampleTarget")!.BuildCost;
+        Assert.NotNull(cost);
+        Assert.Equal([new BuildCostItem("Q", 3_000_000_000), new BuildCostItem("P", 1)], cost.Value);
+        Assert.Empty(dataset.Warnings);
+    }
+
+    // 1 件でもおかしければ，その建物のコストは丸ごと不明にして，警告を 1 件残す．ほかの建物はそのまま
+    [Theory]
+    [InlineData("""{ "product": "Nope", "quantity": 1 }""")]
+    [InlineData("""{ "product": "Q", "quantity": 0 }""")]
+    [InlineData("""{ "product": "Q", "quantity": -1 }""")]
+    [InlineData("""{ "product": "Q", "quantity": 1.5 }""")]
+    [InlineData("""{ "product": "Q", "quantity": "5" }""")]
+    [InlineData("""{ "product": "Q", "quantity": null }""")]
+    [InlineData("""{ "product": "Q", "quantity": 9223372036854775808 }""")]
+    [InlineData("""{ "product": "Q" }""")]
+    [InlineData("""{ "quantity": 1 }""")]
+    [InlineData("""{ "product": "", "quantity": 1 }""")]
+    [InlineData("""{ "product": 5, "quantity": 1 }""")]
+    [InlineData("""{ "product": "P", "quantity": 1 }""")]     // 1 件目と同じ製品
+    [InlineData("1")]
+    public void Parse_BadBuildCostItem_MakesTheWholeCostUnknown(string item) =>
+        AssertBuildCostIsDropped($$""", "buildCost": [ { "product": "P", "quantity": 40 }, {{item}} ]""");
+
+    // 配列でない値も，不明にして警告する
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("5")]
+    [InlineData("\"none\"")]
+    [InlineData("null")]
+    public void Parse_BuildCostNotArray_IsUnknown(string value) => AssertBuildCostIsDropped($$""", "buildCost": {{value}}""");
+
+    private static void AssertBuildCostIsDropped(string buildCostProperty)
+    {
+        var dataset = ParseWithBuildCost(buildCostProperty);
+
+        Assert.Null(dataset.FindBuilding("SampleTarget")!.BuildCost);
+        Assert.Contains("SampleTarget", Assert.Single(dataset.Warnings));
+        Assert.Equal([new BuildCostItem("Q", 2)], dataset.FindBuilding("SampleOther")!.BuildCost!.Value);
+    }
+
     // 「:」を含む名前は返さない（代替データストリームの書き方は，ファイルがあると見なされる）
     [Fact]
     public void ResolveIconPath_RejectsColonEvenIfTheFileExists()

@@ -63,7 +63,20 @@ public static class DatasetJsonWriter
         json.Property(DatasetFields.Icon, building.Icon);
         json.Property(DatasetFields.IsUnlocked, building.IsUnlocked);
         json.Property(DatasetFields.Workers, building.Workers);
+        if (building.BuildCost is { } buildCost)
+        {
+            WriteArray(json, DatasetFields.BuildCost, buildCost, WriteBuildCostItem);
+        }
+
         WriteArray(json, DatasetFields.Recipes, building.Recipes, WriteRecipe);
+        json.EndObject();
+    }
+
+    private static void WriteBuildCostItem(JsonText json, BuildCostItemDto item)
+    {
+        json.BeginObject();
+        json.Property(DatasetFields.Product, item.Product);
+        json.Property(DatasetFields.Quantity, item.Quantity);
         json.EndObject();
     }
 

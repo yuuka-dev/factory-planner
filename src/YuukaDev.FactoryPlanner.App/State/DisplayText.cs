@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using YuukaDev.FactoryPlanner.Core.Calculation;
 using YuukaDev.FactoryPlanner.Core.Datasets;
 using YuukaDev.FactoryPlanner.Core.Numerics;
@@ -71,6 +72,25 @@ internal static class DisplayText
         return items;
     }
 
+    /// <summary>
+    /// 建設の資材を，画面に出す形にする．並びは，個数の多い順 → いまの言語の名前の順（名前も同じなら ID の順）．
+    /// データに無い製品は，名前の代わりに ID を出す．
+    /// </summary>
+    public static ImmutableArray<BuildCostView> BuildCostItems(IEnumerable<(string ProductId, long Quantity)> items,
+        PlannerState state)
+    {
+        var names = StringComparer.Create(CultureInfo.GetCultureInfo(state.Loc.DataLanguage), ignoreCase: true);
+        return
+        [
+            .. items.Select(item => (item.ProductId, item.Quantity, Name: state.ProductName(item.ProductId)))
+                .OrderByDescending(item => item.Quantity)
+                .ThenBy(item => item.Name, names)
+                .ThenBy(item => item.ProductId, StringComparer.Ordinal)
+                .Select(item => new BuildCostView(item.ProductId, item.Name, state.ProductIconPath(item.ProductId),
+                    item.Quantity.ToString("#,0", CultureInfo.InvariantCulture))),
+        ];
+    }
+
     private static bool Generates(Recipe recipe) => recipe.GeneratedKw is { Sign: > 0 };
 
     // 片側の製品の名前（同じ製品は 1 つ．並びはレシピの順）．
@@ -87,3 +107,10 @@ internal static class DisplayText
 /// <param name="IconPath">絵のファイルの場所．無ければ null．</param>
 /// <param name="AmountText">1 台・月あたりの量の文字．</param>
 internal sealed record RecipeItemView(string Name, string? IconPath, string AmountText);
+
+/// <summary>建設の資材の 1 つ．</summary>
+/// <param name="ProductId">製品の ID．</param>
+/// <param name="Name">製品の名前．</param>
+/// <param name="IconPath">絵のファイルの場所．無ければ null．</param>
+/// <param name="QuantityText">個数の文字（3 桁ごとに区切る）．</param>
+internal sealed record BuildCostView(string ProductId, string Name, string? IconPath, string QuantityText);

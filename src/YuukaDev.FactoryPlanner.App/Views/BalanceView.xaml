@@ -11,6 +11,8 @@
                 <ResourceDictionary Source="/FactoryPlanner;component/Themes/Controls.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
             <Style x:Key="Figure" TargetType="TextBlock">
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
@@ -40,6 +42,17 @@
                     <TextBlock Grid.Column="2" Text="{Binding Value}" Style="{StaticResource Figure}"
                                Foreground="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                 </Grid>
+            </DataTemplate>
+
+            <!-- 建設コストの行: 絵・名前・個数 -->
+            <DataTemplate x:Key="BuildCostLine">
+                <DockPanel Height="25">
+                    <ContentControl DockPanel.Dock="Left" Style="{StaticResource IconBox}" Content="{Binding IconPath}"
+                                    Width="20" Height="20" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding QuantityText}" Style="{StaticResource Figure}" />
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Margin="6,0,0,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </DockPanel>
             </DataTemplate>
 
             <!-- 収支の欄: 見出しと行 -->
@@ -124,6 +137,17 @@
                     </DockPanel>
                 </StackPanel>
             </Border>
+
+            <!-- 建設コスト．行も，コストが不明な機械も無ければ，欄ごと出さない -->
+            <StackPanel x:Name="BuildCostSection" Visibility="{Binding HasBuildCost, Converter={StaticResource BoolToVisibility}}">
+                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,10,0,3" Padding="0,0,0,2">
+                    <TextBlock Text="{l:Text right.buildcost}" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding BuildCostRows}" ItemTemplate="{StaticResource BuildCostLine}" Focusable="False" />
+                <TextBlock Text="{Binding UnknownCostNote}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"
+                           Foreground="{StaticResource MutedBrush}"
+                           Visibility="{Binding HasUnknownCost, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

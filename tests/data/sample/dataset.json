@@ -23,7 +23,7 @@
     { "id": "Sample_Lump", "names": { "ja-JP": "見本のかたまり" }, "kind": "countable", "mod": "sample-extra", "icon": null }
   ],
   "buildings": [
-    { "id": "SampleSmelter", "names": { "ja-JP": "見本の炉", "en-US": "Sample smelter" }, "mod": "sample-base", "icon": "SampleSmelter.png", "isUnlocked": true, "workers": 6,
+    { "id": "SampleSmelter", "names": { "ja-JP": "見本の炉", "en-US": "Sample smelter" }, "mod": "sample-base", "icon": "SampleSmelter.png", "isUnlocked": true, "workers": 6, "buildCost": [ { "product": "Sample_Plate", "quantity": 40 }, { "product": "Sample_Part", "quantity": 10 } ],
       "recipes": [
         { "id": "SampleSmeltOre", "isUnlocked": true, "durationTicks": 300, "destroyReason": "General", "electricityKw": 0, "generatedKw": 0,
           "inputs": [ { "product": "Sample_Ore", "quantity": 12 }, { "product": "Sample_Fuel", "quantity": 3 } ],
@@ -32,37 +32,37 @@
           "inputs": [ { "product": "Sample_Ore", "quantity": 9 }, { "product": "Sample_Fuel", "quantity": 4 } ],
           "outputs": [ { "product": "Sample_Melt", "quantity": 10 }, { "product": "Sample_Fume", "quantity": 5 } ] }
       ] },
-    { "id": "SampleCaster", "names": { "ja-JP": "見本の鋳型", "en-US": "Sample caster" }, "mod": "sample-base", "icon": "SampleCaster.png", "isUnlocked": true, "workers": 2,
+    { "id": "SampleCaster", "names": { "ja-JP": "見本の鋳型", "en-US": "Sample caster" }, "mod": "sample-base", "icon": "SampleCaster.png", "isUnlocked": true, "workers": 2, "buildCost": [ { "product": "Sample_Plate", "quantity": 20 } ],
       "recipes": [
         { "id": "SampleCastPlate", "isUnlocked": true, "durationTicks": 400, "destroyReason": "General", "electricityKw": 40, "generatedKw": 0,
           "inputs": [ { "product": "Sample_Melt", "quantity": 8 } ],
           "outputs": [ { "product": "Sample_Plate", "quantity": 8 } ] }
       ] },
-    { "id": "SampleBench", "names": { "ja-JP": "見本の作業台", "en-US": "Sample bench" }, "mod": "sample-base", "icon": "SampleBench.png", "isUnlocked": true, "workers": 4,
+    { "id": "SampleBench", "names": { "ja-JP": "見本の作業台", "en-US": "Sample bench" }, "mod": "sample-base", "icon": "SampleBench.png", "isUnlocked": true, "workers": 4, "buildCost": [ { "product": "Sample_Plate", "quantity": 30 }, { "product": "Sample_Part", "quantity": 5 } ],
       "recipes": [
         { "id": "SamplePartFromPlate", "isUnlocked": true, "durationTicks": 700, "destroyReason": "General", "electricityKw": 60, "generatedKw": 0,
           "inputs": [ { "product": "Sample_Plate", "quantity": 5 } ],
           "outputs": [ { "product": "Sample_Part", "quantity": 3 } ] }
       ] },
-    { "id": "SampleVent", "names": { "ja-JP": "見本の排気口", "en-US": "Sample vent" }, "mod": "sample-base", "icon": "SampleVent.png", "isUnlocked": true, "workers": 0,
+    { "id": "SampleVent", "names": { "ja-JP": "見本の排気口", "en-US": "Sample vent" }, "mod": "sample-base", "icon": "SampleVent.png", "isUnlocked": true, "workers": 0, "buildCost": [],
       "recipes": [
         { "id": "SampleVentFume", "isUnlocked": true, "durationTicks": 200, "destroyReason": "DumpedOnTerrain", "electricityKw": 0, "generatedKw": 0,
           "inputs": [ { "product": "Sample_Fume", "quantity": 15 } ],
           "outputs": [ { "product": "Sample_Haze", "quantity": 5 } ] }
       ] },
-    { "id": "SampleBoiler", "names": { "ja-JP": "見本のボイラー", "en-US": "Sample boiler" }, "mod": "sample-base", "icon": "SampleBoiler.png", "isUnlocked": true, "workers": 3,
+    { "id": "SampleBoiler", "names": { "ja-JP": "見本のボイラー", "en-US": "Sample boiler" }, "mod": "sample-base", "icon": "SampleBoiler.png", "isUnlocked": true, "workers": 3, "buildCost": [ { "product": "Sample_Part", "quantity": 25 }, { "product": "Sample_Plate", "quantity": 25 } ],
       "recipes": [
         { "id": "SampleBoil", "isUnlocked": true, "durationTicks": 100, "destroyReason": "General", "electricityKw": 0, "generatedKw": 0,
           "inputs": [ { "product": "Sample_Water", "quantity": 4 }, { "product": "Sample_Fuel", "quantity": 1 } ],
           "outputs": [ { "product": "Sample_Steam", "quantity": 4 } ] }
       ] },
-    { "id": "SampleTurbine", "names": { "ja-JP": "見本のタービン", "en-US": "Sample turbine" }, "mod": "sample-base", "icon": "SampleTurbine.png", "isUnlocked": true, "workers": 1,
+    { "id": "SampleTurbine", "names": { "ja-JP": "見本のタービン", "en-US": "Sample turbine" }, "mod": "sample-base", "icon": "SampleTurbine.png", "isUnlocked": true, "workers": 1, "buildCost": [ { "product": "Sample_Part", "quantity": 60 }, { "product": "Sample_Plate", "quantity": 45 } ],
       "recipes": [
         { "id": "SampleSpin", "isUnlocked": true, "durationTicks": 100, "destroyReason": "General", "electricityKw": 0, "generatedKw": 0,
           "inputs": [ { "product": "Sample_Steam", "quantity": 4 } ],
           "outputs": [ { "product": "Sample_Torque", "quantity": 500, "isRate": true } ] }
       ] },
-    { "id": "SampleDynamo", "names": { "ja-JP": "見本の発電機", "en-US": "Sample dynamo" }, "mod": "sample-base", "icon": "SampleDynamo.png", "isUnlocked": true, "workers": 1,
+    { "id": "SampleDynamo", "names": { "ja-JP": "見本の発電機", "en-US": "Sample dynamo" }, "mod": "sample-base", "icon": "SampleDynamo.png", "isUnlocked": true, "workers": 1, "buildCost": [ { "product": "Sample_Part", "quantity": 35 } ],
       "recipes": [
         { "id": "SampleGenerate", "isUnlocked": true, "durationTicks": 100, "destroyReason": "General", "electricityKw": 0, "generatedKw": 450,
           "inputs": [ { "product": "Sample_Torque", "quantity": 500, "isRate": true } ],
@@ -74,7 +74,7 @@
           "inputs": [ { "product": "Sample_Water", "quantity": 10 }, { "product": "Sample_Ore", "quantity": 2 } ],
           "outputs": [ { "product": "Sample_Gel", "quantity": 6 }, { "product": "Sample_Lump", "quantity": null } ] }
       ] },
-    { "id": "SampleLab", "names": { "ja-JP": "見本の研究棟", "en-US": "Sample lab" }, "mod": "sample-extra", "icon": "SampleLab.png", "isUnlocked": false, "workers": 5,
+    { "id": "SampleLab", "names": { "ja-JP": "見本の研究棟", "en-US": "Sample lab" }, "mod": "sample-extra", "icon": "SampleLab.png", "isUnlocked": false, "workers": 5, "buildCost": [ { "product": "Sample_Plate", "quantity": 100 }, { "product": "Sample_Part", "quantity": 50 }, { "product": "Sample_Lump", "quantity": 5 } ],
       "recipes": [
         { "id": "SampleRefinePart", "isUnlocked": false, "durationTicks": 600, "destroyReason": "General", "electricityKw": 120, "generatedKw": 0,
           "inputs": [ { "product": "Sample_Part", "quantity": 2 }, { "product": "Sample_Gel", "quantity": 1 } ],

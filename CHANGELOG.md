@@ -1,5 +1,10 @@
 # Changelog / 変更履歴
 
+## 1.1.0
+
+- Show construction cost: the plan total in the right panel and the cost per building in the building list. Update the export mod and export again to see it.
+- 建設コストを表示: 右の欄に計画の合計，建物の一覧に 1 台あたり．出すには，書き出し MOD を新しくして書き出し直す必要があります．
+
 ## 1.0.0
 
 First release. / 最初のリリース．

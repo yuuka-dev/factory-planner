@@ -42,6 +42,19 @@ public class SampleDatasetTests
         Assert.Null(mixer.Icon);
     }
 
+    // 見本の建設コスト（作り物）が読める．不明の建物と，ただで建つ建物も 1 つずつ入っている
+    [Fact]
+    public void Sample_BuildCosts()
+    {
+        var dataset = Load();
+
+        Assert.Equal([new BuildCostItem("Sample_Plate", 40), new BuildCostItem("Sample_Part", 10)],
+            dataset.FindBuilding("SampleSmelter")!.BuildCost!.Value);
+        Assert.Null(dataset.FindBuilding("SampleMixer")!.BuildCost);
+        Assert.Empty(dataset.FindBuilding("SampleVent")!.BuildCost!.Value);
+        Assert.Equal(8, dataset.Buildings.Count(building => building.BuildCost is not null));
+    }
+
     // アイコンは，置いてあるものは場所が引け，わざと置かないものは引けない
     [Fact]
     public void Sample_IconsResolve()

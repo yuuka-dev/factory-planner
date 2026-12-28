@@ -89,6 +89,9 @@ public sealed class RawBuilding
     /// <summary>1 台あたりの労働者の数．</summary>
     public int Workers { get; set; }
 
+    /// <summary>1 台を建てるのに要る資材（<see cref="RawItem.IsRate"/> は見ない）．読めなかったときは null．空ならただで建つ．</summary>
+    public List<RawItem>? BuildCost { get; set; }
+
     /// <summary>いまの表示言語の名前．</summary>
     public string Name { get; set; } = "";
 
@@ -130,7 +133,7 @@ public sealed class RawRecipe
     public List<RawItem> Outputs { get; } = new();
 }
 
-/// <summary>レシピの入出力の 1 つ．</summary>
+/// <summary>レシピの入出力か，建設の資材の 1 つ．</summary>
 public sealed class RawItem
 {
     /// <summary>製品の ID．</summary>

@@ -97,6 +97,41 @@ public class DatasetJsonWriterTests
         Assert.Equal("m", building.GetProperty("mod").GetString());
     }
 
+    // 建設コストが不明（null）なら，buildCost を書かない
+    [Fact]
+    public void Write_UnknownBuildCost_IsOmitted() =>
+        Assert.False(Root(WithOneRecipe(out _)).GetProperty("buildings")[0].TryGetProperty("buildCost", out _));
+
+    // ただで建つ建物は，空の配列を書く
+    [Fact]
+    public void Write_EmptyBuildCost_IsEmptyArray()
+    {
+        var dto = WithOneRecipe(out _);
+        dto.Buildings[0].BuildCost = [];
+
+        Assert.Contains("\"buildCost\": []", DatasetJsonWriter.Write(dto));
+    }
+
+    // 建設コストは workers の次，recipes の前に，渡した順で書く
+    [Fact]
+    public void Write_BuildCost()
+    {
+        var dto = WithOneRecipe(out _);
+        dto.Buildings[0].BuildCost = [new() { Product = "P1", Quantity = 40 }, new() { Product = "P2", Quantity = 3_000_000_000 }];
+
+        var building = Root(dto).GetProperty("buildings")[0];
+
+        Assert.Equal(new[] { "id", "names", "mod", "icon", "isUnlocked", "workers", "buildCost", "recipes" },
+            building.EnumerateObject().Select(property => property.Name));
+        var cost = building.GetProperty("buildCost");
+        Assert.Equal(2, cost.GetArrayLength());
+        Assert.Equal(new[] { "product", "quantity" }, cost[0].EnumerateObject().Select(property => property.Name));
+        Assert.Equal("P1", cost[0].GetProperty("product").GetString());
+        Assert.Equal("40", cost[0].GetProperty("quantity").GetRawText());
+        Assert.Equal("P2", cost[1].GetProperty("product").GetString());
+        Assert.Equal("3000000000", cost[1].GetProperty("quantity").GetRawText());
+    }
+
     // 数字の書き方は，PC の文化に依存しない
     [Fact]
     public void Write_IgnoresCurrentCulture()

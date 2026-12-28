@@ -84,11 +84,24 @@ public sealed class BuildingDto
     /// <summary>1 台に要る労働者の数．</summary>
     public int Workers { get; set; }
 
+    /// <summary>1 台を建てるのに要る資材．null は不明（<c>buildCost</c> を書かない），空ならただで建つ．</summary>
+    public List<BuildCostItemDto>? BuildCost { get; set; }
+
     /// <summary>言語コードごとの名前．</summary>
     public SortedDictionary<string, string> Names { get; } = new(StringComparer.Ordinal);
 
     /// <summary>この建物のレシピ（解放していないものも含む）．</summary>
     public List<RecipeDto> Recipes { get; } = new();
+}
+
+/// <summary>建設の資材の 1 つ．</summary>
+public sealed class BuildCostItemDto
+{
+    /// <summary>製品の ID．</summary>
+    public string Product { get; set; } = "";
+
+    /// <summary>1 台あたりの個数（1 以上）．</summary>
+    public long Quantity { get; set; }
 }
 
 /// <summary>レシピの 1 つ．</summary>

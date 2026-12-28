@@ -464,6 +464,98 @@ public class PlanCalculatorTests
         Assert.Equal(new Totals(0, 0, R(0), R(0)), result.Totals);
     }
 
+    // 建設コストを持つ建物（レシピは "r" の 1 つ）
+    private static Building Costly(string id, params (string Product, long Quantity)[] cost) =>
+        TestData.MakeBuilding(id, 1, TestData.MakeRecipe("r", 600, "", "Out:1")) with
+        {
+            BuildCost = [.. cost.Select(item => new BuildCostItem(item.Product, item.Quantity))],
+        };
+
+    // Old はコストが不明，Free はただで建つ
+    private static readonly Dataset CostData = TestData.MakeDataset(
+        Costly("Press", ("A", 40), ("B", 20)),
+        Costly("Oven", ("A", 10)),
+        Costly("Free"),
+        TestData.MakeBuilding("Old", 1, TestData.MakeRecipe("r", 600, "", "Out:1")));
+
+    private static BuildCostTotal CostOf(Dataset data, params PlanNode[] nodes) =>
+        PlanCalculator.Calculate(PlanOf(nodes), data).BuildCost;
+
+    // 1 台あたり × 台数を，製品ごとに足す．同じ建物の箱が分かれていても同じ
+    [Fact]
+    public void BuildCost_IsMultipliedByCountAndSummed()
+    {
+        var cost = CostOf(CostData, Machine("p1", "Press", "r", 1), Machine("p2", "Press", "r", 1), Machine("o", "Oven", "r", 3));
+
+        Assert.Equal([new BuildCostRow("A", 110), new BuildCostRow("B", 40)], cost.Rows);
+        Assert.Equal(0, cost.UnknownMachines);
+    }
+
+    // 行は個数の多い順．同じなら製品の ID の順（Ordinal）
+    [Fact]
+    public void BuildCost_Rows_AreSortedByQuantityThenId()
+    {
+        var data = TestData.MakeDataset(Costly("Mixed", ("b", 5), ("X", 5), ("Y", 9), ("C", 5)));
+
+        var cost = CostOf(data, Machine("m", "Mixed", "r", 1));
+
+        Assert.Equal(["Y", "C", "X", "b"], cost.Rows.Select(row => row.ProductId));
+    }
+
+    // コストが不明な機械は台数だけを数え，行は分かる分だけ．ただで建つ建物は，不明に数えない
+    [Fact]
+    public void BuildCost_UnknownMachines_AreCountedSeparately()
+    {
+        var cost = CostOf(CostData, Machine("u1", "Old", "r", 1), Machine("u2", "Old", "r", 2), Machine("f", "Free", "r", 4),
+            Machine("o", "Oven", "r", 2));
+
+        Assert.Equal([new BuildCostRow("A", 20)], cost.Rows);
+        Assert.Equal(3, cost.UnknownMachines);
+    }
+
+    // 手入力の箱，データに無い建物やレシピの箱，0 台の箱は数えない
+    [Fact]
+    public void BuildCost_CountsOnlyMachinesWithPorts()
+    {
+        var cost = CostOf(CostData, Manual("mine", "A:1", "B:2"), Machine("g", "Gone", "r", 5),
+            Machine("n", "Press", "none", 5), Machine("z", "Press", "r", 0));
+
+        Assert.Empty(cost.Rows);
+        Assert.Equal(0, cost.UnknownMachines);
+    }
+
+    // 空の計画
+    [Fact]
+    public void BuildCost_EmptyPlan_IsEmpty()
+    {
+        var cost = CostOf(CostData);
+
+        Assert.Empty(cost.Rows);
+        Assert.Equal(0, cost.UnknownMachines);
+    }
+
+    // 台数が大きくても，long で足すのであふれない
+    [Fact]
+    public void BuildCost_LargeCounts_DoNotOverflow()
+    {
+        var data = TestData.MakeDataset(Costly("Big", ("A", 3)));
+
+        var cost = CostOf(data, Machine("b1", "Big", "r", int.MaxValue), Machine("b2", "Big", "r", int.MaxValue));
+
+        Assert.Equal([new BuildCostRow("A", 6L * int.MaxValue)], cost.Rows);
+    }
+
+    // long にも収まらないほど大きい個数（壊れたデータ）は，long の上限で止める（負の数にしない）
+    [Fact]
+    public void BuildCost_HugeQuantity_Saturates()
+    {
+        var data = TestData.MakeDataset(Costly("Huge", ("A", long.MaxValue)));
+
+        var cost = CostOf(data, Machine("h1", "Huge", "r", 2), Machine("h2", "Huge", "r", int.MaxValue));
+
+        Assert.Equal([new BuildCostRow("A", long.MaxValue)], cost.Rows);
+    }
+
     // 箱 200・線 400 の計画でも，すぐに終わる（目安: 2 秒以内）
     [Fact]
     public void LargePlan_IsFastEnough()

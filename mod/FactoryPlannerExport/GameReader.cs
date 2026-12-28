@@ -7,6 +7,7 @@ using Mafi.Base.Prototypes.Machines.PowerGenerators;
 using Mafi.Collections.ImmutableCollections;
 using Mafi.Collections.ReadonlyCollections;
 using Mafi.Core;
+using Mafi.Core.Economy;
 using Mafi.Core.Entities;
 using Mafi.Core.Factory.Machines;
 using Mafi.Core.Factory.NuclearReactors;
@@ -14,6 +15,7 @@ using Mafi.Core.Factory.Recipes;
 using Mafi.Core.Game;
 using Mafi.Core.Mods;
 using Mafi.Core.Products;
+using Mafi.Core.PropertiesDb;
 using Mafi.Core.Prototypes;
 using Mafi.Localization;
 using YuukaDev.FactoryPlanner.DatasetFormat;
@@ -38,6 +40,7 @@ internal sealed class GameReader
     private Dictionary<string, RawProduct> _products = new Dictionary<string, RawProduct>(StringComparer.Ordinal);
     private Dictionary<string, ModManifest> _modsSeen = new Dictionary<string, ModManifest>(StringComparer.Ordinal);
     private List<string> _absoluteRecipes = new List<string>();
+    private List<KeyValuePair<RawBuilding, Proto>> _costTargets = new List<KeyValuePair<RawBuilding, Proto>>();
     private bool _englishFailed;
 
     /// <param name="resolver">ゲームの部品を取り出す入口．</param>
@@ -58,6 +61,7 @@ internal sealed class GameReader
         _products = new Dictionary<string, RawProduct>(StringComparer.Ordinal);
         _modsSeen = new Dictionary<string, ModManifest>(StringComparer.Ordinal);
         _absoluteRecipes = new List<string>();
+        _costTargets = new List<KeyValuePair<RawBuilding, Proto>>();
         _englishFailed = false;
 
         ProtosDb protos = ResolveProtos();
@@ -69,6 +73,7 @@ internal sealed class GameReader
         Step("回転力で発電する建物", () => ReadElectricityGeneratorsFromMechPower(protos));
         Step("製品で発電する建物", () => ReadElectricityGeneratorsFromProduct(protos));
         Step("回転力を作る建物", () => ReadMechPowerGeneratorsFromProduct(protos));
+        Step("建設コスト", ReadBuildCosts);
         Step("入れなかった建物の一覧", () => NoteOtherBuildings(protos));
         Step("MOD の一覧", ReadMods);
 
@@ -364,8 +369,9 @@ internal sealed class GameReader
         });
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private RawBuilding NewBuilding(Proto proto, int workers, string? iconPath) =>
-        new RawBuilding
+    private RawBuilding NewBuilding(Proto proto, int workers, string? iconPath)
+    {
+        var building = new RawBuilding
         {
             Id = proto.Id.Value ?? "",
             ModId = ModIdOf(proto),
@@ -375,6 +381,66 @@ internal sealed class GameReader
             Name = proto.Strings.Name.TranslatedString ?? "",
             EnglishName = English(proto),
         };
+        _costTargets.Add(new KeyValuePair<RawBuilding, Proto>(building, proto));
+        return building;
+    }
+
+    // 建設コストは，建物を読み終えてからまとめて読む．ここで失敗しても，建物とレシピは残る（コストは「不明」のまま）
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadBuildCosts()
+    {
+        Percent multiplier = ReadConstructionCostMultiplier();
+        int failed = 0;
+        Exception? first = null;
+        foreach (KeyValuePair<RawBuilding, Proto> target in _costTargets)
+        {
+            try
+            {
+                target.Key.BuildCost = ReadBuildCost(target.Value, multiplier);
+            }
+            catch (Exception ex)
+            {
+                target.Key.BuildCost = null;
+                failed++;
+                first ??= ex;
+            }
+        }
+
+        // 本体の更新でメンバーが変わると，全部の建物で同じ例外が出る．原因を追えるように，最初の 1 件だけを残す
+        if (first != null)
+        {
+            _snapshot.Notes.Add("建設コストを読めなかった建物: " + failed + " 件（コストは不明のまま書き出した）．最初の例外: "
+                + first.GetType().Name + ": " + first.Message);
+            LogFailure(first, "FactoryPlannerExport: 建設コストを読めなかった建物が " + failed + " 件あります．コストを欠いたまま書き出します．");
+        }
+    }
+
+    // そのゲームの難易度の設定で決まる，建設コストの倍率．建設メニューに出る数字と合わせるために掛ける
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private Percent ReadConstructionCostMultiplier() =>
+        _resolver.Resolve<IPropertiesDb>().GetProperty(IdsCore.PropertyIds.ConstructionCostsMultiplier).Value;
+
+    // 建物でないもの（コストを持たないもの）は null（不明）．ただで建つなら空のリスト
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private List<RawItem>? ReadBuildCost(Proto proto, Percent multiplier)
+    {
+        if (!(proto is EntityProto entity))
+        {
+            return null;
+        }
+
+        AssetValue cost = entity.GetConstructionCost(multiplier);
+        var items = new List<RawItem>();
+        foreach (ProductQuantity quantity in cost.Products)
+        {
+            if (quantity.Quantity.Value > 0)
+            {
+                items.Add(Item(quantity.Product, quantity.Quantity.Value));
+            }
+        }
+
+        return items;
+    }
 
     // 「月あたりに直さない」は，製品の印を見る．機械的な動力は，印が無くても直さない（単位が kW の値のため）
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -85,6 +85,40 @@ public sealed class BalanceViewTests
         });
     }
 
+    // 建設コストの欄は，出すものがあるときだけ見える．
+    [Fact]
+    public void BuildCost_Renders_OnlyWhenPresent()
+    {
+        OnScreen(ViewPlans.P().Plan, (view, watch) =>
+        {
+            Assert.True(view.BuildCostSection.IsVisible);
+            Assert.Contains("建設コスト", Texts(view).Select(text => text.Text));
+
+            // 行の名前と個数が出て，不明の注記は出ない
+            var balance = (BalanceViewModel)view.DataContext;
+            var shown = Texts(view.BuildCostSection).Select(text => text.Text).ToList();
+            Assert.NotEmpty(balance.BuildCostRows);
+            Assert.All(balance.BuildCostRows, row =>
+            {
+                Assert.Contains(row.Name, shown);
+                Assert.Contains(row.QuantityText, shown);
+            });
+            Assert.DoesNotContain(shown, text => text.Contains("不明"));
+            Assert.Empty(watch.Messages);
+            WindowShot.Save(view, "right-buildcost");
+        });
+        var (mixer, _) = Plans.Machine(ViewPlans.P().Plan, "SampleMixer", "SampleMixGel", count: 3);
+        OnScreen(mixer, (view, watch) =>
+        {
+            // コストの分からない機械が 3 台あれば，注記が出る
+            var shown = Texts(view.BuildCostSection).Select(text => text.Text).ToList();
+            Assert.Contains(shown, text => text.StartsWith("3 台はコストが不明", StringComparison.Ordinal));
+            Assert.Empty(watch.Messages);
+            WindowShot.Save(view, "right-buildcost-unknown");
+        });
+        OnScreen(Plan.Empty, (view, _) => Assert.False(view.BuildCostSection.IsVisible));
+    }
+
     private static List<TextBlock> Texts(DependencyObject root) =>
         VisualTree.Descendants<TextBlock>(root).Where(text => text.IsVisible).ToList();
 }

@@ -465,6 +465,129 @@ public class DatasetAssemblerTests
         Assert.False(Assert.Single(building.Recipes).IsUnlocked);
     }
 
+    // 建設の資材を持つ，1 つだけの建物の読み取り．資材の製品は Products に足す
+    private static RawSnapshot CostSnapshot(params RawItem[] cost)
+    {
+        var building = MakeBuilding("SampleSmelter", SimpleRecipe());
+        building.BuildCost = [.. cost];
+        var snapshot = MakeSnapshot(building);
+        foreach (var id in cost.Select(item => item.ProductId).Distinct(StringComparer.Ordinal).Where(id => id != "Sample_Ore"))
+        {
+            snapshot.Products.Add(new RawProduct { Id = id, Kind = "countable", ModId = "sample-mod", IsElectricity = id == Power });
+        }
+
+        return snapshot;
+    }
+
+    // 読めなかった建設コストは，不明のまま．notes にも書かない
+    [Fact]
+    public void BuildCost_NotRead_StaysUnknown()
+    {
+        var result = Assemble(MakeSnapshot(MakeBuilding("SampleSmelter", SimpleRecipe())));
+
+        Assert.Null(Assert.Single(result.Dataset.Buildings).BuildCost);
+        Assert.Empty(result.Notes);
+    }
+
+    // 資材の無い建物（ただで建つ）は，空のリスト．不明とは別
+    [Fact]
+    public void BuildCost_Empty_StaysEmpty()
+    {
+        var result = Assemble(CostSnapshot());
+
+        var cost = Assert.Single(result.Dataset.Buildings).BuildCost;
+        Assert.NotNull(cost);
+        Assert.Empty(cost);
+        Assert.Empty(result.Notes);
+    }
+
+    // 製品の ID の順（Ordinal）に並べ，同じ製品は足して 1 つにする
+    [Fact]
+    public void BuildCost_IsSortedAndMerged()
+    {
+        var result = Assemble(CostSnapshot(Item("Sample_b", 3), Item("Sample_a", 5), Item("Sample_C", 1), Item("Sample_b", 4)));
+
+        var cost = Assert.Single(result.Dataset.Buildings).BuildCost;
+        Assert.NotNull(cost);
+        Assert.Equal(new[] { ("Sample_C", 1L), ("Sample_a", 5L), ("Sample_b", 7L) }, cost.Select(item => (item.Product, item.Quantity)));
+        Assert.Empty(result.Notes);
+    }
+
+    // 資材にしか出てこない製品も，名前・種類・アイコンを付けて products に入れる
+    [Fact]
+    public void BuildCost_Products_AreIncluded()
+    {
+        var snapshot = CostSnapshot(Item("Sample_Brick", 40));
+        var brick = ProductIn(snapshot, "Sample_Brick");
+        brick.Name = "見本の煉瓦";
+        brick.IconPath = "Sample/Icons/Brick";
+
+        var result = Assemble(snapshot);
+
+        Assert.Equal(new[] { "Sample_Brick", "Sample_Ore" }, result.Dataset.Products.Select(product => product.Id));
+        var product = result.Dataset.Products[0];
+        Assert.Equal("countable", product.Kind);
+        Assert.Equal("見本の煉瓦", product.Names["ja-JP"]);
+        Assert.Equal("Sample_Brick.png", product.Icon);
+        Assert.Contains(result.Icons, icon => icon.SourcePath == "Sample/Icons/Brick");
+    }
+
+    // 個数が 0 以下の資材が 1 つでもあれば，その建物のコストは丸ごと不明．ほかの資材の製品も入れない
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void BuildCost_NonPositiveQuantity_IsUnknown(long quantity)
+    {
+        var result = Assemble(CostSnapshot(Item("Sample_Brick", 40), Item("Sample_Beam", quantity)));
+
+        Assert.Null(Assert.Single(result.Dataset.Buildings).BuildCost);
+        Assert.Contains("SampleSmelter", Assert.Single(result.Notes));
+        Assert.Equal("Sample_Ore", Assert.Single(result.Dataset.Products).Id);
+    }
+
+    // 読み取った製品に無いもの（電力の製品も，products には入らない）を指していれば，丸ごと不明
+    [Theory]
+    [InlineData("Sample_Missing")]
+    [InlineData(Power)]
+    public void BuildCost_UnknownProduct_IsUnknown(string productId)
+    {
+        var snapshot = CostSnapshot(Item("Sample_Brick", 40), Item(productId, 1));
+        snapshot.Products.RemoveAll(product => product.Id == "Sample_Missing");
+
+        var result = Assemble(snapshot);
+
+        Assert.Null(Assert.Single(result.Dataset.Buildings).BuildCost);
+        Assert.Contains("SampleSmelter", Assert.Single(result.Notes));
+        Assert.Equal("Sample_Ore", Assert.Single(result.Dataset.Products).Id);
+    }
+
+    // おかしい建物があっても，ほかの建物のコストはそのまま
+    [Fact]
+    public void BuildCost_OtherBuildings_AreNotAffected()
+    {
+        var good = MakeBuilding("SampleGood", SimpleRecipe());
+        good.BuildCost = [Item("Sample_Ore", 2)];
+        var bad = MakeBuilding("SampleBad", SimpleRecipe());
+        bad.BuildCost = [Item("Sample_Ore", 0)];
+
+        var result = Assemble(MakeSnapshot(good, bad));
+
+        Assert.Null(result.Dataset.Buildings[0].BuildCost);
+        Assert.Equal(2, Assert.Single(result.Dataset.Buildings[1].BuildCost!).Quantity);
+    }
+
+    // 入れない建物（レシピが無い）の資材は，products に入れない
+    [Fact]
+    public void BuildCost_OfOmittedBuilding_IsNotCounted()
+    {
+        var empty = MakeBuilding("SampleEmpty");
+        empty.BuildCost = [Item("Sample_Brick", 1)];
+        var snapshot = MakeSnapshot(empty, MakeBuilding("SampleSmelter", SimpleRecipe()));
+        snapshot.Products.Add(new RawProduct { Id = "Sample_Brick" });
+
+        Assert.Equal("Sample_Ore", Assert.Single(Assemble(snapshot).Dataset.Products).Id);
+    }
+
     // 組み立てた結果を書いた dataset.json を，アプリの読み手が読める
     [Fact]
     public void RoundTrip_ReaderUnderstandsTheResult()
@@ -508,6 +631,24 @@ public class DatasetAssemblerTests
         var ore = dataset.FindProduct("Sample_Ore");
         Assert.NotNull(ore);
         Assert.Equal("見本の鉱石", ore.Names.Resolve("ja-JP", ore.Id));
+    }
+
+    // 建設コストも，書いた dataset.json から読める．不明・ただ・資材ありは，読んだあとも区別できる
+    [Fact]
+    public void RoundTrip_BuildCost()
+    {
+        var unknown = MakeBuilding("SampleUnknown", SimpleRecipe());
+        var free = MakeBuilding("SampleFree", SimpleRecipe());
+        free.BuildCost = [];
+        var costly = MakeBuilding("SampleCostly", SimpleRecipe());
+        costly.BuildCost = [Item("Sample_Ore", 40)];
+
+        var dataset = DatasetReader.Parse(DatasetJsonWriter.Write(Assemble(MakeSnapshot(unknown, free, costly)).Dataset));
+
+        Assert.Empty(dataset.Warnings);
+        Assert.Null(dataset.FindBuilding("SampleUnknown")!.BuildCost);
+        Assert.Empty(dataset.FindBuilding("SampleFree")!.BuildCost!.Value);
+        Assert.Equal([new BuildCostItem("Sample_Ore", 40)], dataset.FindBuilding("SampleCostly")!.BuildCost!.Value);
     }
 
     // 渡す順が違っても，同じ dataset.json になる（アイコンの番号の付き方も変わらない）
