@@ -1,3 +1,5 @@
+using YuukaDev.FactoryPlanner.Core.Settlements;
+
 namespace YuukaDev.FactoryPlanner.Core.Tests;
 
 public class PlanFileTests
@@ -422,5 +424,109 @@ public class PlanFileTests
         Assert.Equal((0d, 5d), (manual.X, manual.Y));
         Assert.Equal((0d, 7d), (unknown.X, unknown.Y));
         Assert.Equal(new PlanView(0, 0, 1), again.View);
+    }
+
+    private static PlanDocument WithSettlement(SettlementInput input) =>
+        new(Plan.Empty with { Settlement = input }, null, PlanView.Default);
+
+    private static SettlementInput ReadTown(string settlement) =>
+        PlanFile.Deserialize($$"""{ "formatVersion": 1, "settlement": {{settlement}} }""").Plan.Settlement;
+
+    // 集落の入力は往復で変わらない．データに無い ID もそのまま残る
+    [Fact]
+    public void Settlement_RoundTrips()
+    {
+        var input = new SettlementInput(1_000_000_000, "Gone_House",
+            ImmutableSortedSet.Create(StringComparer.Ordinal, "Sample_Grain", "Gone_Food"),
+            ImmutableSortedDictionary<string, string>.Empty.Add("Water", "Gone_Module").Add("Gone_Need", "Shop"),
+            "Gone_Hospital", "Gone_Medicine");
+
+        var json = PlanFile.Serialize(WithSettlement(input));
+        var again = PlanFile.Deserialize(json);
+
+        Assert.Equal(input, again.Plan.Settlement);
+        Assert.Equal(json, PlanFile.Serialize(again));
+    }
+
+    // 書き方は，決まった項目の名前で，無いものは書かない
+    [Fact]
+    public void Settlement_Json_UsesTheFixedNamesAndOmitsNulls()
+    {
+        var json = PlanFile.Serialize(WithSettlement(SettlementInput.Empty with
+        {
+            Population = 250,
+            FoodProductIds = SettlementInput.Empty.FoodProductIds.Add("Grain"),
+            ModuleByNeed = SettlementInput.Empty.ModuleByNeed.Add("Water", "WaterPost"),
+        }));
+
+        using var parsed = JsonDocument.Parse(json);
+        var town = parsed.RootElement.GetProperty("settlement");
+        Assert.Equal(["population", "foods", "modules"], town.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(250, town.GetProperty("population").GetInt64());
+        Assert.Equal("Grain", Assert.Single(town.GetProperty("foods").EnumerateArray()).GetString());
+        Assert.Equal("WaterPost", town.GetProperty("modules").GetProperty("Water").GetString());
+    }
+
+    // 住宅・病院・医療品は，あれば書く
+    [Fact]
+    public void Settlement_Json_WritesHousingAndHospital()
+    {
+        var json = PlanFile.Serialize(WithSettlement(SettlementInput.Empty with
+        {
+            HousingId = "Hut",
+            HospitalId = "Clinic",
+            MedicalProductId = "Salve",
+        }));
+
+        using var parsed = JsonDocument.Parse(json);
+        var town = parsed.RootElement.GetProperty("settlement");
+        Assert.Equal("Hut", town.GetProperty("housing").GetString());
+        Assert.Equal("Clinic", town.GetProperty("hospital").GetString());
+        Assert.Equal("Salve", town.GetProperty("medicalProduct").GetString());
+    }
+
+    // 入力が空なら項目を書かず，項目の無いファイルは空として読む．形式の版は変わらない
+    [Fact]
+    public void Settlement_EmptyIsNotWritten_AndMissingIsEmpty()
+    {
+        var json = PlanFile.Serialize(WithSettlement(SettlementInput.Empty));
+
+        using var parsed = JsonDocument.Parse(json);
+        Assert.False(parsed.RootElement.TryGetProperty("settlement", out _));
+        Assert.Equal(1, parsed.RootElement.GetProperty("formatVersion").GetInt32());
+        Assert.Equal(SettlementInput.Empty, PlanFile.Deserialize(json).Plan.Settlement);
+        Assert.Equal(SettlementInput.Empty, PlanFile.Deserialize(SpecExample).Plan.Settlement);
+    }
+
+    // おかしい値は，その項目だけを既定にして読む（ファイル全体は開ける）
+    [Theory]
+    [InlineData("null")]
+    [InlineData("5")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{ "population": -1, "housing": 5, "foods": "Grain", "modules": [ "a" ], "hospital": "", "medicalProduct": null }""")]
+    [InlineData("""{ "population": "10", "housing": "", "foods": {}, "modules": null, "hospital": {}, "medicalProduct": [] }""")]
+    [InlineData("""{ "population": 1.5, "foods": [ 1, null, "" ], "modules": { "a": 1, "b": "", "": "c" } }""")]
+    [InlineData("""{ "population": 1e30 }""")]
+    public void Settlement_BadValues_FallBackToDefault(string settlement)
+    {
+        Assert.Equal(SettlementInput.Empty, ReadTown(settlement));
+    }
+
+    // おかしい項目や要素があっても，ほかは読める
+    [Fact]
+    public void Settlement_BadValues_DoNotAffectOthers()
+    {
+        var town = ReadTown("""
+            { "population": "x", "housing": "Hut", "foods": [ 1, "Grain" ], "modules": { "Water": "WaterPost", "Power": 2 },
+              "hospital": "Clinic", "medicalProduct": "Salve", "future": 1 }
+            """);
+
+        Assert.Equal(0, town.Population);
+        Assert.Equal("Hut", town.HousingId);
+        Assert.Equal(["Grain"], town.FoodProductIds);
+        Assert.Equal("WaterPost", Assert.Single(town.ModuleByNeed).Value);
+        Assert.Equal("Clinic", town.HospitalId);
+        Assert.Equal("Salve", town.MedicalProductId);
     }
 }

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
+using YuukaDev.FactoryPlanner.Core.Settlements;
 
 namespace YuukaDev.FactoryPlanner.Core.Plans;
 
@@ -66,9 +67,11 @@ public static class PlanEdits
             return plan;
         }
 
-        return new Plan(
-            plan.Nodes.RemoveAll(node => removed.Contains(node.Id)),
-            plan.Links.RemoveAll(link => removed.Contains(link.From.NodeId) || removed.Contains(link.To.NodeId)));
+        return plan with
+        {
+            Nodes = plan.Nodes.RemoveAll(node => removed.Contains(node.Id)),
+            Links = plan.Links.RemoveAll(link => removed.Contains(link.From.NodeId) || removed.Contains(link.To.NodeId)),
+        };
     }
 
     /// <summary>箱の位置だけを変える．無い ID は無視する．</summary>
@@ -115,12 +118,18 @@ public static class PlanEdits
 
         var lostInputs = LostProducts(node.Inputs, newInputs);
         var lostOutputs = LostProducts(node.Outputs, newOutputs);
-        return new Plan(
-            plan.Nodes.SetItem(index, node with { Title = title, Inputs = newInputs, Outputs = newOutputs }),
-            plan.Links.RemoveAll(link =>
+        return plan with
+        {
+            Nodes = plan.Nodes.SetItem(index, node with { Title = title, Inputs = newInputs, Outputs = newOutputs }),
+            Links = plan.Links.RemoveAll(link =>
                 (link.To.NodeId == nodeId && lostInputs.Contains(link.To.ProductId))
-                || (link.From.NodeId == nodeId && lostOutputs.Contains(link.From.ProductId))));
+                || (link.From.NodeId == nodeId && lostOutputs.Contains(link.From.ProductId))),
+        };
     }
+
+    /// <summary>集落の入力を入れ替える．</summary>
+    public static Plan SetSettlement(Plan plan, SettlementInput input) =>
+        plan.Settlement.Equals(input) ? plan : plan with { Settlement = input };
 
     /// <summary>
     /// この線を足せるか．両方の箱があり，別の箱で，同じ製品で，同じ線がまだ無いときに真．
