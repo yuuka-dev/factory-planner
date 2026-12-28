@@ -633,6 +633,365 @@ public class DatasetReaderTests
         Assert.Null(building.FindRecipe("none"));
     }
 
+    // 集落の項目が全部そろったデータ．製品・名前・数はすべて架空
+    private const string FullSettlement = """
+        { "formatVersion": 1,
+          "products": [ { "id": "Water" }, { "id": "Sewage" }, { "id": "Grain" }, { "id": "Tonic" }, { "id": "Trash" } ],
+          "settlement": {
+            "needs": [
+              { "id": "NFood", "names": { "ja-JP": "食事" }, "kind": "food", "unity": 1.5, "consumptionMultiplier": 0.8, "unityMultiplier": 2 },
+              { "id": "NHealth", "kind": "healthcare", "unity": 0.5 },
+              { "id": "NWater", "kind": "other", "consumptionMultiplier": 1.25 } ],
+            "foodCategories": [ { "id": "Staple", "names": { "ja-JP": "主食" }, "hasHealthBenefit": true } ],
+            "foods": [ { "product": "Grain", "category": "Staple", "perHundredPopsPerMonth": 4.2, "unity": 0.5 } ],
+            "modules": [ { "id": "WaterPost", "names": { "ja-JP": "給水所" }, "icon": "WaterPost.png", "mod": "m1", "isUnlocked": false, "need": "NWater",
+                "input": { "product": "Water", "perPopPerMonth": 0.0576 },
+                "output": { "product": "Sewage", "perPopPerMonth": 0.048 },
+                "electricityKwPerPop": 0.25 } ],
+            "hospitals": [ { "id": "Clinic", "names": { "ja-JP": "診療所" }, "icon": "Clinic.png", "mod": "m1", "isUnlocked": true, "need": "NHealth",
+                "supplies": [ "Tonic" ], "perHundredPopsPerMonth": 0.5 } ],
+            "housing": [ { "id": "House", "names": { "ja-JP": "住宅" }, "icon": "House.png", "mod": "m1", "isUnlocked": true, "capacity": 80,
+                "needsIncreases": [ { "need": "NWater", "percent": 10 } ],
+                "unityIncreases": [ { "needs": [ "NWater", "NFood" ], "percent": 25 } ] } ],
+            "landfillProduct": "Trash",
+            "landfillPerPopPerMonth": 0.03 } }
+        """;
+
+    // 集落の項目の中身（body）だけを差し替えたデータを読む．製品と需要と区分は，決まった架空のもの
+    private static Dataset ParseSettlement(string body) => DatasetReader.Parse($$"""
+        { "formatVersion": 1,
+          "products": [ { "id": "Water" }, { "id": "Grain" }, { "id": "Tonic" } ],
+          "settlement": { "needs": [ { "id": "N" } ], "foodCategories": [ { "id": "C" } ], {{body}} } }
+        """);
+
+    // 集落の情報が無ければ null で，警告も無い
+    [Fact]
+    public void Parse_NoSettlement_IsNull()
+    {
+        var dataset = DatasetReader.Parse(Minimal);
+
+        Assert.Null(dataset.Settlement);
+        Assert.Empty(dataset.Warnings);
+    }
+
+    // 集落の項目がオブジェクトでなければ，情報なしにして警告する
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("5")]
+    public void Parse_SettlementNotObject_IsNullWithWarning(string value)
+    {
+        var dataset = DatasetReader.Parse($$"""{ "formatVersion": 1, "settlement": {{value}} }""");
+
+        Assert.Null(dataset.Settlement);
+        Assert.Single(dataset.Warnings);
+    }
+
+    // 全部そろった例は，どの値も読める
+    [Fact]
+    public void Parse_FullSettlement_ReadsEveryField()
+    {
+        var dataset = DatasetReader.Parse(FullSettlement);
+
+        Assert.Empty(dataset.Warnings);
+        var data = Assert.IsType<SettlementData>(dataset.Settlement);
+
+        Assert.Equal(["NFood", "NHealth", "NWater"], data.Needs.Select(need => need.Id));
+        var food = data.Needs[0];
+        Assert.Equal("食事", food.Names.Resolve("ja-JP", "NFood"));
+        Assert.Equal(PopNeedKind.Food, food.Kind);
+        Assert.Equal(new Rational(3, 2), food.Unity);
+        Assert.Equal(new Rational(4, 5), food.ConsumptionMultiplier);
+        Assert.Equal((Rational)2, food.UnityMultiplier);
+        Assert.Equal(PopNeedKind.Healthcare, data.Needs[1].Kind);
+        Assert.Equal(PopNeedKind.Other, data.Needs[2].Kind);
+        Assert.Equal(new Rational(5, 4), data.Needs[2].ConsumptionMultiplier);
+
+        var category = Assert.Single(data.FoodCategories);
+        Assert.Equal("Staple", category.Id);
+        Assert.Equal("主食", category.Names.Resolve("ja-JP", "Staple"));
+        Assert.True(category.HasHealthBenefit);
+
+        Assert.Equal(new Food("Grain", "Staple", new Rational(21, 5), new Rational(1, 2)), Assert.Single(data.Foods));
+
+        var module = Assert.Single(data.Modules);
+        Assert.Equal("WaterPost", module.Id);
+        Assert.Equal("給水所", module.Names.Resolve("ja-JP", "WaterPost"));
+        Assert.Equal("m1", module.ModId);
+        Assert.Equal("WaterPost.png", module.Icon);
+        Assert.False(module.IsUnlocked);
+        Assert.Equal("NWater", module.NeedId);
+        Assert.Equal(new SettlementFlow("Water", new Rational(72, 1250)), module.Input);
+        Assert.Equal(new SettlementFlow("Sewage", new Rational(6, 125)), module.Output);
+        Assert.Equal(new Rational(1, 4), module.ElectricityKwPerPop);
+
+        var hospital = Assert.Single(data.Hospitals);
+        Assert.Equal("Clinic", hospital.Id);
+        Assert.Equal("診療所", hospital.Names.Resolve("ja-JP", "Clinic"));
+        Assert.Equal("m1", hospital.ModId);
+        Assert.Equal("Clinic.png", hospital.Icon);
+        Assert.True(hospital.IsUnlocked);
+        Assert.Equal("NHealth", hospital.NeedId);
+        Assert.Equal(["Tonic"], hospital.SupplyProductIds);
+        Assert.Equal(new Rational(1, 2), hospital.PerHundredPopsPerMonth);
+
+        var house = Assert.Single(data.Housing);
+        Assert.Equal("House", house.Id);
+        Assert.Equal("住宅", house.Names.Resolve("ja-JP", "House"));
+        Assert.Equal("m1", house.ModId);
+        Assert.Equal("House.png", house.Icon);
+        Assert.True(house.IsUnlocked);
+        Assert.Equal(80, house.Capacity);
+        Assert.Equal([new NeedIncrease("NWater", 10)], house.NeedsIncreases);
+        var unity = Assert.Single(house.UnityIncreases);
+        Assert.Equal(["NWater", "NFood"], unity.NeedIds);
+        Assert.Equal((Rational)25, unity.Percent);
+
+        Assert.Equal("Trash", data.LandfillProductId);
+        Assert.Equal(new Rational(3, 100), data.LandfillPerPopPerMonth);
+    }
+
+    // 空のオブジェクトと，配列でない値は，空として読む（警告なし）
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ "needs": 5, "foodCategories": {}, "foods": "x", "modules": null, "hospitals": true, "housing": 0 }""")]
+    public void Parse_SettlementMissingArrays_AreEmpty(string settlement)
+    {
+        var dataset = DatasetReader.Parse($$"""{ "formatVersion": 1, "settlement": {{settlement}} }""");
+
+        Assert.Empty(dataset.Warnings);
+        var data = Assert.IsType<SettlementData>(dataset.Settlement);
+        Assert.Empty(data.Needs);
+        Assert.Empty(data.FoodCategories);
+        Assert.Empty(data.Foods);
+        Assert.Empty(data.Modules);
+        Assert.Empty(data.Hospitals);
+        Assert.Empty(data.Housing);
+        Assert.Null(data.LandfillProductId);
+        Assert.Null(data.LandfillPerPopPerMonth);
+    }
+
+    // 需要: ID の無いものと 2 つ目の同じ ID は読み飛ばす．知らない kind は Other，倍率の欠けは 1
+    [Fact]
+    public void Parse_PopNeeds_SkipBadAndUseDefaults()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1, "settlement": { "needs": [
+              { "kind": "food" }, { "id": "" }, { "id": "A", "kind": "weird" }, { "id": "A", "kind": "food" }, { "id": "B" } ] } }
+            """);
+
+        var needs = dataset.Settlement!.Needs;
+        Assert.Equal(["A", "B"], needs.Select(need => need.Id));
+        Assert.All(needs, need =>
+        {
+            Assert.Equal(PopNeedKind.Other, need.Kind);
+            Assert.Equal(Rational.Zero, need.Unity);
+            Assert.Equal(Rational.One, need.ConsumptionMultiplier);
+            Assert.Equal(Rational.One, need.UnityMultiplier);
+        });
+        Assert.Equal(3, dataset.Warnings.Length);
+    }
+
+    // 倍率が負か数でなければ，1 にして警告する（需要は残す）．0 はそのまま使う
+    [Theory]
+    [InlineData("-0.5", 1, 1)]
+    [InlineData("\"2\"", 1, 1)]
+    [InlineData("0", 0, 0)]
+    public void Parse_PopNeedMultiplier_BadValues(string value, int expected, int expectedWarnings)
+    {
+        var dataset = DatasetReader.Parse($$"""
+            { "formatVersion": 1, "settlement": { "needs": [ { "id": "A", "consumptionMultiplier": {{value}} } ] } }
+            """);
+
+        Assert.Equal((Rational)expected, Assert.Single(dataset.Settlement!.Needs).ConsumptionMultiplier);
+        Assert.Equal(expectedWarnings, dataset.Warnings.Length);
+    }
+
+    // 区分: ID の無いものと 2 つ目の同じ ID は読み飛ばす
+    [Fact]
+    public void Parse_FoodCategories_SkipBad()
+    {
+        var dataset = DatasetReader.Parse("""
+            { "formatVersion": 1, "settlement": { "foodCategories": [ {}, { "id": "A" }, { "id": "A" } ] } }
+            """);
+
+        var category = Assert.Single(dataset.Settlement!.FoodCategories);
+        Assert.False(category.HasHealthBenefit);
+        Assert.Equal(2, dataset.Warnings.Length);
+    }
+
+    // 食料: おかしいものは 1 件につき警告 1 件で読み飛ばし，ほかは残る
+    [Theory]
+    [InlineData("""{ "category": "C", "perHundredPopsPerMonth": 1 }""")]
+    [InlineData("""{ "product": "Nothing", "category": "C", "perHundredPopsPerMonth": 1 }""")]
+    [InlineData("""{ "product": "Water", "category": "Nothing", "perHundredPopsPerMonth": 1 }""")]
+    [InlineData("""{ "product": "Water", "perHundredPopsPerMonth": 1 }""")]
+    [InlineData("""{ "product": "Water", "category": "C" }""")]
+    [InlineData("""{ "product": "Water", "category": "C", "perHundredPopsPerMonth": -1 }""")]
+    [InlineData("""{ "product": "Water", "category": "C", "perHundredPopsPerMonth": "1" }""")]
+    [InlineData("""{ "product": "Water", "category": "C", "perHundredPopsPerMonth": 1e400 }""")]
+    [InlineData("""{ "product": "Grain", "category": "C", "perHundredPopsPerMonth": 9 }""")]
+    [InlineData("5")]
+    public void Parse_BadFood_IsSkippedWithWarning(string bad)
+    {
+        var dataset = ParseSettlement($$"""
+            "foods": [ { "product": "Grain", "category": "C", "perHundredPopsPerMonth": 2 }, {{bad}} ]
+            """);
+
+        Assert.Equal(new Food("Grain", "C", 2, 0), Assert.Single(dataset.Settlement!.Foods));
+        Assert.Single(dataset.Warnings);
+    }
+
+    // 施設: おかしいものは 1 件につき警告 1 件で読み飛ばし，ほかは残る
+    [Theory]
+    [InlineData("""{ "need": "N", "electricityKwPerPop": 1 }""")]
+    [InlineData("""{ "id": "Bad", "electricityKwPerPop": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "Nothing", "electricityKwPerPop": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N" }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "electricityKwPerPop": 0 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "input": { "product": "Water", "perPopPerMonth": 0 } }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "input": { "product": "Water", "perPopPerMonth": -1 }, "electricityKwPerPop": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "input": { "product": "Water" }, "electricityKwPerPop": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "input": { "product": "Nothing", "perPopPerMonth": 1 }, "electricityKwPerPop": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "input": 5, "electricityKwPerPop": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "input": { "product": "Water", "perPopPerMonth": 1 }, "electricityKwPerPop": -1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "input": { "product": "Water", "perPopPerMonth": 1 }, "electricityKwPerPop": "1" }""")]
+    [InlineData("""{ "id": "Ok", "need": "N", "electricityKwPerPop": 9 }""")]
+    public void Parse_BadModule_IsSkippedWithWarning(string bad)
+    {
+        var dataset = ParseSettlement($$"""
+            "modules": [ { "id": "Ok", "need": "N", "electricityKwPerPop": 2 }, {{bad}} ]
+            """);
+
+        var module = Assert.Single(dataset.Settlement!.Modules);
+        Assert.Equal("Ok", module.Id);
+        Assert.Null(module.Input);
+        Assert.Null(module.Output);
+        Assert.Null(module.IsUnlocked);
+        Assert.Equal((Rational)2, module.ElectricityKwPerPop);
+        Assert.Single(dataset.Warnings);
+    }
+
+    // 出す製品だけがおかしい施設は，出す製品なしで残す
+    [Theory]
+    [InlineData("""{ "product": "Nothing", "perPopPerMonth": 1 }""")]
+    [InlineData("""{ "product": "Water", "perPopPerMonth": -1 }""")]
+    [InlineData("""{ "product": "Water" }""")]
+    [InlineData("""{ "perPopPerMonth": 1 }""")]
+    [InlineData("5")]
+    public void Parse_BadModuleOutput_KeepsModuleWithoutOutput(string output)
+    {
+        var dataset = ParseSettlement($$"""
+            "modules": [ { "id": "M", "need": "N", "input": { "product": "Water", "perPopPerMonth": 1 }, "output": {{output}} } ]
+            """);
+
+        var module = Assert.Single(dataset.Settlement!.Modules);
+        Assert.Equal(new SettlementFlow("Water", 1), module.Input);
+        Assert.Null(module.Output);
+        Assert.Equal(Rational.Zero, module.ElectricityKwPerPop);
+        Assert.Single(dataset.Warnings);
+    }
+
+    // 病院: おかしいものは 1 件につき警告 1 件で読み飛ばし，ほかは残る
+    [Theory]
+    [InlineData("""{ "need": "N", "supplies": [ "Tonic" ], "perHundredPopsPerMonth": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "Nothing", "supplies": [ "Tonic" ], "perHundredPopsPerMonth": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "supplies": [ "Nothing", 5 ], "perHundredPopsPerMonth": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "supplies": [], "perHundredPopsPerMonth": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "perHundredPopsPerMonth": 1 }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "supplies": [ "Tonic" ] }""")]
+    [InlineData("""{ "id": "Bad", "need": "N", "supplies": [ "Tonic" ], "perHundredPopsPerMonth": -1 }""")]
+    [InlineData("""{ "id": "Ok", "need": "N", "supplies": [ "Water" ], "perHundredPopsPerMonth": 9 }""")]
+    public void Parse_BadHospital_IsSkippedWithWarning(string bad)
+    {
+        var dataset = ParseSettlement($$"""
+            "hospitals": [ { "id": "Ok", "need": "N", "supplies": [ "Tonic" ], "perHundredPopsPerMonth": 1 }, {{bad}} ]
+            """);
+
+        var hospital = Assert.Single(dataset.Settlement!.Hospitals);
+        Assert.Equal("Ok", hospital.Id);
+        Assert.Equal((Rational)1, hospital.PerHundredPopsPerMonth);
+        Assert.Single(dataset.Warnings);
+    }
+
+    // 病院の医療品は，製品の一覧に無いものだけを外す（警告は 1 件）
+    [Fact]
+    public void Parse_HospitalUnknownSupplies_AreRemoved()
+    {
+        var dataset = ParseSettlement("""
+            "hospitals": [ { "id": "H", "need": "N", "supplies": [ "Nothing", "Tonic", "", "Water" ], "perHundredPopsPerMonth": 1 } ]
+            """);
+
+        Assert.Equal(["Tonic", "Water"], Assert.Single(dataset.Settlement!.Hospitals).SupplyProductIds);
+        Assert.Single(dataset.Warnings);
+    }
+
+    // 住宅: ID の無いものと 2 つ目の同じ ID は読み飛ばす．収容人数が無い・負・整数でないものは 0
+    [Fact]
+    public void Parse_Housing_SkipBadAndDefaultCapacity()
+    {
+        var dataset = ParseSettlement("""
+            "housing": [ {}, { "id": "A" }, { "id": "A", "capacity": 5 }, { "id": "B", "capacity": -1 }, { "id": "C", "capacity": 1.5 } ]
+            """);
+
+        var housing = dataset.Settlement!.Housing;
+        Assert.Equal(["A", "B", "C"], housing.Select(house => house.Id));
+        Assert.All(housing, house =>
+        {
+            Assert.Equal(0, house.Capacity);
+            Assert.Empty(house.NeedsIncreases);
+            Assert.Empty(house.UnityIncreases);
+        });
+        Assert.Equal(2, dataset.Warnings.Length);
+    }
+
+    // 住宅の増加率は，おかしい行だけを外す（住宅は残す．警告は住宅につき 1 件）
+    [Fact]
+    public void Parse_HousingBadIncreases_AreRemoved()
+    {
+        var dataset = ParseSettlement("""
+            "housing": [ { "id": "H", "capacity": 10,
+              "needsIncreases": [ { "need": "Nothing", "percent": 5 }, { "need": "N", "percent": 10 }, { "need": "N", "percent": -1 }, { "need": "N" }, { "percent": 1 } ],
+              "unityIncreases": [ { "needs": [ "Nothing" ], "percent": 5 }, { "needs": [ "Nothing", "N" ], "percent": 20 }, { "needs": [ "N" ], "percent": "1" } ] } ]
+            """);
+
+        var house = Assert.Single(dataset.Settlement!.Housing);
+        Assert.Equal(10, house.Capacity);
+        Assert.Equal([new NeedIncrease("N", 10)], house.NeedsIncreases);
+        var unity = Assert.Single(house.UnityIncreases);
+        Assert.Equal(["N"], unity.NeedIds);
+        Assert.Equal((Rational)20, unity.Percent);
+        Assert.Single(dataset.Warnings);
+    }
+
+    // ごみの製品が一覧に無ければ null にして警告する．量はそのまま読む
+    [Fact]
+    public void Parse_UnknownLandfillProduct_IsNull()
+    {
+        var dataset = ParseSettlement("""
+            "landfillProduct": "Nothing", "landfillPerPopPerMonth": 0.5
+            """);
+
+        Assert.Null(dataset.Settlement!.LandfillProductId);
+        Assert.Equal(new Rational(1, 2), dataset.Settlement.LandfillPerPopPerMonth);
+        Assert.Single(dataset.Warnings);
+    }
+
+    // ごみの量が負か数でなければ null にして警告する
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("\"1\"")]
+    public void Parse_BadLandfillAmount_IsNull(string value)
+    {
+        var dataset = ParseSettlement($$"""
+            "landfillProduct": "Water", "landfillPerPopPerMonth": {{value}}
+            """);
+
+        Assert.Equal("Water", dataset.Settlement!.LandfillProductId);
+        Assert.Null(dataset.Settlement.LandfillPerPopPerMonth);
+        Assert.Single(dataset.Warnings);
+    }
+
     private static void AssertProduct(ProductDto expected, ProductKind expectedKind, Product actual)
     {
         Assert.Equal(expected.Id, actual.Id);

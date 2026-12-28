@@ -14,7 +14,7 @@ public class SampleDatasetTests
         Assert.Equal("見本の工場", dataset.GameName);
         Assert.Equal(1, dataset.ThirdPartyModCount);
         Assert.Equal(9, dataset.Buildings.Length);
-        Assert.Equal(13, dataset.Products.Length);
+        Assert.Equal(21, dataset.Products.Length);
         Assert.Equal(["ja-JP", "en-US"], dataset.Languages);
         Assert.Empty(dataset.Warnings);
     }
@@ -53,6 +53,43 @@ public class SampleDatasetTests
         Assert.Null(dataset.FindBuilding("SampleMixer")!.BuildCost);
         Assert.Empty(dataset.FindBuilding("SampleVent")!.BuildCost!.Value);
         Assert.Equal(8, dataset.Buildings.Count(building => building.BuildCost is not null));
+    }
+
+    // 見本の集落（作り物）が読めて，一通りの要素が入っている
+    [Fact]
+    public void Sample_Settlement()
+    {
+        var dataset = Load();
+        var data = Assert.IsType<SettlementData>(dataset.Settlement);
+
+        Assert.Equal(
+            ["SampleNeedFood", "SampleNeedGoods", "SampleNeedHealth", "SampleNeedPower", "SampleNeedWater"],
+            data.Needs.Select(need => need.Id));
+        Assert.Contains(data.Needs, need => need.Kind == PopNeedKind.Food);
+        Assert.Contains(data.Needs, need => need.Kind == PopNeedKind.Healthcare);
+        Assert.Contains(data.Needs, need => need.ConsumptionMultiplier != Rational.One);
+
+        Assert.Equal(2, data.FoodCategories.Length);
+        Assert.Equal(3, data.Foods.Length);
+        Assert.Contains(data.Foods.GroupBy(food => food.CategoryId), group => group.Count() == 2);
+
+        Assert.Equal(3, data.Modules.Length);
+        Assert.Contains(data.Modules, module => module.Output is not null);
+        Assert.Contains(data.Modules, module => module.Input is null && !module.ElectricityKwPerPop.IsZero);
+        Assert.Equal(2, Assert.Single(data.Hospitals).SupplyProductIds.Length);
+        Assert.Equal(2, data.Housing.Length);
+        Assert.Contains(data.Housing, house => !house.NeedsIncreases.IsEmpty);
+
+        Assert.NotNull(data.LandfillProductId);
+        Assert.NotNull(data.LandfillPerPopPerMonth);
+
+        // 集落で使う製品は，どれも製品の一覧にある
+        var products = data.Foods.Select(food => food.ProductId)
+            .Concat(data.Modules.Select(module => module.Input?.ProductId).OfType<string>())
+            .Concat(data.Modules.Select(module => module.Output?.ProductId).OfType<string>())
+            .Concat(data.Hospitals.SelectMany(hospital => hospital.SupplyProductIds))
+            .Append(data.LandfillProductId!);
+        Assert.All(products, id => Assert.NotNull(dataset.FindProduct(id)));
     }
 
     // アイコンは，置いてあるものは場所が引け，わざと置かないものは引けない
