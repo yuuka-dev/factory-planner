@@ -7,6 +7,7 @@ using Mafi.Base.Prototypes.Machines.PowerGenerators;
 using Mafi.Collections.ImmutableCollections;
 using Mafi.Collections.ReadonlyCollections;
 using Mafi.Core;
+using Mafi.Core.Buildings.Farms;
 using Mafi.Core.Buildings.Settlements;
 using Mafi.Core.Economy;
 using Mafi.Core.Entities;
@@ -75,6 +76,7 @@ internal sealed class GameReader
         Step("回転力で発電する建物", () => ReadElectricityGeneratorsFromMechPower(protos));
         Step("製品で発電する建物", () => ReadElectricityGeneratorsFromProduct(protos));
         Step("回転力を作る建物", () => ReadMechPowerGeneratorsFromProduct(protos));
+        ReadFarming(protos);
         Step("建設コスト", ReadBuildCosts);
         ReadSettlement(protos);
         Step("入れなかった建物の一覧", () => NoteOtherBuildings(protos));
@@ -632,12 +634,209 @@ internal sealed class GameReader
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ReadLandfill(RawSettlement settlement)
     {
+        Option<ProductProto> waste = _resolver.Resolve<ProtosDb>().Get<ProductProto>(IdsCore.Products.Waste);
+        if (waste.HasValue)
+        {
+            settlement.LandfillProductId = Item(waste.Value, 0).ProductId;
+        }
+
         foreach (Settlement live in _resolver.Resolve<SettlementsManager>().Settlements)
         {
             settlement.LandfillPerPopPerMonth = decimal.Round(ToDecimal(live.BaseLandfillPerPopPerDay.Value) * 30m, 6);
             return;
         }
     }
+
+    // ----- 農場・作物・畜産 -----
+
+    // 建設コストの読み取りより前に呼ぶ（農場も，建設コストを読む対象に入れるため）
+    private void ReadFarming(ProtosDb protos)
+    {
+        var farming = new RawFarming();
+        _snapshot.Farming = farming;
+        Step("作物", () => ReadCrops(protos, farming));
+        Step("農場", () => ReadFarms(protos, farming));
+        Step("肥料", () => ReadFertilizers(protos, farming));
+        Step("畜産の建物", () => ReadAnimalFarms(protos, farming));
+        Step("農場の定数と倍率", () => ReadFarmingConstants(farming));
+        Step("設置済みの農場の見積もり", ReadLiveFarmEstimates);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadCrops(ProtosDb protos, RawFarming farming)
+    {
+        foreach (CropProto crop in protos.All<CropProto>())
+        {
+            if (!crop.IsAvailable)
+            {
+                continue;
+            }
+
+            farming.Crops.Add(new RawCrop
+            {
+                Id = crop.Id.Value ?? "",
+                ModId = ModIdOf(crop),
+                IconPath = crop.IconPath,
+                IsUnlocked = crop.IsUnlockedAndAvailable,
+                Name = crop.Strings.Name.TranslatedString ?? "",
+                EnglishName = English(crop),
+                ProductId = crop.IsEmptyCrop ? null : Item(crop.ProductProduced.Product, 0).ProductId,
+                DaysToGrow = crop.DaysToGrow,
+                MinFertilityPercent = Ratio(crop.MinFertilityToStartGrowth) * 100m,
+                RequiresGreenhouse = crop.RequiresGreenhouse,
+            });
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadFarms(ProtosDb protos, RawFarming farming)
+    {
+        foreach (FarmProto farm in protos.All<FarmProto>())
+        {
+            if (!farm.IsAvailable)
+            {
+                continue;
+            }
+
+            var raw = new RawFarm
+            {
+                Building = NewBuilding(farm, farm.Costs.Workers, farm.IconPath),
+                IsGreenhouse = farm.IsGreenhouse,
+                HasIrrigationAndFertilizer = farm.HasIrrigationAndFertilizerSupport,
+                FertilityReplenishPercentPerDay = Ratio(farm.FertilityReplenishPerDay) * 100m,
+                YieldMultiplierPercent = Ratio(farm.YieldMultiplier) * 100m,
+                DemandsMultiplierPercent = Ratio(farm.DemandsMultiplier) * 100m,
+                WaterProductId = Item(farm.WaterCollectedPerDay.Product, 0).ProductId,
+                RainWaterPerDay = ToDecimal(farm.WaterCollectedPerDay.Quantity.Value),
+                EvaporationPerDay = ToDecimal(farm.WaterEvaporationPerDay.Value),
+            };
+            foreach (CropProto crop in protos.All<CropProto>())
+            {
+                if (!crop.IsAvailable || (crop.RequiresGreenhouse && !farm.IsGreenhouse))
+                {
+                    continue;
+                }
+
+                raw.Crops.Add(new RawFarmCrop
+                {
+                    CropId = crop.Id.Value ?? "",
+                    Yield = crop.IsEmptyCrop ? 0m : ToDecimal(crop.GetProductProduced(farm).Quantity.Value),
+                    WaterPerDay = ToDecimal(crop.GetConsumedWaterPerDay(farm).Value),
+                    FertilityPercentPerDay = Ratio(crop.GetConsumedFertilityPerDay(farm)) * 100m,
+                });
+            }
+
+            farming.Farms.Add(raw);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadFertilizers(ProtosDb protos, RawFarming farming)
+    {
+        foreach (ProductProto product in protos.All<ProductProto>())
+        {
+            if (!product.IsAvailable || !product.TryGetParam(out FertilizerProductParam param))
+            {
+                continue;
+            }
+
+            farming.Fertilizers.Add(new RawFertilizer
+            {
+                ProductId = Item(product, 0).ProductId,
+                FertilityPercentPerQuantity = Ratio(param.FertilityPerQuantity) * 100m,
+                MaxFertilityPercent = Ratio(param.MaxFertility) * 100m,
+            });
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadAnimalFarms(ProtosDb protos, RawFarming farming)
+    {
+        foreach (AnimalFarmProto farm in protos.All<AnimalFarmProto>())
+        {
+            if (!farm.IsAvailable)
+            {
+                continue;
+            }
+
+            var raw = new RawAnimalFarm
+            {
+                Building = NewBuilding(farm, farm.Costs.Workers, farm.IconPath),
+                Capacity = farm.AnimalsCapacity,
+                FoodProductId = Item(farm.FoodPerAnimalPerMonth.Product, 0).ProductId,
+                FoodPerAnimalPerMonth = ToDecimal(farm.FoodPerAnimalPerMonth.Quantity.Value),
+                WaterProductId = Item(farm.WaterPerAnimalPerMonth.Product, 0).ProductId,
+                WaterPerAnimalPerMonth = ToDecimal(farm.WaterPerAnimalPerMonth.Quantity.Value),
+                CarcassProductId = Item(farm.CarcassProto, 0).ProductId,
+                CarcassPerAnimal = ToDecimal(farm.CarcassMultiplier),
+                BornPer100PerMonth = ToDecimal(farm.AnimalsBornPer100AnimalsPerMonth),
+            };
+            if (farm.ProducedPerAnimalPerMonth.HasValue)
+            {
+                PartialProductQuantity produced = farm.ProducedPerAnimalPerMonth.Value;
+                raw.ProducedProductId = Item(produced.Product, 0).ProductId;
+                raw.ProducedPerAnimalPerMonth = ToDecimal(produced.Quantity.Value);
+            }
+
+            farming.AnimalFarms.Add(raw);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadFarmingConstants(RawFarming farming)
+    {
+        farming.SameCropFertilityPenaltyPercent = Ratio(Farm.FERTILITY_PENALTY_FOR_SAME_CROP) * 100m;
+        farming.ReplenishAbove100Percent = Ratio(Farm.FERTILITY_REPLENISH_MULT_WHEN_ABOVE_100) * 100m;
+        farming.CropSlots = Farm.CROP_SLOTS_COUNT;
+
+        IPropertiesDb properties = _resolver.Resolve<IPropertiesDb>();
+        farming.YieldMultiplierPercent = Ratio(properties.GetProperty(IdsCore.PropertyIds.FarmYieldMultiplier).Value) * 100m;
+        farming.WaterMultiplierPercent =
+            Ratio(properties.GetProperty(IdsCore.PropertyIds.FarmWaterConsumptionMultiplier).Value) * 100m;
+    }
+
+    // 設置済みの農場について，ゲームが出している見積もりを，報告のファイルに書く（計算の式を確かめるため．データには入れない）
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadLiveFarmEstimates()
+    {
+        int written = 0;
+        foreach (Farm farm in _resolver.Resolve<IEntitiesManager>().GetAllEntitiesOfType<Farm>())
+        {
+            if (written >= MaxLiveFarmNotes)
+            {
+                break;
+            }
+
+            var crops = new List<string>();
+            foreach (Option<CropProto> slot in farm.Schedule)
+            {
+                crops.Add(slot.HasValue ? slot.Value.Id.Value ?? "" : "-");
+            }
+
+            var yields = new List<string>();
+            foreach (ProductQuantity yield in farm.AvgYieldPerYear)
+            {
+                yields.Add((yield.Product.Id.Value ?? "") + "=" + Number(yield.Quantity.Value));
+            }
+
+            _snapshot.Notes.Add("農場の見積もり: " + (farm.Prototype.Id.Value ?? "")
+                + " 作付け=[" + string.Join(",", crops) + "]"
+                + " 肥沃度=" + Number(Ratio(farm.Fertility) * 100m)
+                + " 目標=" + Number(Ratio(farm.FertilityTargetValue) * 100m)
+                + " 自然のつり合い=" + Number(Ratio(farm.NaturalFertilityEquilibrium) * 100m)
+                + " 自然に戻る/日=" + Number(Ratio(farm.NaturalReplenishPerDay) * 100m)
+                + " 肥料で要る/日=" + Number(Ratio(farm.FertilityNeededPerDay) * 100m)
+                + " 肥料の上限=" + Number(Ratio(farm.MaxFertilityProvidedByFertilizer) * 100m)
+                + " 水/月=" + Number(ToDecimal(farm.AvgWaterNeedPerMonth.Value))
+                + " 一巡の日数=" + farm.TotalRotationDurationDays
+                + " 収量/年=[" + string.Join(",", yields) + "]");
+            written++;
+        }
+    }
+
+    private const int MaxLiveFarmNotes = 40;
+
+    private static string Number(decimal value) => value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
 
     private const int PopsForRates = 10000;
 
