@@ -47,6 +47,18 @@ public static class TextBoxCommit
     /// <summary><see cref="SelectAllOnFocusProperty"/> を書く．</summary>
     public static void SetSelectAllOnFocus(TextBox box, bool value) => box.SetValue(SelectAllOnFocusProperty, value);
 
+    /// <summary>
+    /// 欄に打ちかけがあれば，確定する（フォーカスはそのまま．ファイルの操作や，窓を閉じる前に呼ぶ）．
+    /// null と，確定の命令の無い欄では，何もしない．
+    /// </summary>
+    public static void CommitPending(TextBox? box)
+    {
+        if (box is not null)
+        {
+            Commit(box);
+        }
+    }
+
     private static void OnCommandChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not TextBox box)

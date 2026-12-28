@@ -1,8 +1,127 @@
+<!-- 窓の枠: 上の帯，左の一覧，中央の編集面（データが無ければ案内を重ねる），右の収支，下の知らせ．DataContext は MainViewModel． -->
 <Window x:Class="YuukaDev.FactoryPlanner.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Factory Planner"
+        xmlns:l="clr-namespace:YuukaDev.FactoryPlanner.App.Localization"
+        xmlns:v="clr-namespace:YuukaDev.FactoryPlanner.App.Views"
+        Title="{Binding Title}"
         Width="1400" Height="860"
-        MinWidth="900" MinHeight="560">
-    <Grid />
+        MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}"
+        FontFamily="{DynamicResource AppFont}" FontSize="13">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/FactoryPlanner;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+            <Style x:Key="BarLabel" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Window.InputBindings>
+        <KeyBinding Key="Z" Modifiers="Control" Command="{Binding UndoCommand}" />
+        <KeyBinding Key="Y" Modifiers="Control" Command="{Binding RedoCommand}" />
+        <KeyBinding Key="Z" Modifiers="Control+Shift" Command="{Binding RedoCommand}" />
+        <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveCommand}" />
+        <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding SaveAsCommand}" />
+        <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenCommand}" />
+        <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewCommand}" />
+    </Window.InputBindings>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="24" />
+        </Grid.RowDefinitions>
+
+        <!-- 上の帯 -->
+        <Border Background="{StaticResource BarBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="10,7">
+            <DockPanel LastChildFill="False">
+                <Menu DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <MenuItem x:Name="FileMenu" Header="{l:Text menu.file}" HeaderStringFormat="{}{0} ▾">
+                        <MenuItem Header="{l:Text menu.new}" InputGestureText="Ctrl+N" Command="{Binding NewCommand}" />
+                        <MenuItem Header="{l:Text menu.open}" InputGestureText="Ctrl+O" Command="{Binding OpenCommand}" />
+                        <MenuItem Header="{l:Text menu.save}" InputGestureText="Ctrl+S" Command="{Binding SaveCommand}" />
+                        <MenuItem Header="{l:Text menu.saveAs}" InputGestureText="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" />
+                        <Separator />
+                        <MenuItem x:Name="RecentMenu" Header="{l:Text menu.recent}" ItemsSource="{Binding RecentFiles}"
+                                  IsEnabled="{Binding HasRecentFiles}">
+                            <MenuItem.ItemContainerStyle>
+                                <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                    <Setter Property="Header" Value="{Binding Label}" />
+                                    <Setter Property="ToolTip" Value="{Binding Path}" />
+                                    <EventSetter Event="Click" Handler="OnRecentFileClick" />
+                                </Style>
+                            </MenuItem.ItemContainerStyle>
+                        </MenuItem>
+                    </MenuItem>
+                </Menu>
+                <Button DockPanel.Dock="Left" Style="{StaticResource BarButton}" Content="{l:Text bar.undo}" ContentStringFormat="↶ {0}"
+                        Command="{Binding UndoCommand}" Margin="8,0,0,0" />
+                <Button DockPanel.Dock="Left" Style="{StaticResource BarButton}" Content="{l:Text bar.redo}" ContentStringFormat="↷ {0}"
+                        Command="{Binding RedoCommand}" Margin="8,0,0,0" />
+
+                <!-- 右に寄せるものは，右端から順に書く -->
+                <ComboBox x:Name="LanguageList" DockPanel.Dock="Right" MinWidth="90" Margin="12,0,0,0"
+                          ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" DisplayMemberPath="Label"
+                          ToolTip="{l:Text bar.language}" />
+                <TextBlock DockPanel.Dock="Right" Text="{l:Text bar.perMonth}" FontSize="12" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="{l:Text bar.unit}" Style="{StaticResource BarLabel}" Margin="14,0,6,0" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="⟳" ToolTip="{l:Text bar.reload}"
+                        Command="{Binding ReloadDatasetsCommand}" Margin="6,0,0,0" />
+                <ComboBox x:Name="DatasetList" DockPanel.Dock="Right" MinWidth="220" MaxWidth="360"
+                          ItemsSource="{Binding Datasets}" SelectedItem="{Binding SelectedDataset}"
+                          SelectionChanged="OnDatasetSelectionChanged">
+                    <ComboBox.ItemContainerStyle>
+                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                            <Setter Property="IsEnabled" Value="{Binding Choice.IsUsable}" />
+                        </Style>
+                    </ComboBox.ItemContainerStyle>
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock DockPanel.Dock="Right" Text="{l:Text bar.dataset}" Style="{StaticResource BarLabel}" Margin="0,0,6,0" />
+            </DockPanel>
+        </Border>
+
+        <!-- 本体 -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="252" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="266" />
+            </Grid.ColumnDefinitions>
+            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+                <v:RecipeListView DataContext="{Binding RecipeList}" />
+            </Border>
+            <Grid Grid.Column="1" ClipToBounds="True">
+                <v:EditorView DataContext="{Binding Editor}" />
+                <v:EmptyStateView Visibility="{Binding ShowsGuide, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
+            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="1,0,0,0">
+                <v:BalanceView DataContext="{Binding Balance}" />
+            </Border>
+        </Grid>
+
+        <!-- 知らせ -->
+        <Border Grid.Row="2" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+            <TextBlock Text="{Binding Notice}" ToolTip="{Binding Notice}" Margin="10,0" FontSize="12" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" Foreground="{StaticResource MutedBrush}" />
+        </Border>
+    </Grid>
 </Window>
