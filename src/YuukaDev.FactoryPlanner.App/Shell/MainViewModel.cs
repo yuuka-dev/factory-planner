@@ -26,6 +26,19 @@ internal sealed record LanguageOption(UiLanguage Language, string Label);
 /// <param name="Label">ファイルの名前．</param>
 internal sealed record RecentFileItem(string Path, string Label);
 
+/// <summary>中央に出すページ．計画には保存しない．</summary>
+internal enum MainPage
+{
+    /// <summary>箱と線の編集面．</summary>
+    Plan,
+
+    /// <summary>目標の量から組むライン．</summary>
+    Chain,
+
+    /// <summary>集落の入力と，要る量．</summary>
+    Settlement,
+}
+
 /// <summary>
 /// 窓の全体の裏側．編集面・左の一覧・右の収支をつなぎ，開く・保存・データの切り替え・言語・設定をまとめる．
 /// UI のスレッドからだけ使う．
@@ -56,6 +69,7 @@ internal sealed partial class MainViewModel : ObservableObject
     private string _notice = "";
     private DatasetOption? _selectedDataset;
     private LanguageOption _selectedLanguage;
+    private MainPage _page;
 
     /// <summary>画面の各部の裏側を作ってつなぐ．設定とデータは，<see cref="Start"/> で読む．</summary>
     public MainViewModel(PlannerState state, DatasetLibrary library, SettingsStore settings, IconCache icons,
@@ -71,9 +85,14 @@ internal sealed partial class MainViewModel : ObservableObject
 
         Editor = new EditorViewModel(state);
         RecipeList = new RecipeListViewModel(state,
-            (buildingId, recipeId) => Editor.AddMachine(buildingId, recipeId),
-            () => Editor.AddManual());
+            (buildingId, recipeId) => ShowAdded(Editor.AddMachine(buildingId, recipeId)),
+            () => ShowAdded(Editor.AddManual()));
         Balance = new BalanceViewModel(state);
+        Settlement = new SettlementViewModel(state);
+        Settlement.Chain.Appended += ShowAppended;
+        Chain = new ChainViewModel(state);
+        Chain.Results.Appended += ShowAppended;
+        ActivateShownPage();
         Editor.RequestManualEdit = node => _dialogs.EditManual(new ManualEditorViewModel(state, node));
         Editor.Notice += text => Notice = text;
 
@@ -103,6 +122,68 @@ internal sealed partial class MainViewModel : ObservableObject
 
     /// <summary>右の収支．</summary>
     public BalanceViewModel Balance { get; }
+
+    /// <summary>中央の「集落」のページ．</summary>
+    public SettlementViewModel Settlement { get; }
+
+    /// <summary>中央の「ライン」のページ．</summary>
+    public ChainViewModel Chain { get; }
+
+    /// <summary>中央に出しているページ．</summary>
+    public MainPage Page
+    {
+        get => _page;
+        set
+        {
+            if (Set(ref _page, value))
+            {
+                ActivateShownPage();
+                Raise(nameof(IsPlanPage));
+                Raise(nameof(IsChainPage));
+                Raise(nameof(IsSettlementPage));
+                Raise(nameof(ShowsGuide));
+            }
+        }
+    }
+
+    /// <summary>「計画」のページか．true を入れると，そのページにする（切り替えの丸いボタンのため）．</summary>
+    public bool IsPlanPage
+    {
+        get => Page == MainPage.Plan;
+        set
+        {
+            if (value)
+            {
+                Page = MainPage.Plan;
+            }
+        }
+    }
+
+    /// <summary>「ライン」のページか．true を入れると，そのページにする．</summary>
+    public bool IsChainPage
+    {
+        get => Page == MainPage.Chain;
+        set
+        {
+            if (value)
+            {
+                Page = MainPage.Chain;
+            }
+        }
+    }
+
+    /// <summary>「集落」のページか．true を入れると，そのページにする．</summary>
+    public bool IsSettlementPage
+    {
+        get => Page == MainPage.Settlement;
+        set
+        {
+            if (value)
+            {
+                Page = MainPage.Settlement;
+            }
+        }
+    }
 
     /// <summary>窓の題．ファイル名（無ければ「無題」）と未保存の印に，アプリの名前を続ける．</summary>
     public string Title =>
@@ -164,8 +245,8 @@ internal sealed partial class MainViewModel : ObservableObject
     /// <summary>使えるデータセットが，一覧に 1 つも無いか．</summary>
     public bool HasNoUsableDataset => !Datasets.Any(option => option.Choice.IsUsable);
 
-    /// <summary>中央に入れ方の案内を出すか．使えるデータが無く，計画に箱が無いとき．</summary>
-    public bool ShowsGuide => HasNoUsableDataset && State.Plan.Nodes.IsEmpty;
+    /// <summary>中央に入れ方の案内を出すか．「計画」のページで，使えるデータが無く，計画が空のとき．</summary>
+    public bool ShowsGuide => IsPlanPage && HasNoUsableDataset && IsPlanBlank;
 
     /// <summary>選べる言語．</summary>
     public IReadOnlyList<LanguageOption> Languages { get; } =
@@ -250,6 +331,34 @@ internal sealed partial class MainViewModel : ObservableObject
         var window = placement is { IsFinite: true } ? placement : _settings.Window;
         ChangeSettings(_settings with { Window = window });
     }
+
+    // 左の一覧から箱を足したら，「計画」のページで見せる（ほかのページでは，隠れた編集面に足されて分からない）．
+    // 足さなかったとき（手入力の取り消しなど）は，ページを変えない
+    private void ShowAdded(string? nodeId)
+    {
+        if (nodeId is not null)
+        {
+            Page = MainPage.Plan;
+        }
+    }
+
+    // 見えていないページの結果の部品は，解かずにおく
+    private void ActivateShownPage()
+    {
+        Chain.Results.IsActive = Page == MainPage.Chain;
+        Settlement.Chain.IsActive = Page == MainPage.Settlement;
+    }
+
+    // 「計画に入れる」で箱を足したら，「計画」のページで見せる
+    private void ShowAppended(IReadOnlyList<string> nodeIds)
+    {
+        Page = MainPage.Plan;
+        Editor.ShowNodes([.. nodeIds]);
+    }
+
+    // 計画が空か（箱も線も無く，集落とラインの入力も無い）
+    private bool IsPlanBlank => State.Plan.Nodes.IsEmpty && State.Plan.Links.IsEmpty && State.Plan.Settlement.IsEmpty
+        && State.Plan.Chain.IsEmpty;
 
     // 題と未保存の確認に出す名前
     private string DocumentName => FilePath is { } path ? Path.GetFileName(path) : State.Loc["file.untitled"];

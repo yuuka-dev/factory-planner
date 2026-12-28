@@ -119,11 +119,11 @@ internal sealed partial class MainViewModel
     }
 
     // 何も選んでいなかったときの読み直し．計画のゲーム名と同じデータを選ぶ．
-    // 無ければ，箱の無い計画だけ起動と同じ決まりで選ぶ（箱のある計画を，黙って別のデータで計算し直さない）
+    // 無ければ，空の計画だけ起動と同じ決まりで選ぶ（中身のある計画を，黙って別のデータで計算し直さない）
     private void SelectWhenNoneWasSelected()
     {
         var match = string.IsNullOrEmpty(_fileGameName) ? null : FindUsableByGameName(_fileGameName);
-        if ((match is null || !TryUse(match)) && State.Plan.Nodes.IsEmpty)
+        if ((match is null || !TryUse(match)) && IsPlanBlank)
         {
             SelectInitialDataset(_settings.LastDatasetFolder);
         }

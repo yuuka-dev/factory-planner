@@ -4,6 +4,9 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using YuukaDev.FactoryPlanner.Core.Chains;
+using YuukaDev.FactoryPlanner.Core.Numerics;
+using YuukaDev.FactoryPlanner.Core.Settlements;
 
 namespace YuukaDev.FactoryPlanner.Core.Plans;
 
@@ -18,7 +21,7 @@ public sealed record PlanView(double X, double Y, double Zoom)
 }
 
 /// <summary>計画ファイル 1 つの中身．元に戻す・やり直しの対象は <c>Plan</c> だけ．</summary>
-/// <param name="Plan">箱と線．</param>
+/// <param name="Plan">箱と線と，集落の入力と，自動で組む入力．</param>
 /// <param name="DatasetGameName">計画を組んだデータのゲーム名．無ければ null．</param>
 /// <param name="View">画面の見え方．</param>
 public sealed record PlanDocument(Plan Plan, string? DatasetGameName, PlanView View);
@@ -26,11 +29,19 @@ public sealed record PlanDocument(Plan Plan, string? DatasetGameName, PlanView V
 /// <summary>
 /// 計画ファイル（<c>.fplan</c>）の読み書き．
 /// 開いた計画の中身は，黙って消さない・書き換えない．中身がおかしいファイルは，直して開かずに <see cref="PlanFileException"/> にする．
+/// 集落の入力（<c>settlement</c>）と自動で組む入力（<c>chain</c>）も同じで，型や形がおかしい値，読んで書き戻すと中身が変わる値が
+/// あれば開かない．項目が無いのは空の入力．データに無い ID は，そのまま持つ．知らない項目は，箱や線と同じく無視する．
 /// </summary>
 public static class PlanFile
 {
-    /// <summary>書き出す形式の版．開けるのは，この版まで．</summary>
-    public const int CurrentFormatVersion = 1;
+    /// <summary>
+    /// 開ける形式の版の上限．書くときは，集落かラインの入力があればこの版，どちらも無ければ 1
+    /// （版 1 までの v1.1.0 は，この 2 つを知らないので，開くと保存で落とす．版が新しければ開くのを断る）．
+    /// </summary>
+    public const int CurrentFormatVersion = 2;
+
+    // 集落もラインも使わない計画の版
+    private const int BasicFormatVersion = 1;
 
     /// <summary>計画ファイルの拡張子．</summary>
     public const string Extension = ".fplan";
@@ -147,7 +158,8 @@ public static class PlanFile
     private static void WriteDocument(Utf8JsonWriter writer, PlanDocument document)
     {
         writer.WriteStartObject();
-        writer.WriteNumber("formatVersion", CurrentFormatVersion);
+        var hasNewContent = !document.Plan.Settlement.IsEmpty || !document.Plan.Chain.IsEmpty;
+        writer.WriteNumber("formatVersion", hasNewContent ? CurrentFormatVersion : BasicFormatVersion);
 
         writer.WriteStartObject("dataset");
         writer.WriteString("gameName", document.DatasetGameName);    // null は null と書かれる
@@ -172,6 +184,17 @@ public static class PlanFile
 
         writer.WriteEndArray();
 
+        // 何も入れていなければ書かない（集落を使わない計画のファイルは，これまでと同じになる）
+        if (!document.Plan.Settlement.IsEmpty)
+        {
+            WriteSettlement(writer, document.Plan.Settlement);
+        }
+
+        if (!document.Plan.Chain.IsEmpty)
+        {
+            WriteChain(writer, document.Plan.Chain);
+        }
+
         writer.WriteStartObject("view");
         writer.WriteNumber("x", FiniteOr(document.View.X, 0));
         writer.WriteNumber("y", FiniteOr(document.View.Y, 0));
@@ -179,6 +202,72 @@ public static class PlanFile
         writer.WriteEndObject();
 
         writer.WriteEndObject();
+    }
+
+    private static void WriteSettlement(Utf8JsonWriter writer, SettlementInput input)
+    {
+        writer.WriteStartObject("settlement");
+        writer.WriteNumber("population", input.Population);
+        WriteOptional(writer, "housing", input.HousingId);
+
+        writer.WriteStartArray("foods");
+        foreach (var food in input.FoodProductIds)
+        {
+            writer.WriteStringValue(food);
+        }
+
+        writer.WriteEndArray();
+
+        writer.WriteStartObject("modules");
+        foreach (var (need, module) in input.ModuleByNeed)
+        {
+            writer.WriteString(need, module);
+        }
+
+        writer.WriteEndObject();
+
+        WriteOptional(writer, "hospital", input.HospitalId);
+        WriteOptional(writer, "medicalProduct", input.MedicalProductId);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteChain(Utf8JsonWriter writer, ChainInput input)
+    {
+        writer.WriteStartObject("chain");
+        writer.WriteStartArray("targets");
+        // 読むときに断る形は書かない（開けないファイルを作らない）: 同じ製品の目標は足し，0 以下の量は落とす（解くときと同じ）
+        foreach (var product in input.Targets.Where(target => target.PerMonth.Sign > 0)
+            .GroupBy(target => target.ProductId, StringComparer.Ordinal))
+        {
+            var perMonth = product.Aggregate(Rational.Zero, (total, target) => total + target.PerMonth);
+            writer.WriteStartObject();
+            writer.WriteString("product", product.Key);
+            writer.WriteNumber("perMonth", ChainToPlan.ToDecimal(perMonth));
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+
+        writer.WriteStartObject("choices");
+        foreach (var (product, process) in input.Choices)
+        {
+            writer.WriteStartObject(product);
+            writer.WriteString("building", process.BuildingId);
+            writer.WriteString("recipe", process.RecipeId);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+    }
+
+    // null は書かない
+    private static void WriteOptional(Utf8JsonWriter writer, string name, string? value)
+    {
+        if (value is not null)
+        {
+            writer.WriteString(name, value);
+        }
     }
 
     private static void WriteNode(Utf8JsonWriter writer, PlanNode node)
@@ -299,8 +388,129 @@ public static class PlanFile
         }
 
         // まったく同じ線は，最初の 1 本だけにする．先の箱が無い線は，消さずに持つ
-        return new Plan(nodes.ToImmutable(), ReadArray(root, "links").Select(ReadLink).Distinct().ToImmutableList());
+        return new Plan(nodes.ToImmutable(), ReadArray(root, "links").Select(ReadLink).Distinct().ToImmutableList())
+        {
+            Settlement = ReadSettlement(root),
+            Chain = ReadChain(root),
+        };
     }
+
+    // 自動で組む入力．項目が無ければ空．おかしい値があれば，ファイルを開かない（読み飛ばすと，次の保存で消える）
+    private static ChainInput ReadChain(JsonElement root)
+    {
+        if (!TryGetShaped(root, "chain", JsonValueKind.Object, out var chain))
+        {
+            return ChainInput.Empty;
+        }
+
+        var targets = ChainInput.Empty.Targets.ToBuilder();
+        if (TryGetShaped(chain, "targets", JsonValueKind.Array, out var list))
+        {
+            var products = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var element in list.EnumerateArray())
+            {
+                var product = RequireId(element, "product");
+                if (!TryGet(element, "perMonth", out var value) || value.ValueKind != JsonValueKind.Number
+                    || !value.TryGetDecimal(out var perMonth) || perMonth <= 0)
+                {
+                    throw Invalid($"目標 {product} の量（perMonth）が，0 より大きい数ではありません．");
+                }
+
+                if (!products.Add(product))
+                {
+                    throw Invalid($"目標 {product} が 2 つあります．");
+                }
+
+                targets.Add(new ChainTarget(product, Rational.FromDecimal(perMonth)));
+            }
+        }
+
+        var choices = ChainInput.Empty.Choices.ToBuilder();
+        if (TryGetShaped(chain, "choices", JsonValueKind.Object, out var byProduct))
+        {
+            foreach (var property in byProduct.EnumerateObject())
+            {
+                choices[RequireName(property, "choices")] =
+                    new ProcessKey(RequireId(property.Value, "building"), RequireId(property.Value, "recipe"));
+            }
+        }
+
+        return new ChainInput(targets.ToImmutable(), choices.ToImmutable());
+    }
+
+    // 集落の入力．項目が無ければ空．おかしい値があれば，ファイルを開かない
+    private static SettlementInput ReadSettlement(JsonElement root)
+    {
+        if (!TryGetShaped(root, "settlement", JsonValueKind.Object, out var settlement))
+        {
+            return SettlementInput.Empty;
+        }
+
+        long population = 0;
+        if (TryGet(settlement, "population", out var number)
+            && !(number.ValueKind == JsonValueKind.Number && number.TryGetInt64(out population) && population >= 0))
+        {
+            throw Invalid("人口（population）が，0 以上の整数ではありません．");
+        }
+
+        var foods = SettlementInput.Empty.FoodProductIds.ToBuilder();
+        if (TryGetShaped(settlement, "foods", JsonValueKind.Array, out var list))
+        {
+            foreach (var food in list.EnumerateArray())
+            {
+                if (!foods.Add(AsId(food, "foods の要素")))
+                {
+                    throw Invalid($"食料 {food.GetString()} が 2 つあります．");
+                }
+            }
+        }
+
+        var modules = SettlementInput.Empty.ModuleByNeed.ToBuilder();
+        if (TryGetShaped(settlement, "modules", JsonValueKind.Object, out var byNeed))
+        {
+            foreach (var property in byNeed.EnumerateObject())
+            {
+                modules[RequireName(property, "modules")] = AsId(property.Value, "modules の値");
+            }
+        }
+
+        return new SettlementInput(
+            population,
+            ReadOptionalId(settlement, "housing"),
+            foods.ToImmutable(),
+            modules.ToImmutable(),
+            ReadOptionalId(settlement, "hospital"),
+            ReadOptionalId(settlement, "medicalProduct"));
+    }
+
+    // 項目があれば真．あるのに形（オブジェクトか配列か）が違えば，開かない
+    private static bool TryGetShaped(JsonElement owner, string name, JsonValueKind kind, out JsonElement value)
+    {
+        if (!TryGet(owner, name, out value))
+        {
+            return false;
+        }
+
+        return value.ValueKind == kind ? true : throw Invalid($"{name} の形がおかしいです．");
+    }
+
+    // ID は，空でない文字列
+    private static string AsId(JsonElement value, string what) =>
+        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } id
+            ? id
+            : throw Invalid($"{what} が，空でない文字列ではありません．");
+
+    // 必ず要る ID の項目．owner がオブジェクトでないときも，「無い」になる
+    private static string RequireId(JsonElement owner, string name) =>
+        TryGet(owner, name, out var value) ? AsId(value, name) : throw Invalid($"{name} がありません．");
+
+    // 無くてもよい ID の項目．無ければ null
+    private static string? ReadOptionalId(JsonElement owner, string name) =>
+        TryGet(owner, name, out var value) ? AsId(value, name) : null;
+
+    // ID を名前にした項目の名前
+    private static string RequireName(JsonProperty property, string what) =>
+        property.Name.Length > 0 ? property.Name : throw Invalid($"{what} に，名前の無い項目があります．");
 
     private static PlanNode ReadNode(JsonElement element)
     {

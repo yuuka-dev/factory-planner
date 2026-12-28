@@ -106,6 +106,12 @@ public sealed class Dataset
     /// <summary>建物の一覧．</summary>
     public ImmutableArray<Building> Buildings { get; }
 
+    /// <summary>集落の情報．データに無ければ null．</summary>
+    public SettlementData? Settlement { get; init; }
+
+    /// <summary>農場・作物・肥料・畜産の情報．データに無ければ null．</summary>
+    public FarmingData? Farming { get; init; }
+
     /// <summary>読み飛ばしたものの説明（ログ用）．</summary>
     public ImmutableArray<string> Warnings { get; }
 

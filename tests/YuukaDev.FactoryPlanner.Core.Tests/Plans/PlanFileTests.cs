@@ -1,3 +1,6 @@
+using YuukaDev.FactoryPlanner.Core.Chains;
+using YuukaDev.FactoryPlanner.Core.Settlements;
+
 namespace YuukaDev.FactoryPlanner.Core.Tests;
 
 public class PlanFileTests
@@ -211,7 +214,7 @@ public class PlanFileTests
 
     // 新しすぎる版は開かない
     [Fact]
-    public void Deserialize_NewerVersion() => Assert.Equal(PlanFileError.NewerVersion, ErrorOf("""{ "formatVersion": 2, "nodes": [] }"""));
+    public void Deserialize_NewerVersion() => Assert.Equal(PlanFileError.NewerVersion, ErrorOf("""{ "formatVersion": 3, "nodes": [] }"""));
 
     // 中身がおかしいものは開かない
     [Theory]
@@ -422,5 +425,335 @@ public class PlanFileTests
         Assert.Equal((0d, 5d), (manual.X, manual.Y));
         Assert.Equal((0d, 7d), (unknown.X, unknown.Y));
         Assert.Equal(new PlanView(0, 0, 1), again.View);
+    }
+
+    private static PlanDocument WithSettlement(SettlementInput input) =>
+        new(Plan.Empty with { Settlement = input }, null, PlanView.Default);
+
+    private static SettlementInput ReadTown(string settlement) =>
+        PlanFile.Deserialize($$"""{ "formatVersion": 1, "settlement": {{settlement}} }""").Plan.Settlement;
+
+    // 集落の入力は往復で変わらない．データに無い ID もそのまま残る
+    [Fact]
+    public void Settlement_RoundTrips()
+    {
+        var input = new SettlementInput(1_000_000_000, "Gone_House",
+            ImmutableSortedSet.Create(StringComparer.Ordinal, "Sample_Grain", "Gone_Food"),
+            ImmutableSortedDictionary<string, string>.Empty.Add("Water", "Gone_Module").Add("Gone_Need", "Shop"),
+            "Gone_Hospital", "Gone_Medicine");
+
+        var json = PlanFile.Serialize(WithSettlement(input));
+        var again = PlanFile.Deserialize(json);
+
+        Assert.Equal(input, again.Plan.Settlement);
+        Assert.Equal(json, PlanFile.Serialize(again));
+    }
+
+    // 書き方は，決まった項目の名前で，無いものは書かない
+    [Fact]
+    public void Settlement_Json_UsesTheFixedNamesAndOmitsNulls()
+    {
+        var json = PlanFile.Serialize(WithSettlement(SettlementInput.Empty with
+        {
+            Population = 250,
+            FoodProductIds = SettlementInput.Empty.FoodProductIds.Add("Grain"),
+            ModuleByNeed = SettlementInput.Empty.ModuleByNeed.Add("Water", "WaterPost"),
+        }));
+
+        using var parsed = JsonDocument.Parse(json);
+        var town = parsed.RootElement.GetProperty("settlement");
+        Assert.Equal(["population", "foods", "modules"], town.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(250, town.GetProperty("population").GetInt64());
+        Assert.Equal("Grain", Assert.Single(town.GetProperty("foods").EnumerateArray()).GetString());
+        Assert.Equal("WaterPost", town.GetProperty("modules").GetProperty("Water").GetString());
+    }
+
+    // 住宅・病院・医療品は，あれば書く
+    [Fact]
+    public void Settlement_Json_WritesHousingAndHospital()
+    {
+        var json = PlanFile.Serialize(WithSettlement(SettlementInput.Empty with
+        {
+            HousingId = "Hut",
+            HospitalId = "Clinic",
+            MedicalProductId = "Salve",
+        }));
+
+        using var parsed = JsonDocument.Parse(json);
+        var town = parsed.RootElement.GetProperty("settlement");
+        Assert.Equal("Hut", town.GetProperty("housing").GetString());
+        Assert.Equal("Clinic", town.GetProperty("hospital").GetString());
+        Assert.Equal("Salve", town.GetProperty("medicalProduct").GetString());
+    }
+
+    // 入力が空なら項目を書かず，項目の無いファイルは空として読む．形式の版は変わらない
+    [Fact]
+    public void Settlement_EmptyIsNotWritten_AndMissingIsEmpty()
+    {
+        var json = PlanFile.Serialize(WithSettlement(SettlementInput.Empty));
+
+        using var parsed = JsonDocument.Parse(json);
+        Assert.False(parsed.RootElement.TryGetProperty("settlement", out _));
+        Assert.Equal(1, parsed.RootElement.GetProperty("formatVersion").GetInt32());
+        Assert.Equal(SettlementInput.Empty, PlanFile.Deserialize(json).Plan.Settlement);
+        Assert.Equal(SettlementInput.Empty, PlanFile.Deserialize(SpecExample).Plan.Settlement);
+    }
+
+    // 型や形がおかしい値，読んで書き戻すと中身が変わる値があるファイルは開かない（黙って消さない）
+    [Theory]
+    [InlineData("null")]
+    [InlineData("5")]
+    [InlineData("[]")]
+    [InlineData("""{ "population": -1 }""")]
+    [InlineData("""{ "population": "10" }""")]
+    [InlineData("""{ "population": 10000.0 }""")]
+    [InlineData("""{ "population": 1.5 }""")]
+    [InlineData("""{ "population": 1e30 }""")]
+    [InlineData("""{ "population": null }""")]
+    [InlineData("""{ "housing": 5 }""")]
+    [InlineData("""{ "housing": "" }""")]
+    [InlineData("""{ "hospital": {} }""")]
+    [InlineData("""{ "medicalProduct": null }""")]
+    [InlineData("""{ "foods": "Grain" }""")]
+    [InlineData("""{ "foods": {} }""")]
+    [InlineData("""{ "foods": [ 1 ] }""")]
+    [InlineData("""{ "foods": [ "Grain", null ] }""")]
+    [InlineData("""{ "foods": [ "" ] }""")]
+    [InlineData("""{ "foods": [ "Grain", "Grain" ] }""")]
+    [InlineData("""{ "modules": [ "a" ] }""")]
+    [InlineData("""{ "modules": null }""")]
+    [InlineData("""{ "modules": { "Water": 2 } }""")]
+    [InlineData("""{ "modules": { "Water": "" } }""")]
+    [InlineData("""{ "modules": { "": "WaterPost" } }""")]
+    public void Settlement_BadValues_AreRejected(string settlement) =>
+        Assert.Equal(PlanFileError.InvalidContent, ErrorOf($$"""{ "formatVersion": 2, "settlement": {{settlement}} }"""));
+
+    // 項目が無いのは空の入力．知らない項目は，箱や線と同じく無視する
+    [Fact]
+    public void Settlement_MissingFieldsAreEmpty_AndUnknownFieldsAreIgnored()
+    {
+        Assert.Equal(SettlementInput.Empty, ReadTown("{}"));
+        Assert.Equal(SettlementInput.Empty, ReadTown("""{ "future": 1 }"""));
+        Assert.Equal(SettlementInput.Empty with { Population = 3 }, ReadTown("""{ "population": 3, "future": { } }"""));
+    }
+
+    // 集落とラインの入力がある正しいファイルは，読んで書くと同じ内容（データに無い ID もそのまま）
+    [Fact]
+    public void ValidFile_IsWrittenBackAsItWas()
+    {
+        const string json = """
+            {
+              "formatVersion": 2,
+              "dataset": {
+                "gameName": "G"
+              },
+              "nodes": [],
+              "links": [],
+              "settlement": {
+                "population": 10000,
+                "housing": "Gone_House",
+                "foods": [
+                  "Gone_Food",
+                  "Grain"
+                ],
+                "modules": {
+                  "Water": "Gone_Module"
+                },
+                "hospital": "Gone_Hospital",
+                "medicalProduct": "Gone_Medicine"
+              },
+              "chain": {
+                "targets": [
+                  {
+                    "product": "Gone",
+                    "perMonth": 120.5
+                  }
+                ],
+                "choices": {
+                  "Sheet": {
+                    "building": "Gone_Building",
+                    "recipe": "Gone_Recipe"
+                  }
+                }
+              },
+              "view": {
+                "x": 0,
+                "y": 0,
+                "zoom": 1
+              }
+            }
+            """;
+
+        var written = PlanFile.Serialize(PlanFile.Deserialize(json));
+
+        Assert.Equal(json.ReplaceLineEndings("\n") + "\n", written);
+    }
+
+    // 集落かラインの入力があれば版 2 で書く（v1.1.0 は開くのを断るので，保存で消さない）．どちらも無ければ版 1
+    [Theory]
+    [InlineData(false, false, 1)]
+    [InlineData(true, false, 2)]
+    [InlineData(false, true, 2)]
+    [InlineData(true, true, 2)]
+    public void FormatVersion_FollowsTheContent(bool settlement, bool chain, int version)
+    {
+        var (plan, _) = PlanEdits.AddMachineNode(Plan.Empty, "B", "R", 1, 0, 0);
+        if (settlement)
+        {
+            plan = plan with { Settlement = SettlementInput.Empty with { Population = 1 } };
+        }
+
+        if (chain)
+        {
+            plan = plan with { Chain = ChainInput.Empty with { Targets = [new ChainTarget("Cap", 1)] } };
+        }
+
+        var json = PlanFile.Serialize(new PlanDocument(plan, null, PlanView.Default));
+
+        using var parsed = JsonDocument.Parse(json);
+        Assert.Equal(version, parsed.RootElement.GetProperty("formatVersion").GetInt32());
+        var again = PlanFile.Deserialize(json).Plan;
+        Assert.Equal((plan.Settlement, plan.Chain), (again.Settlement, again.Chain));
+    }
+
+    // 版 1 のファイルにある集落とラインの入力（開発中に作ったファイル）も読む
+    [Fact]
+    public void Version1_WithSettlementAndChain_IsRead()
+    {
+        var plan = PlanFile.Deserialize("""
+            { "formatVersion": 1, "settlement": { "population": 5 }, "chain": { "targets": [ { "product": "Cap", "perMonth": 2 } ] } }
+            """).Plan;
+
+        Assert.Equal(5, plan.Settlement.Population);
+        Assert.Equal([new ChainTarget("Cap", 2)], plan.Chain.Targets);
+    }
+
+    private static ChainInput ReadChain(string chain) =>
+        PlanFile.Deserialize($$"""{ "formatVersion": 1, "chain": {{chain}} }""").Plan.Chain;
+
+    private static string Write(ChainInput input) =>
+        PlanFile.Serialize(new PlanDocument(Plan.Empty with { Chain = input }, null, PlanView.Default));
+
+    // 自動で組む入力は往復で変わらない．目標の並びと，データに無い ID もそのまま残る
+    [Fact]
+    public void Chain_RoundTrips()
+    {
+        var input = new ChainInput(
+            [new ChainTarget("Zeta", new Rational(5, 2)), new ChainTarget("Gone", 120), new ChainTarget("Alpha", 1)],
+            ChainInput.Empty.Choices.Add("Sheet", new ProcessKey("Gone_Building", "Gone_Recipe"))
+                .Add(ChainProducts.Electricity, new ProcessKey("Plant", "Burn")));
+
+        var json = Write(input);
+        var again = PlanFile.Deserialize(json);
+
+        Assert.Equal(input, again.Plan.Chain);
+        Assert.Equal(json, PlanFile.Serialize(again));
+    }
+
+    // 項目の名前と形
+    [Fact]
+    public void Chain_Json_UsesTheFixedNames()
+    {
+        var json = Write(new ChainInput([new ChainTarget("Cap", 120)],
+            ChainInput.Empty.Choices.Add("Sheet", new ProcessKey("Roller", "Roll"))));
+
+        using var parsed = JsonDocument.Parse(json);
+        var chain = parsed.RootElement.GetProperty("chain");
+        Assert.Equal(["targets", "choices"], chain.EnumerateObject().Select(property => property.Name));
+        var target = Assert.Single(chain.GetProperty("targets").EnumerateArray());
+        Assert.Equal("Cap", target.GetProperty("product").GetString());
+        Assert.Equal("120", target.GetProperty("perMonth").GetRawText());
+        var choice = chain.GetProperty("choices").GetProperty("Sheet");
+        Assert.Equal("Roller", choice.GetProperty("building").GetString());
+        Assert.Equal("Roll", choice.GetProperty("recipe").GetString());
+    }
+
+    // 入力が空なら項目を書かず，項目の無いファイルは空として読む
+    [Fact]
+    public void Chain_EmptyIsNotWritten_AndMissingIsEmpty()
+    {
+        var json = Write(ChainInput.Empty);
+
+        using var parsed = JsonDocument.Parse(json);
+        Assert.False(parsed.RootElement.TryGetProperty("chain", out _));
+        Assert.Equal(ChainInput.Empty, PlanFile.Deserialize(json).Plan.Chain);
+        Assert.Equal(ChainInput.Empty, PlanFile.Deserialize(SpecExample).Plan.Chain);
+    }
+
+    // 10 進で書き切れない量は小数 6 桁に丸める（0 にはしない）．大きすぎる量でも保存できる
+    [Fact]
+    public void Chain_InexactAmounts_AreRounded()
+    {
+        var input = new ChainInput(
+            [new ChainTarget("A", new Rational(2, 3)), new ChainTarget("B", new Rational(1, 30_000_000)),
+             new ChainTarget("C", new Rational(BigInteger.Pow(10, 40), 3)),
+             new ChainTarget("D", new Rational(BigInteger.Pow(10, 25), 3))],
+            ChainInput.Empty.Choices);
+
+        var again = PlanFile.Deserialize(Write(input)).Plan.Chain;
+
+        Assert.Equal(
+            [Rational.FromDecimal(0.666667m), Rational.FromDecimal(0.000001m), Rational.FromDecimal(decimal.MaxValue)],
+            again.Targets.Take(3).Select(target => target.PerMonth));
+        Assert.Equal(Rational.FromDecimal(3_333_333_333_333_333_333_333_333.3333m), again.Targets[3].PerMonth);    // 入る桁数まで
+    }
+
+    // 型や形がおかしい値，読んで書き戻すと中身が変わる値があるファイルは開かない
+    [Theory]
+    [InlineData("null")]
+    [InlineData("5")]
+    [InlineData("[]")]
+    [InlineData("""{ "targets": "Cap" }""")]
+    [InlineData("""{ "targets": null }""")]
+    [InlineData("""{ "targets": [ 1 ] }""")]
+    [InlineData("""{ "targets": [ {} ] }""")]
+    [InlineData("""{ "targets": [ { "perMonth": 1 } ] }""")]
+    [InlineData("""{ "targets": [ { "product": "", "perMonth": 1 } ] }""")]
+    [InlineData("""{ "targets": [ { "product": 5, "perMonth": 1 } ] }""")]
+    [InlineData("""{ "targets": [ { "product": "Cap" } ] }""")]
+    [InlineData("""{ "targets": [ { "product": "Cap", "perMonth": "120" } ] }""")]
+    [InlineData("""{ "targets": [ { "product": "Cap", "perMonth": 0 } ] }""")]
+    [InlineData("""{ "targets": [ { "product": "Cap", "perMonth": -2 } ] }""")]
+    [InlineData("""{ "targets": [ { "product": "Cap", "perMonth": 1e400 } ] }""")]
+    [InlineData("""{ "targets": [ { "product": "Cap", "perMonth": 1 }, { "product": "Cap", "perMonth": 2 } ] }""")]
+    [InlineData("""{ "choices": [ "a" ] }""")]
+    [InlineData("""{ "choices": null }""")]
+    [InlineData("""{ "choices": { "a": 1 } }""")]
+    [InlineData("""{ "choices": { "a": null } }""")]
+    [InlineData("""{ "choices": { "a": { "building": "B" } } }""")]
+    [InlineData("""{ "choices": { "a": { "recipe": "R" } } }""")]
+    [InlineData("""{ "choices": { "a": { "building": 1, "recipe": "R" } } }""")]
+    [InlineData("""{ "choices": { "a": { "building": "B", "recipe": "" } } }""")]
+    [InlineData("""{ "choices": { "": { "building": "B", "recipe": "R" } } }""")]
+    public void Chain_BadValues_AreRejected(string chain) =>
+        Assert.Equal(PlanFileError.InvalidContent, ErrorOf($$"""{ "formatVersion": 2, "chain": {{chain}} }"""));
+
+    // 項目が無いのは空の入力．知らない項目は無視する
+    [Fact]
+    public void Chain_MissingFieldsAreEmpty_AndUnknownFieldsAreIgnored()
+    {
+        Assert.Equal(ChainInput.Empty, ReadChain("{}"));
+
+        var chain = ReadChain("""
+            { "targets": [ { "product": "Cap", "perMonth": 2.5, "future": 1 } ],
+              "choices": { "Sheet": { "building": "Roller", "recipe": "Roll", "future": 1 } }, "future": 1 }
+            """);
+
+        Assert.Equal([new ChainTarget("Cap", new Rational(5, 2))], chain.Targets);
+        Assert.Equal(new ProcessKey("Roller", "Roll"), Assert.Single(chain.Choices).Value);
+    }
+
+    // 読むときに断る形は書かない: 同じ製品の目標は足し，0 以下の量は落とす（開けないファイルを作らない）
+    [Fact]
+    public void Chain_Written_CanAlwaysBeOpened()
+    {
+        var input = ChainInput.Empty with
+        {
+            Targets = [new ChainTarget("B", 2), new ChainTarget("A", 0), new ChainTarget("B", 3), new ChainTarget("C", -1)],
+        };
+
+        var again = PlanFile.Deserialize(Write(input)).Plan.Chain;
+
+        Assert.Equal([new ChainTarget("B", 5)], again.Targets);
     }
 }

@@ -1,0 +1,248 @@
+<!-- 中央の「集落」のページ: 左に入力，右に月あたりに要る量．DataContext は SettlementViewModel． -->
+<UserControl x:Class="YuukaDev.FactoryPlanner.App.Views.SettlementView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:YuukaDev.FactoryPlanner.App.Localization"
+             xmlns:v="clr-namespace:YuukaDev.FactoryPlanner.App.Views"
+             FontFamily="{DynamicResource AppFont}" FontSize="13">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/FactoryPlanner;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+            <Style x:Key="FieldLabel" TargetType="TextBlock">
+                <Setter Property="MinWidth" Value="48" />
+                <Setter Property="Margin" Value="0,0,8,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <!-- 食料の 1 行 -->
+            <DataTemplate x:Key="FoodLine">
+                <CheckBox IsChecked="{Binding IsSelected}" Margin="0,3" HorizontalAlignment="Left">
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" />
+                </CheckBox>
+            </DataTemplate>
+
+            <!-- 食料の区分: 名前（データに無い食料の欄には無い）と行 -->
+            <DataTemplate x:Key="FoodGroup">
+                <StackPanel Margin="0,2">
+                    <TextBlock x:Name="Title" Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold" />
+                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource FoodLine}" Margin="6,0,0,0"
+                                  Focusable="False" />
+                </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Title}" Value="">
+                        <Setter TargetName="Title" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- 需要の 1 行: チェックと，施設の選択（幅が足りなければ下の段） -->
+            <DataTemplate x:Key="NeedLine">
+                <WrapPanel Margin="0,1">
+                    <CheckBox IsChecked="{Binding IsSelected}" Margin="0,3,8,3" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" ToolTip="{Binding SelectedModule.Label}" />
+                    </CheckBox>
+                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedModule}" DisplayMemberPath="Label"
+                              IsEnabled="{Binding IsSelected}" ToolTip="{Binding SelectedModule.Label}" MinWidth="120" MaxWidth="200"
+                              Visibility="{Binding ShowsChoice, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock Text="{l:Text left.locked}" FontSize="10.5" VerticalAlignment="Center"
+                               Foreground="{StaticResource MutedBrush}"
+                               Visibility="{Binding IsLocked, Converter={StaticResource BoolToVisibility}}" />
+                </WrapPanel>
+            </DataTemplate>
+
+            <!-- Unity の 1 行 -->
+            <DataTemplate x:Key="UnityLine">
+                <DockPanel Height="24">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Style="{StaticResource PageFigure}" />
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </DataTemplate>
+
+            <!-- 結果の行: 絵（電力は無し）・名前・量 -->
+            <DataTemplate x:Key="ResultLine">
+                <DockPanel Height="25">
+                    <ContentControl x:Name="Icon" DockPanel.Dock="Left" Style="{StaticResource IconBox}" Content="{Binding IconPath}"
+                                    Width="20" Height="20" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Style="{StaticResource PageFigure}" />
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Margin="6,0,0,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                        <Setter TargetName="Icon" Property="Visibility" Value="Hidden" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <DataTemplate x:Key="ResultGroup">
+                <StackPanel>
+                    <Border Style="{StaticResource PageHeading}">
+                        <TextBlock Text="{Binding Title}" />
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource ResultLine}" Focusable="False" />
+                </StackPanel>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid TextElement.Foreground="{StaticResource TextBrush}" Background="{StaticResource BgBrush}">
+        <!-- データに集落の情報が無いときは，案内の文だけ -->
+        <TextBlock x:Name="NoData" Text="{l:Text settlement.noData}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420"
+                   Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{StaticResource MutedBrush}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasData}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <!-- 人口の欄を Enter で確定したあと，フォーカスはここへ移る -->
+        <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False"
+                      FocusVisualStyle="{x:Null}"
+                      Visibility="{Binding HasData, Converter={StaticResource BoolToVisibility}}">
+            <Grid Margin="10" MaxWidth="760">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="1.15*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 入力 -->
+                <Border x:Name="Inputs" Style="{StaticResource PageCard}">
+                    <StackPanel>
+                        <TextBlock Text="{l:Text settlement.input}" FontWeight="Bold" Margin="0,0,0,6" />
+                        <DockPanel Margin="0,3">
+                            <TextBlock Text="{l:Text settlement.population}" Style="{StaticResource FieldLabel}" />
+                            <TextBox x:Name="PopulationBox" Text="{Binding PopulationText, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="7,3" TextAlignment="Right"
+                                     v:TextBoxCommit.CommitCommand="{Binding CommitPopulationCommand}"
+                                     v:TextBoxCommit.RevertCommand="{Binding RevertPopulationCommand}"
+                                     v:TextBoxCommit.SelectAllOnFocus="True" />
+                        </DockPanel>
+                        <DockPanel Margin="0,3">
+                            <TextBlock Text="{l:Text settlement.housing}" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="HousingList" ItemsSource="{Binding HousingChoices}"
+                                      SelectedItem="{Binding SelectedHousing}" DisplayMemberPath="Label"
+                                      ToolTip="{Binding SelectedHousing.Label}" />
+                        </DockPanel>
+
+                        <StackPanel Visibility="{Binding HasFoods, Converter={StaticResource BoolToVisibility}}">
+                            <Border Style="{StaticResource PageHeading}">
+                                <TextBlock Text="{l:Text settlement.food}" />
+                            </Border>
+                            <ItemsControl x:Name="FoodList" ItemsSource="{Binding FoodGroups}" ItemTemplate="{StaticResource FoodGroup}"
+                                          Focusable="False" />
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding HasNeeds, Converter={StaticResource BoolToVisibility}}">
+                            <Border Style="{StaticResource PageHeading}">
+                                <TextBlock Text="{l:Text settlement.needs}" />
+                            </Border>
+                            <ItemsControl x:Name="NeedList" ItemsSource="{Binding NeedRows}" ItemTemplate="{StaticResource NeedLine}"
+                                          Focusable="False" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="Medical" Visibility="{Binding HasMedical, Converter={StaticResource BoolToVisibility}}">
+                            <Border Style="{StaticResource PageHeading}">
+                                <TextBlock Text="{l:Text settlement.medical}" />
+                            </Border>
+                            <DockPanel Margin="0,3">
+                                <TextBlock Text="{l:Text settlement.hospital}" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="HospitalList" ItemsSource="{Binding HospitalChoices}"
+                                          SelectedItem="{Binding SelectedHospital}" DisplayMemberPath="Label"
+                                          ToolTip="{Binding SelectedHospital.Label}" />
+                            </DockPanel>
+                            <DockPanel Margin="0,3">
+                                <TextBlock Text="{l:Text settlement.medicine}" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="MedicineList" ItemsSource="{Binding MedicineChoices}"
+                                          SelectedItem="{Binding SelectedMedicine}" DisplayMemberPath="Label"
+                                          IsEnabled="{Binding CanChooseMedicine}" ToolTip="{Binding SelectedMedicine.Label}" />
+                            </DockPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Grid.Column="2">
+                <!-- 月あたりに要る量 -->
+                <Border x:Name="Amounts" Style="{StaticResource PageCard}">
+                    <StackPanel>
+                        <TextBlock Text="{l:Text settlement.result}" FontWeight="Bold" />
+                        <ItemsControl ItemsSource="{Binding Results}" ItemTemplate="{StaticResource ResultGroup}" Focusable="False" />
+                        <TextBlock Text="{l:Text settlement.result.empty}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource PageHint}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasResults}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <!-- Unity（目安）．行が無ければ欄ごと出さない -->
+                <Border x:Name="Unity" Style="{StaticResource PageCard}" Margin="0,10,0,0"
+                        Visibility="{Binding HasUnity, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="{l:Text settlement.unity}" FontWeight="Bold" />
+                        <TextBlock Text="{l:Text settlement.unity.note}" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                        <DockPanel Height="24">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding UnityBonus}" Style="{StaticResource PageFigure}" />
+                            <TextBlock Text="{l:Text settlement.unity.bonus}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding UnityRows}" ItemTemplate="{StaticResource UnityLine}" Focusable="False" />
+                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,3,0,0">
+                            <DockPanel Height="24">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding UnityTotal}" Style="{StaticResource PageFigure}" />
+                                <TextBlock Text="{l:Text settlement.unity.total}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+                </StackPanel>
+
+                <!-- ライン: 集落の消費を作る．結果の部品は「ライン」のページと同じ -->
+                <StackPanel x:Name="Line" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,14,0,0">
+                    <TextBlock Text="{l:Text settlement.chain}" FontWeight="Bold" Margin="0,0,0,6" />
+                    <WrapPanel x:Name="FarmSwitch" Margin="0,0,0,6"
+                               Visibility="{Binding HasFarms, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                            <TextBlock Text="{l:Text settlement.farm}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <ComboBox x:Name="FarmList" ItemsSource="{Binding FarmChoices}" SelectedItem="{Binding SelectedFarm}"
+                                      DisplayMemberPath="Label" MinWidth="120" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                            <TextBlock Text="{l:Text settlement.fertilizer}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <ComboBox x:Name="FertilizerList" ItemsSource="{Binding FertilizerChoices}"
+                                      SelectedItem="{Binding SelectedFertilizer}" DisplayMemberPath="Label" MinWidth="120" />
+                        </StackPanel>
+                        <Button x:Name="ReplaceFarm" Style="{StaticResource BarButton}" Content="{l:Text settlement.farm.replace}"
+                                Command="{Binding ReplaceFarmCommand}" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <TextBlock x:Name="ReplaceNotice" Text="{Binding ReplaceNotice}" TextWrapping="Wrap" Margin="0,0,0,6"
+                               Foreground="{StaticResource MutedBrush}"
+                               Visibility="{Binding HasReplaceNotice, Converter={StaticResource BoolToVisibility}}" />
+                    <v:ChainResultView DataContext="{Binding Chain}" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

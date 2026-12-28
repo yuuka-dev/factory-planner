@@ -1,4 +1,4 @@
-<!-- 窓の枠: 上の帯，左の一覧，中央の編集面（データが無ければ案内を重ねる），右の収支，下の知らせ．DataContext は MainViewModel． -->
+<!-- 窓の枠: 上の帯，左の一覧，中央のページ（計画の編集面・ライン・集落．データが無ければ，計画には案内を重ねる），右の収支，下の知らせ．DataContext は MainViewModel． -->
 <Window x:Class="YuukaDev.FactoryPlanner.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -108,10 +108,42 @@
             <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
                 <v:RecipeListView DataContext="{Binding RecipeList}" />
             </Border>
-            <Grid Grid.Column="1" ClipToBounds="True">
-                <v:EditorView DataContext="{Binding Editor}" />
-                <v:EmptyStateView Visibility="{Binding ShowsGuide, Converter={StaticResource BoolToVisibility}}" />
-            </Grid>
+            <!-- 中央: ページの切り替えと，その中身 -->
+            <DockPanel Grid.Column="1">
+                <Border DockPanel.Dock="Top" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource LineBrush}"
+                        BorderThickness="0,0,0,1" Padding="8,0">
+                    <StackPanel x:Name="PageTabs" Orientation="Horizontal">
+                        <RadioButton x:Name="PlanTab" Style="{StaticResource TabButton}" Content="{l:Text settlement.tab.plan}"
+                                     IsChecked="{Binding IsPlanPage}" MinWidth="72" />
+                        <RadioButton x:Name="ChainTab" Style="{StaticResource TabButton}" Content="{l:Text chain.tab}"
+                                     IsChecked="{Binding IsChainPage}" MinWidth="72" />
+                        <RadioButton x:Name="SettlementTab" Style="{StaticResource TabButton}"
+                                     Content="{l:Text settlement.tab.settlement}" IsChecked="{Binding IsSettlementPage}" MinWidth="72" />
+                    </StackPanel>
+                </Border>
+                <Grid ClipToBounds="True">
+                    <!-- 編集面は，隠しても大きさを保つ（左の一覧から足す箱を，見えていた範囲に置くため） -->
+                    <Grid x:Name="PlanPage">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPlanPage}" Value="False">
+                                        <Setter Property="Visibility" Value="Hidden" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <v:EditorView DataContext="{Binding Editor}" />
+                    </Grid>
+                    <Grid x:Name="ChainPage" Visibility="{Binding IsChainPage, Converter={StaticResource BoolToVisibility}}">
+                        <v:ChainView DataContext="{Binding Chain}" />
+                    </Grid>
+                    <Grid x:Name="SettlementPage" Visibility="{Binding IsSettlementPage, Converter={StaticResource BoolToVisibility}}">
+                        <v:SettlementView DataContext="{Binding Settlement}" />
+                    </Grid>
+                    <v:EmptyStateView Visibility="{Binding ShowsGuide, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </DockPanel>
             <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="1,0,0,0">
                 <v:BalanceView DataContext="{Binding Balance}" />
