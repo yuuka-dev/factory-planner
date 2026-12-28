@@ -40,6 +40,10 @@ public class RotationPlannerTests
 
     private static Rational Sum(IEnumerable<Rational> values) => values.Aggregate(Rational.Zero, (total, value) => total + value);
 
+    // 需要の 0.1% まで（多くても 0.01 面ぶん）の不足は，足りているとみなす（ChainRounding）
+    private static bool IsEnough(RotationCropRow row) =>
+        row.Output >= row.Demand - ChainRounding.Tolerance(row.Demand, row.Demand / row.FieldsNeeded);
+
     // どんな結果でも成り立つこと
     private static void AssertConsistent(FarmingData data, Farm farm, Fertilizer? fertilizer, RotationResult result)
     {
@@ -64,8 +68,7 @@ public class RotationPlannerTests
 
         Assert.Equal(Sum(result.Fields.Select(field => field.Estimate.FertilizerPerMonth)), result.FertilizerPerMonth);
         Assert.Equal(Sum(result.Fields.Select(field => field.Estimate.WaterPerMonth)), result.WaterPerMonth);
-        // 需要の 0.1% までの不足は，足りているとみなす（ChainRounding）
-        Assert.Equal(result.Crops.All(row => row.Output >= row.Demand * ChainRounding.Slack), result.IsSatisfied);
+        Assert.Equal(result.Crops.All(IsEnough), result.IsSatisfied);
     }
 
     // ゲームの値の端数で，必要な面数が整数をわずかに超えても，面を足さない
@@ -81,6 +84,28 @@ public class RotationPlannerTests
 
         // 0.1% を超える分は，足す
         Assert.Equal(3, RotationPlanner.Plan(Data, Field, Compost, [new RotationDemand("A", Rational.FromDecimal(120.5m))]).Fields.Length);
+    }
+
+    // 大きい需要でも，0.01 面を超える不足は足す（0.1% は 0.15 面ぶん）
+    [Fact]
+    public void LargeDemand_ShortageAboveAHundredthOfAField_AddsAField()
+    {
+        // B は，肥料なしで続けて植えると 1 面 16．150 面で 2400
+        Assert.Equal(150, Plan(null, ("B", 2400)).Fields.Length);
+
+        var result = Plan(null, ("B", 2401));
+
+        Assert.Equal(151, result.Fields.Length);
+        Assert.True(result.IsSatisfied);
+        AssertConsistent(Data, Field, null, result);
+    }
+
+    // 許す不足: 需要の 0.1% と，1 台（面）の量の 0.01 の，小さい方
+    [Fact]
+    public void Tolerance_IsTheSmallerOfTheTwo()
+    {
+        Assert.Equal(new Rational(1, 10), ChainRounding.Tolerance(100, 60));
+        Assert.Equal(new Rational(3, 5), ChainRounding.Tolerance(30000, 60));
     }
 
     // 枠の中で同じ作物が隣り合う数（一巡してつながる向きも数える）．枠が 1 つなら数えない
@@ -168,7 +193,7 @@ public class RotationPlannerTests
         var result = Plan(Compost, ("A", a), ("B", b), ("C", c));
 
         Assert.True(result.IsSatisfied);
-        Assert.All(result.Crops, row => Assert.True(row.Output >= row.Demand * ChainRounding.Slack));
+        Assert.All(result.Crops, row => Assert.True(IsEnough(row)));
         AssertConsistent(Data, Field, Compost, result);
     }
 

@@ -27,8 +27,10 @@ public static class ChainRounding
     private static readonly Rational Relative = new(1, 1000);
     private static readonly Rational Absolute = new(1, 100);
 
-    /// <summary>足りたとみなす量の係数（1000/1001）．需要の 0.1% までの不足は，足りているとみなす．</summary>
-    public static Rational Slack { get; } = new(1000, 1001);
+    /// <summary>
+    /// 足りたとみなす不足の上限: 需要の 0.1% まで（多くても，1 台・1 面あたりの量 <paramref name="perUnit"/> の 0.01 まで）．
+    /// </summary>
+    public static Rational Tolerance(Rational demand, Rational perUnit) => Rational.Min(demand * Relative, perUnit * Absolute);
 
     /// <summary>建てる数．端数が台数の 0.1% 以内（多くても 0.01 台）なら切り上げない．正の台数は，少なくとも 1．</summary>
     public static BigInteger Built(Rational machines)
