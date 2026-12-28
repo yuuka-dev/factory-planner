@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    # ふだんは数分で終わる．テストが止まったときに，既定の上限（6 時間）まで待たない．
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      # 書き出し MOD は，ビルドに本体の DLL が要るので，ここでは作らない
+      # （FactoryPlanner.slnx で，ビルドの対象から外してある）．
+      - name: Build
+        run: dotnet build FactoryPlanner.slnx -c Release
+      - name: Test
+        run: dotnet test --solution FactoryPlanner.slnx -c Release --no-build
+      - name: Coverage (Core, 行カバレッジ 80% 以上)
+        run: dotnet test --project tests/YuukaDev.FactoryPlanner.Core.Tests -c Release --no-build --coverlet --coverlet-include "[YuukaDev.FactoryPlanner.Core]*" --coverlet-threshold 80 --coverlet-threshold-type line
