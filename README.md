@@ -8,8 +8,6 @@
 
 ![Main screen / 中心の画面](./SampleImage/main.png)
 
-(The screenshot will be added later. / 画面の画像は，作者があとで撮って置きます．それまでは表示されません．)
-
 ---
 
 ## English
@@ -136,7 +134,9 @@ There is no live demo (this is a Windows desktop app).
 
 | Feature | Screenshot |
 |---|---|
-| Main screen (nodes and lines, lists on the left, balance on the right) | ![Main screen](./SampleImage/main.png) |
+| Main screen (nodes and lines, the recipe list on the left narrowed to one product, the balance on the right) | ![Main screen](./SampleImage/main.png) |
+| Product list (how many recipes make and use each product) | ![Product list](./SampleImage/products.png) |
+| Building list (how many recipes each building has) | ![Building list](./SampleImage/buildings.png) |
 
 #### How to use
 
@@ -154,7 +154,7 @@ Without the game or any data, click "Try the sample data" in the guide shown aft
 
 - **This is an unofficial tool.** It is not affiliated with MaFi Games, the developer of Captain of Industry.
 - **It makes no network connections.** Neither the mod nor the app uses the network.
-- **No game files, images or numbers are in this repository or in the release files.** The data used for planning is exported from your own game, by the mod, onto your own PC.
+- **No game files or game data are in this repository or in the release files.** The data used for planning is exported from your own game, by the mod, onto your own PC. The only exception is the screenshots in `SampleImage`, which show the app with data exported from the author's own game.
 - The mod does not change the game state and saves nothing into your save.
 
 ### License
@@ -162,7 +162,7 @@ Without the game or any data, click "Try the sample data" in the guide shown aft
 [GPL-3.0-only](LICENSE)
 
 - The license covers the code and documents in this repository that were written by the author.
-- Captain of Industry, its DLLs, images, text and data belong to MaFi Games. They are not included in this repository or in the release files, and they are not covered by this license. The same applies to the data exported by the mod: it is game data, so please do not redistribute it.
+- Captain of Industry, its DLLs, images, text and data belong to MaFi Games. They are not included in this repository or in the release files, and they are not covered by this license. The same applies to the data exported by the mod: it is game data, so please do not redistribute it. The screenshots in `SampleImage` show game icons and names; those remain the property of MaFi Games.
 - The app bundles Nodify (MIT). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - The export mod is distributed free of charge under the [MaFi Games Modding Policy](https://coigame.com/modding-policy).
 
@@ -297,7 +297,11 @@ dotnet test --project tests/YuukaDev.FactoryPlanner.Core.Tests --coverlet --cove
 
 | 機能 | スクリーンショット |
 |---|---|
-| 中心の画面（箱と線，左の一覧，右の収支） | ![中心の画面](./SampleImage/main.png) |
+| 中心の画面（箱と線，1 つの素材に絞った左のレシピの一覧，右の収支） | ![中心の画面](./SampleImage/main.png) |
+| 素材の一覧（素材ごとの，作るレシピの数と使うレシピの数） | ![素材の一覧](./SampleImage/products.png) |
+| 建物の一覧（建物ごとのレシピの数） | ![建物の一覧](./SampleImage/buildings.png) |
+
+画像は，英語の画面で撮ったものです．
 
 #### 使い方
 
@@ -315,7 +319,7 @@ dotnet test --project tests/YuukaDev.FactoryPlanner.Core.Tests --coverlet --cove
 
 - **非公式の道具です．** Captain of Industry の開発元（MaFi Games）とは関係がありません．
 - **外部へ通信しません．** MOD もアプリも，ネットワークを使いません．
-- **ゲームのファイル・画像・数字は，このリポジトリにも配布物にも入っていません．** 計画に使うデータは，自分のゲームから，MOD が自分の PC の中に書き出します．
+- **ゲームのファイルとデータは，このリポジトリにも配布物にも入っていません．** 計画に使うデータは，自分のゲームから，MOD が自分の PC の中に書き出します．例外は `SampleImage` の画像だけです（作者のゲームから書き出したデータで動かした画面を撮ったもの）．
 - MOD は，ゲームの状態を変えません．セーブにも何も保存しません．
 
 ### ライセンス
@@ -323,6 +327,6 @@ dotnet test --project tests/YuukaDev.FactoryPlanner.Core.Tests --coverlet --cove
 [GPL-3.0-only](LICENSE)
 
 - 対象は，このリポジトリにある，作者が書いたコードと文書です．
-- Captain of Industry の本体・DLL・画像・文章・データは，MaFi Games のものです．このリポジトリにも配布物にも入っておらず，このライセンスの対象ではありません．MOD が書き出したデータも同じです（ゲームのデータなので，ほかの人に配らないでください）．
+- Captain of Industry の本体・DLL・画像・文章・データは，MaFi Games のものです．このリポジトリにも配布物にも入っておらず，このライセンスの対象ではありません．MOD が書き出したデータも同じです（ゲームのデータなので，ほかの人に配らないでください）．`SampleImage` の画像に写っているゲームのアイコンと名前も，MaFi Games のものです．
 - アプリには Nodify（MIT）を同梱しています．[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) を参照．
 - 書き出し MOD は，[MaFi Games の MOD ポリシー](https://coigame.com/modding-policy) に従って，無料で配ります．
