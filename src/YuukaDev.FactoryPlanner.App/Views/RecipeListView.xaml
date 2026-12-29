@@ -62,7 +62,7 @@
                         <StackPanel Grid.Column="1">
                             <WrapPanel>
                                 <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap" />
-                                <TextBlock x:Name="Locked" Text="{l:Text left.locked}" FontSize="10.5" Margin="6,0,0,0"
+                                <TextBlock x:Name="Locked" Text="{l:Text left.locked}" FontSize="11" Margin="6,0,0,0"
                                            VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed" />
                             </WrapPanel>
                             <WrapPanel Margin="0,1">
@@ -125,7 +125,7 @@
                         <StackPanel Grid.Column="1">
                             <WrapPanel>
                                 <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap" />
-                                <TextBlock x:Name="Locked" Text="{l:Text left.locked}" FontSize="10.5" Margin="6,0,0,0"
+                                <TextBlock x:Name="Locked" Text="{l:Text left.locked}" FontSize="11" Margin="6,0,0,0"
                                            VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed" />
                             </WrapPanel>
                             <TextBlock Text="{Binding Counts}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />

@@ -401,7 +401,7 @@ public sealed class EditorEditingTests
 
         Assert.Equal("n1", id);
         var node = Node(editor, "n1");
-        Assert.Equal(new Point(380, 200), node.Location);
+        Assert.Equal(new Point(360, 200), node.Location);
         Assert.Equal("1", node.CountText);
         Assert.Same(node, Assert.Single(editor.SelectedNodes));
     }
@@ -416,7 +416,7 @@ public sealed class EditorEditingTests
         var second = editor.AddMachine("SampleSmelter", "SampleSmeltOre");
 
         Assert.NotNull(second);
-        Assert.Equal(new Point(580, 400), Node(editor, second).Location);
+        Assert.Equal(new Point(560, 400), Node(editor, second).Location);
         Assert.Same(Node(editor, second), Assert.Single(editor.SelectedNodes));
     }
 
@@ -452,7 +452,7 @@ public sealed class EditorEditingTests
         Assert.Equal("買う", manual.Title);
         Assert.Empty(manual.Inputs);
         Assert.Equal([new ManualItem("Sample_Ore", 60)], manual.Outputs);
-        Assert.Equal(new Point(380, 260), Node(editor, "n1").Location);
+        Assert.Equal(new Point(360, 260), Node(editor, "n1").Location);
         Assert.Same(Node(editor, "n1"), Assert.Single(editor.SelectedNodes));
         Assert.Null(Assert.Single(asked));
     }

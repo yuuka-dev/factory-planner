@@ -120,7 +120,13 @@ public sealed class EditorViewTests
             var container = screen.Container(plan.Smelter);
             Assert.True(container.ActualWidth > narrow, $"{container.ActualWidth} > {narrow}");
             Assert.InRange(container.ActualWidth, NodePlacement.NodeWidth, NodePlacement.NodeMaxWidth + 2);
-            Assert.True(NodePlacement.NodeMaxWidth - NodePlacement.NodeWidth < NodePlacement.GapX);
+            // 広がった箱の左右に置く箱は，広がった幅でも間が空く（置き場所は，広がったときの幅で見積もる）
+            var area = new Rect(smelter.Location, new Size(container.ActualWidth, container.ActualHeight));
+            var anchor = new Rect(smelter.Location, smelter.EstimatedSize);
+            var right = NodePlacement.RightOf(anchor, smelter.EstimatedSize, []);
+            var left = NodePlacement.LeftOf(anchor, smelter.EstimatedSize, []);
+            Assert.True(right.X - area.Right >= 2 * NodePlacement.Grid, $"右の間 {right.X - area.Right}");
+            Assert.True(area.Left - (left.X + NodePlacement.NodeMaxWidth) >= 2 * NodePlacement.Grid, $"左の間 {area.Left - (left.X + NodePlacement.NodeMaxWidth)}");
             // 名前は，どの行でも欠けていない（幅が，その字を並べるのに要る幅ぶんある）
             foreach (var port in smelter.Inputs.Concat(smelter.Outputs))
             {

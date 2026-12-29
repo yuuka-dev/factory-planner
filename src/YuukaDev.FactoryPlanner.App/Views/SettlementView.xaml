@@ -50,7 +50,7 @@
                     <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedModule}" DisplayMemberPath="Label"
                               IsEnabled="{Binding IsSelected}" ToolTip="{Binding SelectedModule.Label}" MinWidth="120" MaxWidth="200"
                               Visibility="{Binding ShowsChoice, Converter={StaticResource BoolToVisibility}}" />
-                    <TextBlock Text="{l:Text left.locked}" FontSize="10.5" VerticalAlignment="Center"
+                    <TextBlock Text="{l:Text left.locked}" FontSize="11" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}"
                                Visibility="{Binding IsLocked, Converter={StaticResource BoolToVisibility}}" />
                 </WrapPanel>

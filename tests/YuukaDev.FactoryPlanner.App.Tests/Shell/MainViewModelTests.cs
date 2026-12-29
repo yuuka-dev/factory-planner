@@ -418,7 +418,6 @@ public sealed partial class MainViewModelTests : IDisposable
     private MainViewModel Create() => new(new PlannerState(new Loc()), new DatasetLibrary(_paths, _log),
         new SettingsStore(_paths, _log), _icons, _log, _dialogs);
 
-    // 日本語の設定を書いて，起動する．
     // ----- テーマ -----
 
     // 設定に無ければダーク．一覧は 4 つで，名前はいまの言語．選んだものに印が付く．
@@ -495,6 +494,7 @@ public sealed partial class MainViewModelTests : IDisposable
         }
     }
 
+    // 日本語の設定を書いて，起動する．
     private MainViewModel Launch(string? lastDataset = null, string? fileToOpen = null)
     {
         WriteSettings(new AppSettings("ja", lastDataset, [], null));

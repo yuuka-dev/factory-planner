@@ -848,7 +848,6 @@ public sealed class MainWindowTests
 
     // ----- 補助 -----
 
-    // 押す所: 収支の見出し，下の知らせ，上の帯の「単位」，編集面の地
     // 「設定」→「テーマ」で選ぶと，窓と中の画面の色がその場で替わる（画面は作り直さない）．選んだテーマは，設定に覚える．
     [Theory]
     [InlineData("white")]
@@ -900,6 +899,7 @@ public sealed class MainWindowTests
         static Color ColorOf(ThemeInfo theme, string key) => ((SolidColorBrush)AppTheme.Load(theme)[key]).Color;
     }
 
+    // 押す所: 収支の見出し，下の知らせ，上の帯の「単位」，編集面の地
     private static UIElement Place(MainWindow window, string place)
     {
         TextBlock Text(DependencyObject root, Func<string, bool> match) =>
