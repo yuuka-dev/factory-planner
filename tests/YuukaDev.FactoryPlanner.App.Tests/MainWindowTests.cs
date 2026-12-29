@@ -7,6 +7,7 @@ using YuukaDev.FactoryPlanner.App.Localization;
 using YuukaDev.FactoryPlanner.App.Services;
 using YuukaDev.FactoryPlanner.App.Shell;
 using YuukaDev.FactoryPlanner.App.State;
+using YuukaDev.FactoryPlanner.App.Themes;
 using YuukaDev.FactoryPlanner.App.Views;
 using YuukaDev.FactoryPlanner.Core.Settlements;
 
@@ -846,6 +847,57 @@ public sealed class MainWindowTests
     }
 
     // ----- 補助 -----
+
+    // 「設定」→「テーマ」で選ぶと，窓と中の画面の色がその場で替わる（画面は作り直さない）．選んだテーマは，設定に覚える．
+    [Theory]
+    [InlineData("white")]
+    [InlineData("menhera-pink")]
+    [InlineData("jirai")]
+    public void ThemeMenu_SwitchesTheColors(string id)
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            fixture.ViewModel.State.Apply(PlanEdits.SetChain(ViewPlans.P().Plan, ChainViewTests.Deep()));
+            var window = fixture.Show();
+            var editor = fixture.Editor;
+            var before = ((SolidColorBrush)window.Background).Color;
+            Assert.Equal(ColorOf(AppTheme.Default, "BgBrush"), before);
+            Assert.Equal(["ダーク", "ホワイト", "メンヘラピンク", "地雷系"], fixture.ViewModel.Themes.Select(option => option.Label));
+            Assert.Same(fixture.ViewModel.Themes, window.ThemeMenu.ItemsSource);
+
+            var option = fixture.ViewModel.Themes.Single(theme => theme.Theme.Id == id);
+            var item = new MenuItem { DataContext = option, Style = window.ThemeMenu.ItemContainerStyle };
+            Assert.Equal(option.Label, item.Header);
+            Assert.False(item.IsChecked);
+            item.Command.Execute(null);
+            fixture.Flush();
+
+            Assert.True(item.IsChecked);
+            Assert.NotEqual(before, ColorOf(option.Theme, "BgBrush"));
+            Assert.Equal(ColorOf(option.Theme, "BgBrush"), ((SolidColorBrush)window.Background).Color);
+            Assert.Equal(ColorOf(option.Theme, "TextBrush"), ((SolidColorBrush)window.Foreground).Color);
+            // 中の画面も替わる（左の一覧の地は，窓の枠の Border が塗っている）
+            var panel = VisualTree.Descendants<Border>(window).First(border => border.Child is RecipeListView);
+            Assert.Equal(ColorOf(option.Theme, "PanelBrush"), ((SolidColorBrush)panel.Background).Color);
+            Assert.Same(editor, fixture.Editor);
+            Assert.Equal(id, fixture.Settings.Load().Theme);
+            Assert.Empty(watch.Messages);
+
+            // 人が目で見るための絵（計画・ライン・集落）
+            WindowShot.Save((FrameworkElement)window.Content, $"main-plan-p-{id}");
+            window.ChainTab.IsChecked = true;
+            fixture.Flush();
+            WindowShot.Save((FrameworkElement)window.Content, $"main-chain-{id}");
+            window.SettlementTab.IsChecked = true;
+            fixture.Flush();
+            WindowShot.Save((FrameworkElement)window.Content, $"main-settlement-{id}");
+            Assert.Empty(watch.Messages);
+        });
+
+        static Color ColorOf(ThemeInfo theme, string key) => ((SolidColorBrush)AppTheme.Load(theme)[key]).Color;
+    }
 
     // 押す所: 収支の見出し，下の知らせ，上の帯の「単位」，編集面の地
     private static UIElement Place(MainWindow window, string place)

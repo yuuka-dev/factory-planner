@@ -17,7 +17,7 @@
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
             <Style x:Key="Muted" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                 <Setter Property="FontSize" Value="11.5" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
@@ -121,7 +121,7 @@
                 </Border>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsIdle}" Value="True">
-                        <Setter TargetName="Card" Property="Opacity" Value="0.55" />
+                        <Setter TargetName="Card" Property="Opacity" Value="0.7" />
                         <Setter TargetName="Idle" Property="Visibility" Value="Visible" />
                     </DataTrigger>
                 </DataTemplate.Triggers>
@@ -157,7 +157,7 @@
                     <Button DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="{l:Text chain.issue.remove}"
                             Command="{Binding RemoveCommand}" Padding="8,0" Margin="8,0,0,0" VerticalAlignment="Center"
                             Visibility="{Binding CanRemove, Converter={StaticResource BoolToVisibility}}" />
-                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{DynamicResource WarnBrush}" VerticalAlignment="Center" />
                 </DockPanel>
             </DataTemplate>
 
@@ -190,7 +190,7 @@
                 </Grid>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsShort}" Value="True">
-                        <Setter TargetName="Output" Property="Foreground" Value="{StaticResource WarnBrush}" />
+                        <Setter TargetName="Output" Property="Foreground" Value="{DynamicResource WarnBrush}" />
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
@@ -202,7 +202,7 @@
                         <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
                     </Border>
                     <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource FieldLine}" Focusable="False" />
-                    <Grid Margin="0,6,0,1" TextElement.Foreground="{StaticResource MutedBrush}" TextElement.FontSize="11">
+                    <Grid Margin="0,6,0,1" TextElement.Foreground="{DynamicResource MutedBrush}" TextElement.FontSize="11">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="66" />
@@ -221,7 +221,7 @@
                         <TextBlock Text="{Binding Fertilizer}" Margin="0,0,14,0" />
                         <TextBlock Text="{Binding Water}" />
                     </WrapPanel>
-                    <TextBlock Text="{l:Text chain.rotation.short}" Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap"
+                    <TextBlock Text="{l:Text chain.rotation.short}" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"
                                Visibility="{Binding IsShort, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
             </DataTemplate>
@@ -238,7 +238,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <StackPanel TextElement.Foreground="{StaticResource TextBrush}">
+    <StackPanel TextElement.Foreground="{DynamicResource TextBrush}">
         <WrapPanel>
             <Button x:Name="MakeAll" Style="{StaticResource BarButton}" Content="{l:Text chain.makeAll}"
                     Command="{Binding MakeAllCommand}" Margin="0,0,8,4" />

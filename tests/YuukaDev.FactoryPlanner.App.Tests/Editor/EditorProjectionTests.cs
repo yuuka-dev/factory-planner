@@ -43,7 +43,7 @@ public sealed class EditorProjectionTests
         var ore = node.Inputs[0];
         Assert.Equal("見本の鉱石", ore.Name);
         Assert.EndsWith(@"icons\Sample_Ore.png", ore.IconPath);
-        Assert.Equal(new Size(226, 188), node.EstimatedSize);
+        Assert.Equal(new Size(280, 188), node.EstimatedSize);
     }
 
     // 炉 × 2 → 鋳型 × 2: 量と札と，線の上の量が出る．線の端は，箱の口そのもの．
@@ -91,7 +91,7 @@ public sealed class EditorProjectionTests
         Assert.Equal("見本の炉をあと 1 台で足りる", melt.Hint);
         Assert.True(melt.HasHint);
         AssertPort(Output(Node(editor, smelterId), "Sample_Melt"), "18", BadgeKind.None, "");
-        Assert.Equal(new Size(226, 130), caster.EstimatedSize);
+        Assert.Equal(new Size(280, 130), caster.EstimatedSize);
     }
 
     // 捨てる入口は「届いた量 / 捨てられる量」と，余力を出す．

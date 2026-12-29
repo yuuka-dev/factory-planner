@@ -38,6 +38,7 @@ Target game version: Captain of Industry v0.8.9 (Update 4).
 - **Saving**: save a plan to a file (`*.fplan`) and open it later. Undo and redo are supported.
 - **Switching datasets**: choose the dataset of each save. Machines that are missing from the current dataset stay in the plan.
 - **Japanese and English**: switch the UI text and the product and building names at any time.
+- **Themes**: Dark, White, Menhera Pink and Jirai, under Settings → Theme.
 
 Amounts are per month.
 
@@ -156,6 +157,7 @@ Without the game or any data, click "Try the sample data" in the guide shown aft
 - **保存**: 計画をファイル（`*.fplan`）に保存して，あとで開けます．元に戻す・やり直しができます．
 - **データの切り替え**: セーブごとのデータを選べます．計画の中に，いまのデータに無い機械があっても，計画からは消えません．
 - **日本語と英語**: 画面の文字と，製品・建物の名前を，その場で切り替えられます．
+- **テーマ**: ダーク・ホワイト・メンヘラピンク・地雷系を，「設定」→「テーマ」で選べます．
 
 量の単位は，月あたりです．
 

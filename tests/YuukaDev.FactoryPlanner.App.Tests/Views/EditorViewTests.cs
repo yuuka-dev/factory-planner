@@ -94,9 +94,63 @@ public sealed class EditorViewTests
             foreach (var node in screen.Editor.Nodes)
             {
                 var container = screen.Container(node.Id);
-                Assert.InRange(container.ActualWidth, 224, 228);
+                // 幅は，中身に合わせて NodeWidth から NodeMaxWidth まで
+                Assert.InRange(container.ActualWidth, NodePlacement.NodeWidth - 2, NodePlacement.NodeMaxWidth + 2);
                 Assert.InRange(container.ActualHeight, node.EstimatedSize.Height - 6, node.EstimatedSize.Height + 6);
             }
+        });
+    }
+
+    // 量の桁が増えても，製品の名前を「…」にせず，箱の幅を広げる（上限まで）．広げても，右隣に置く箱には重ならない．
+    [Fact]
+    public void LongRows_WidenTheNode_InsteadOfTrimmingNames()
+    {
+        var plan = ViewPlans.P();
+        OnScreen(plan.Plan, screen =>
+        {
+            var smelter = screen.Node(plan.Smelter);
+            var narrow = screen.Container(plan.Smelter).ActualWidth;
+
+            smelter.CountText = "123456";
+            smelter.CommitCountCommand.Execute(null);
+            screen.Flush();
+            WindowShot.Save(screen.View, "editor-wide-node");
+
+            smelter = screen.Node(plan.Smelter);
+            var container = screen.Container(plan.Smelter);
+            Assert.True(container.ActualWidth > narrow, $"{container.ActualWidth} > {narrow}");
+            Assert.InRange(container.ActualWidth, NodePlacement.NodeWidth, NodePlacement.NodeMaxWidth + 2);
+            // 広がった箱の左右に置く箱は，広がった幅でも間が空く（置き場所は，広がったときの幅で見積もる）
+            var area = new Rect(smelter.Location, new Size(container.ActualWidth, container.ActualHeight));
+            var anchor = new Rect(smelter.Location, smelter.EstimatedSize);
+            var right = NodePlacement.RightOf(anchor, smelter.EstimatedSize, []);
+            var left = NodePlacement.LeftOf(anchor, smelter.EstimatedSize, []);
+            Assert.True(right.X - area.Right >= 2 * NodePlacement.Grid, $"右の間 {right.X - area.Right}");
+            Assert.True(area.Left - (left.X + NodePlacement.NodeMaxWidth) >= 2 * NodePlacement.Grid, $"左の間 {area.Left - (left.X + NodePlacement.NodeMaxWidth)}");
+            // 名前は，どの行でも欠けていない（幅が，その字を並べるのに要る幅ぶんある）
+            foreach (var port in smelter.Inputs.Concat(smelter.Outputs))
+            {
+                var name = VisualTree.Descendants<TextBlock>(container)
+                    .First(text => ReferenceEquals(text.DataContext, port) && text.Text == port.Name);
+                Assert.True(name.ActualWidth >= VisualTree.FullWidth(name) - 0.5, $"{port.Name}: {name.ActualWidth} < {VisualTree.FullWidth(name)}");
+            }
+        });
+    }
+
+    // 箱の中の字は，テーマの字の色（Nodify の既定の白い字を継がない．明るいテーマで読めなくなる）．
+    [Fact]
+    public void NodeText_UsesTheThemeTextColor()
+    {
+        var plan = ViewPlans.P();
+        OnScreen(plan.Plan, screen =>
+        {
+            var smelter = screen.Node(plan.Smelter);
+            var texts = VisualTree.Descendants<TextBlock>(screen.Container(plan.Smelter)).ToList();
+            var title = texts.First(text => text.Text == smelter.Title);
+            var name = texts.First(text => text.Text == smelter.Outputs[0].Name);
+
+            Assert.Equal(screen.ResourceColor("TextBrush"), ((SolidColorBrush)title.Foreground).Color);
+            Assert.Equal(screen.ResourceColor("TextBrush"), ((SolidColorBrush)name.Foreground).Color);
         });
     }
 

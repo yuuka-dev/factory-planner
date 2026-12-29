@@ -6,6 +6,14 @@ namespace YuukaDev.FactoryPlanner.App.Editor;
 internal static class NodePlacement
 {
     public const double Grid = 20, NodeWidth = 226, HeaderHeight = 46, RowHeight = 26, PortsPadding = 12, HintHeight = 20;
+
+    /// <summary>
+    /// 箱の幅の上限．名前や量が長い箱は，<see cref="NodeWidth"/> からここまで広がる（それでも入らない名前は「…」）．
+    /// 置き場所は，この幅で見積もる（<see cref="EstimateSize"/>）．広がっても，あとから置く箱とは重ならない．
+    /// 1.2.0 までは 226 で見積もって置いていた（左右の隣は，刻みに丸めて 280 おき）．上限を 280 にしてあるので，
+    /// そのころ候補から左右に置いた箱は，広がっても隣に重ならない（間が無くなることはある）．それより詰めて並んだ箱は，重なりうる．
+    /// </summary>
+    public const double NodeMaxWidth = 280;
     public const double GapX = 60, GapY = 20, Shift = 40;
 
     // 見えている範囲の大きさが分からないときの代わり．
@@ -21,12 +29,15 @@ internal static class NodePlacement
     /// <summary>横と縦を，それぞれ <see cref="Snap(double)"/> する．</summary>
     public static Point Snap(Point point) => new(Snap(point.X), Snap(point.Y));
 
-    /// <summary>箱の大きさの見積もり．高さは，見出し・余白・口の行・ヒントの行の合計．</summary>
+    /// <summary>
+    /// 箱の大きさの見積もり．幅は，広がったときの幅（<see cref="NodeMaxWidth"/>．中身で決まる実際の幅は，置く前には分からない）．
+    /// 高さは，見出し・余白・口の行・ヒントの行の合計．
+    /// </summary>
     /// <param name="inputs">入口の数．</param>
     /// <param name="outputs">出口の数．</param>
     /// <param name="hints">ヒントのある口の数．</param>
     public static Size EstimateSize(int inputs, int outputs, int hints) =>
-        new(NodeWidth, HeaderHeight + PortsPadding + (RowHeight * (inputs + outputs)) + (HintHeight * hints));
+        new(NodeMaxWidth, HeaderHeight + PortsPadding + (RowHeight * (inputs + outputs)) + (HintHeight * hints));
 
     /// <summary>見えている範囲のまん中に置く．ほかの箱と重なる間，右下へ <see cref="Shift"/> ずつずらす．</summary>
     /// <param name="viewportLocation">見えている範囲の左上．</param>

@@ -33,7 +33,7 @@ public sealed class NodePlacementTests
     [InlineData(1, 1, 1, 130.0)]
     [InlineData(0, 0, 0, 58.0)]
     public void EstimateSize_CountsRowsAndHints(int inputs, int outputs, int hints, double height) =>
-        Assert.Equal(new Size(226, height), NodePlacement.EstimateSize(inputs, outputs, hints));
+        Assert.Equal(new Size(NodePlacement.NodeMaxWidth, height), NodePlacement.EstimateSize(inputs, outputs, hints));
 
     // 箱が無ければ，見えている範囲のまん中に置く．
     [Fact]

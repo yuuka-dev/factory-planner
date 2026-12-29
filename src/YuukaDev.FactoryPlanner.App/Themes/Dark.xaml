@@ -1,4 +1,4 @@
-<!-- 色の値は，このファイルだけに書く（ほかの XAML は，ここの鍵を使う）．見本の画面と同じ値． -->
+<!-- ダーク（既定）．見本の画面の色．控えめな字（Muted）は，読みやすいように 1.2.1 で明るくした．色の値は，Themes の中のテーマのファイル（Dark / White / MenheraPink / Jirai）だけに書く．鍵は，どのテーマも同じ． -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -18,7 +18,7 @@
 
     <!-- 文字と，意味のある色 -->
     <SolidColorBrush x:Key="TextBrush" Color="#e8ebef" po:Freeze="True" />
-    <SolidColorBrush x:Key="MutedBrush" Color="#98a2b0" po:Freeze="True" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#b0b9c6" po:Freeze="True" />
     <SolidColorBrush x:Key="AccentBrush" Color="#5aa9e6" po:Freeze="True" />
     <SolidColorBrush x:Key="WarnBrush" Color="#ff7a6b" po:Freeze="True" />
     <SolidColorBrush x:Key="OkBrush" Color="#62d394" po:Freeze="True" />
@@ -33,7 +33,7 @@
     <SolidColorBrush x:Key="WireLabelBrush" Color="#0f1215" po:Freeze="True" />
     <SolidColorBrush x:Key="WireLabelEdgeBrush" Color="#56606d" po:Freeze="True" />
 
-    <!-- 札の地と縁 -->
+    <!-- 札の地と縁（意味のある色を，薄く重ねる） -->
     <SolidColorBrush x:Key="WarnSoftBrush" Color="#29ff7a6b" po:Freeze="True" />
     <SolidColorBrush x:Key="WarnEdgeBrush" Color="#80ff7a6b" po:Freeze="True" />
     <SolidColorBrush x:Key="OkSoftBrush" Color="#2162d394" po:Freeze="True" />

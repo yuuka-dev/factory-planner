@@ -263,7 +263,7 @@ public sealed class CandidatesTests
 
         var added = Assert.IsType<MachineNode>(state.Plan.FindNode("n2"));
         Assert.Equal(("SampleSmelter", "SampleSmeltOre", 2), (added.BuildingId, added.RecipeId, added.Count));
-        Assert.Equal((120d, 200d), (added.X, added.Y));
+        Assert.Equal((60d, 200d), (added.X, added.Y));
         Assert.Equal([MeltLink("n2", "n1")], state.Plan.Links);
         Assert.Same(Node(editor, "n2"), Assert.Single(editor.SelectedNodes));
         Assert.False(candidates.IsOpen);
@@ -286,7 +286,7 @@ public sealed class CandidatesTests
         Assert.Equal("手入力", manual.Title);
         Assert.Empty(manual.Inputs);
         Assert.Equal([new ManualItem("Sample_Melt", 24)], manual.Outputs);
-        Assert.Equal((120d, 200d), (manual.X, manual.Y));
+        Assert.Equal((60d, 200d), (manual.X, manual.Y));
         Assert.Equal([MeltLink("n2", "n1")], state.Plan.Links);
         Assert.Same(Node(editor, "n2"), Assert.Single(editor.SelectedNodes));
     }
@@ -302,7 +302,7 @@ public sealed class CandidatesTests
 
         var added = Assert.IsType<MachineNode>(state.Plan.FindNode("n2"));
         Assert.Equal(("SampleCaster", "SampleCastPlate", 1), (added.BuildingId, added.RecipeId, added.Count));
-        Assert.Equal((280d, 0d), (added.X, added.Y));
+        Assert.Equal((340d, 0d), (added.X, added.Y));
         Assert.Equal([MeltLink("n1", "n2")], state.Plan.Links);
         Assert.Same(Node(editor, "n2"), Assert.Single(editor.SelectedNodes));
         Assert.False(candidates.IsOpen);
@@ -313,13 +313,13 @@ public sealed class CandidatesTests
     public void Choose_AvoidsOccupiedPlace()
     {
         var (state, editor) = TwoCasters(400, 200);
-        Add(state, "SampleBench", "SamplePartFromPlate", 1, 120, 200);
+        Add(state, "SampleBench", "SamplePartFromPlate", 1, 60, 200);
         var candidates = Press(editor, Input(Node(editor, "n1"), "Sample_Melt"));
 
         candidates.ChooseCommand.Execute(candidates.Items[0]);
 
         var added = Assert.IsType<MachineNode>(state.Plan.FindNode("n3"));
-        Assert.Equal((120d, 340d), (added.X, added.Y));
+        Assert.Equal((60d, 340d), (added.X, added.Y));
     }
 
     // 計画・言語・「解放済みだけ」・データのどれが変わっても閉じる．

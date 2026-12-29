@@ -23,6 +23,7 @@ public sealed class SettingsStoreTests
     private static void AssertDefault(AppSettings settings)
     {
         Assert.Null(settings.Language);
+        Assert.Null(settings.Theme);
         Assert.Null(settings.LastDatasetFolder);
         Assert.Empty(settings.RecentFiles);
         Assert.Null(settings.Window);
@@ -78,6 +79,21 @@ public sealed class SettingsStoreTests
         using var temp = new TempFolder();
 
         Assert.Null(LoadJson(temp, """{"language":"fr"}""").Language);
+    }
+
+    // テーマは，一覧にある ID だけを覚える（大文字・小文字は区別せず，一覧の書き方にそろえる）．ほかは，決めていない扱い．
+    [Theory]
+    [InlineData("\"jirai\"", "jirai")]
+    [InlineData("\"Menhera-Pink\"", "menhera-pink")]
+    [InlineData("\"neon\"", null)]
+    [InlineData("\"\"", null)]
+    [InlineData("3", null)]
+    [InlineData("null", null)]
+    public void Load_Theme_KeepsOnlyKnownIds(string json, string? expected)
+    {
+        using var temp = new TempFolder();
+
+        Assert.Equal(expected, LoadJson(temp, $$"""{"theme":{{json}}}""").Theme);
     }
 
     // 最近開いたファイルは，文字列でないものと空を除き，重なりは最初のものを残して，10 件まで．
@@ -144,6 +160,7 @@ public sealed class SettingsStoreTests
         var settings = LoadJson(temp, """
             {
               "language": "ja",
+              "theme": "white",
               "lastDatasetFolder": "C:\\Users\\someone\\AppData\\Local\\FactoryPlanner\\datasets\\Sample",
               "recentFiles": ["C:\\plans\\a.fplan"],
               "window": { "left": 100, "top": 80, "width": 1400, "height": 860, "maximized": true }
@@ -151,6 +168,7 @@ public sealed class SettingsStoreTests
             """);
 
         Assert.Equal("ja", settings.Language);
+        Assert.Equal("white", settings.Theme);
         Assert.Equal(@"C:\Users\someone\AppData\Local\FactoryPlanner\datasets\Sample", settings.LastDatasetFolder);
         string[] files = [@"C:\plans\a.fplan"];
         Assert.Equal(files, settings.RecentFiles);
@@ -181,12 +199,16 @@ public sealed class SettingsStoreTests
             "en",
             @"C:\データ\Sample",
             [@"C:\plans\b.fplan", @"C:\plans\a.fplan", @"C:\plans\c.fplan"],
-            new WindowPlacement(100.5, -80, 1400, 860, true));
+            new WindowPlacement(100.5, -80, 1400, 860, true))
+        {
+            Theme = "menhera-pink",
+        };
 
         store.Save(saved);
         var loaded = store.Load();
 
         Assert.Equal(saved.Language, loaded.Language);
+        Assert.Equal(saved.Theme, loaded.Theme);
         Assert.Equal(saved.LastDatasetFolder, loaded.LastDatasetFolder);
         Assert.Equal(saved.RecentFiles, loaded.RecentFiles);
         Assert.Equal(saved.Window, loaded.Window);

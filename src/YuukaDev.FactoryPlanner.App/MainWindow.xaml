@@ -22,7 +22,7 @@
 
             <Style x:Key="BarLabel" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12" />
-                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
         </ResourceDictionary>
@@ -46,7 +46,7 @@
         </Grid.RowDefinitions>
 
         <!-- 上の帯 -->
-        <Border Background="{StaticResource BarBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="10,7">
+        <Border Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="10,7">
             <DockPanel LastChildFill="False">
                 <Menu DockPanel.Dock="Left" VerticalAlignment="Center">
                     <MenuItem x:Name="FileMenu" Header="{l:Text menu.file}" HeaderStringFormat="{}{0} ▾">
@@ -62,6 +62,18 @@
                                     <Setter Property="Header" Value="{Binding Label}" />
                                     <Setter Property="ToolTip" Value="{Binding Path}" />
                                     <EventSetter Event="Click" Handler="OnRecentFileClick" />
+                                </Style>
+                            </MenuItem.ItemContainerStyle>
+                        </MenuItem>
+                    </MenuItem>
+                    <MenuItem x:Name="SettingsMenu" Header="{l:Text menu.settings}" HeaderStringFormat="{}{0} ▾" Margin="8,0,0,0">
+                        <MenuItem x:Name="ThemeMenu" Header="{l:Text menu.theme}" ItemsSource="{Binding Themes}">
+                            <MenuItem.ItemContainerStyle>
+                                <!-- いまのテーマに印を付ける．押しても印は自分では変えない（IsCheckable は使わない） -->
+                                <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                    <Setter Property="Header" Value="{Binding Label}" />
+                                    <Setter Property="IsChecked" Value="{Binding IsSelected, Mode=OneWay}" />
+                                    <Setter Property="Command" Value="{Binding SelectCommand}" />
                                 </Style>
                             </MenuItem.ItemContainerStyle>
                         </MenuItem>
@@ -105,12 +117,12 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="266" />
             </Grid.ColumnDefinitions>
-            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
                 <v:RecipeListView DataContext="{Binding RecipeList}" />
             </Border>
             <!-- 中央: ページの切り替えと，その中身 -->
             <DockPanel Grid.Column="1">
-                <Border DockPanel.Dock="Top" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource LineBrush}"
+                <Border DockPanel.Dock="Top" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource LineBrush}"
                         BorderThickness="0,0,0,1" Padding="8,0">
                     <StackPanel x:Name="PageTabs" Orientation="Horizontal">
                         <RadioButton x:Name="PlanTab" Style="{StaticResource TabButton}" Content="{l:Text settlement.tab.plan}"
@@ -144,16 +156,16 @@
                     <v:EmptyStateView Visibility="{Binding ShowsGuide, Converter={StaticResource BoolToVisibility}}" />
                 </Grid>
             </DockPanel>
-            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+            <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="1,0,0,0">
                 <v:BalanceView DataContext="{Binding Balance}" />
             </Border>
         </Grid>
 
         <!-- 知らせ -->
-        <Border Grid.Row="2" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="2" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
             <TextBlock Text="{Binding Notice}" ToolTip="{Binding Notice}" Margin="10,0" FontSize="12" VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" Foreground="{StaticResource MutedBrush}" />
+                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}" />
         </Border>
     </Grid>
 </Window>

@@ -26,6 +26,12 @@ internal static class Texts
         ["bar.dataset"] = ("データ", "Data"),
         ["bar.reload"] = ("データを読み直す", "Reload data"),
         ["bar.language"] = ("言語", "Language"),
+        ["menu.settings"] = ("設定", "Settings"),
+        ["menu.theme"] = ("テーマ", "Theme"),
+        ["theme.dark"] = ("ダーク", "Dark"),
+        ["theme.white"] = ("ホワイト", "White"),
+        ["theme.menheraPink"] = ("メンヘラピンク", "Menhera Pink"),
+        ["theme.jirai"] = ("地雷系", "Jirai"),
         ["bar.unit"] = ("単位", "Unit"),
         ["bar.perMonth"] = ("月あたり", "per month"),
 

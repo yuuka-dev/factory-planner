@@ -1,0 +1,45 @@
+<!-- メンヘラピンク．明るいピンクが基調．色の値は，Themes の中のテーマのファイル（Dark / White / MenheraPink / Jirai）だけに書く．鍵は，どのテーマも同じ． -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    mc:Ignorable="po">
+
+    <!-- 地 -->
+    <SolidColorBrush x:Key="BgBrush" Color="#fbdce9" po:Freeze="True" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#fff3f8" po:Freeze="True" />
+    <SolidColorBrush x:Key="BarBrush" Color="#fad1e2" po:Freeze="True" />
+    <SolidColorBrush x:Key="CardBrush" Color="#ffffff" po:Freeze="True" />
+    <SolidColorBrush x:Key="Card2Brush" Color="#fde0ec" po:Freeze="True" />
+    <SolidColorBrush x:Key="ManualCardBrush" Color="#fdeaf2" po:Freeze="True" />
+    <SolidColorBrush x:Key="PopupBrush" Color="#fff8fb" po:Freeze="True" />
+    <SolidColorBrush x:Key="FieldBrush" Color="#ffffff" po:Freeze="True" />
+    <SolidColorBrush x:Key="LineBrush" Color="#e9aecb" po:Freeze="True" />
+
+    <!-- 文字と，意味のある色 -->
+    <SolidColorBrush x:Key="TextBrush" Color="#3a1528" po:Freeze="True" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#70425a" po:Freeze="True" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#c2255c" po:Freeze="True" />
+    <SolidColorBrush x:Key="WarnBrush" Color="#b23a06" po:Freeze="True" />
+    <SolidColorBrush x:Key="OkBrush" Color="#0f6e43" po:Freeze="True" />
+    <SolidColorBrush x:Key="DumpBrush" Color="#7a5c00" po:Freeze="True" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#ffffff" po:Freeze="True" />
+
+    <!-- 編集面 -->
+    <SolidColorBrush x:Key="CanvasBrush" Color="#fdeaf2" po:Freeze="True" />
+    <SolidColorBrush x:Key="CanvasDotBrush" Color="#f3c3d8" po:Freeze="True" />
+    <SolidColorBrush x:Key="WireBrush" Color="#a06f88" po:Freeze="True" />
+    <SolidColorBrush x:Key="DotBrush" Color="#a06f88" po:Freeze="True" />
+    <SolidColorBrush x:Key="WireLabelBrush" Color="#ffffff" po:Freeze="True" />
+    <SolidColorBrush x:Key="WireLabelEdgeBrush" Color="#d99bb8" po:Freeze="True" />
+
+    <!-- 札の地と縁（意味のある色を，薄く重ねる） -->
+    <SolidColorBrush x:Key="WarnSoftBrush" Color="#21b23a06" po:Freeze="True" />
+    <SolidColorBrush x:Key="WarnEdgeBrush" Color="#80b23a06" po:Freeze="True" />
+    <SolidColorBrush x:Key="OkSoftBrush" Color="#210f6e43" po:Freeze="True" />
+    <SolidColorBrush x:Key="OkEdgeBrush" Color="#660f6e43" po:Freeze="True" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#21c2255c" po:Freeze="True" />
+    <SolidColorBrush x:Key="AccentEdgeBrush" Color="#66c2255c" po:Freeze="True" />
+    <SolidColorBrush x:Key="DumpSoftBrush" Color="#217a5c00" po:Freeze="True" />
+    <SolidColorBrush x:Key="DumpEdgeBrush" Color="#667a5c00" po:Freeze="True" />
+</ResourceDictionary>

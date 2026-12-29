@@ -19,14 +19,14 @@
                 <Setter Property="Height" Value="17" />
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="Background" Value="Transparent" />
-                <Setter Property="BorderBrush" Value="{StaticResource DotBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource DotBrush}" />
                 <Setter Property="IsEnabled" Value="{Binding CanConnect}" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="{x:Type nodify:Connector}">
                             <Grid Background="{TemplateBinding Background}">
                                 <Ellipse x:Name="PART_Connector" Width="11" Height="11" StrokeThickness="2"
-                                         Stroke="{TemplateBinding BorderBrush}" Fill="{StaticResource CanvasBrush}" />
+                                         Stroke="{TemplateBinding BorderBrush}" Fill="{DynamicResource CanvasBrush}" />
                             </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsConnected" Value="True">
@@ -35,14 +35,14 @@
                                 </Trigger>
                                 <!-- 不足の入口は，縁も中も赤 -->
                                 <DataTrigger Binding="{Binding Badge}" Value="Shortage">
-                                    <Setter TargetName="PART_Connector" Property="Stroke" Value="{StaticResource WarnBrush}" />
-                                    <Setter TargetName="PART_Connector" Property="Fill" Value="{StaticResource WarnBrush}" />
+                                    <Setter TargetName="PART_Connector" Property="Stroke" Value="{DynamicResource WarnBrush}" />
+                                    <Setter TargetName="PART_Connector" Property="Fill" Value="{DynamicResource WarnBrush}" />
                                 </DataTrigger>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="PART_Connector" Property="Stroke" Value="{StaticResource AccentBrush}" />
+                                    <Setter TargetName="PART_Connector" Property="Stroke" Value="{DynamicResource AccentBrush}" />
                                 </Trigger>
                                 <Trigger Property="nodify:PendingConnection.IsOverElement" Value="True">
-                                    <Setter TargetName="PART_Connector" Property="Stroke" Value="{StaticResource AccentBrush}" />
+                                    <Setter TargetName="PART_Connector" Property="Stroke" Value="{DynamicResource AccentBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter Property="Opacity" Value="0.35" />
@@ -58,7 +58,7 @@
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsPhantom}" Value="True">
-                        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
@@ -76,24 +76,24 @@
                         <Setter Property="Visibility" Value="Collapsed" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Badge}" Value="Shortage">
-                        <Setter Property="Background" Value="{StaticResource WarnSoftBrush}" />
-                        <Setter Property="BorderBrush" Value="{StaticResource WarnEdgeBrush}" />
-                        <Setter Property="TextElement.Foreground" Value="{StaticResource WarnBrush}" />
+                        <Setter Property="Background" Value="{DynamicResource WarnSoftBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource WarnEdgeBrush}" />
+                        <Setter Property="TextElement.Foreground" Value="{DynamicResource WarnBrush}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Badge}" Value="External">
-                        <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
-                        <Setter Property="BorderBrush" Value="{StaticResource AccentEdgeBrush}" />
-                        <Setter Property="TextElement.Foreground" Value="{StaticResource AccentBrush}" />
+                        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource AccentEdgeBrush}" />
+                        <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Badge}" Value="Headroom">
-                        <Setter Property="Background" Value="{StaticResource DumpSoftBrush}" />
-                        <Setter Property="BorderBrush" Value="{StaticResource DumpEdgeBrush}" />
-                        <Setter Property="TextElement.Foreground" Value="{StaticResource DumpBrush}" />
+                        <Setter Property="Background" Value="{DynamicResource DumpSoftBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource DumpEdgeBrush}" />
+                        <Setter Property="TextElement.Foreground" Value="{DynamicResource DumpBrush}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Badge}" Value="Surplus">
-                        <Setter Property="Background" Value="{StaticResource OkSoftBrush}" />
-                        <Setter Property="BorderBrush" Value="{StaticResource OkEdgeBrush}" />
-                        <Setter Property="TextElement.Foreground" Value="{StaticResource OkBrush}" />
+                        <Setter Property="Background" Value="{DynamicResource OkSoftBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource OkEdgeBrush}" />
+                        <Setter Property="TextElement.Foreground" Value="{DynamicResource OkBrush}" />
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
@@ -109,7 +109,7 @@
                 <Setter Property="Height" Value="20" />
                 <Setter Property="Padding" Value="12,2,12,0" />
                 <Setter Property="FontSize" Value="10.5" />
-                <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding HasHint}" Value="False">
@@ -167,20 +167,25 @@
                 </Grid>
             </DataTemplate>
 
-            <!-- 箱．幅と行の高さは NodePlacement の定数と同じ（縁 1 + 上の段 46 + 余白 5 + 行 + 余白 5 + 縁 1） -->
+            <!--
+              箱．幅と行の高さは NodePlacement の定数と同じ（縁 1 + 上の段 46 + 余白 5 + 行 + 余白 5 + 縁 1）．
+              幅は，中身（題と口の行）に合わせて 226（NodeWidth）から 280（NodeMaxWidth）まで広がる．
+              下の小さい字（レシピの式）は長いので，幅を広げる理由にしない（MaxWidth で止める）．
+            -->
             <DataTemplate x:Key="Node">
-                <Grid Width="226">
-                    <Border x:Name="Frame" CornerRadius="9" Background="{StaticResource CardBrush}"
-                            BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                <!-- 字の色は，ここで決める（決めないと，Nodify の既定の白い字を継ぎ，明るいテーマで読めない） -->
+                <Grid MinWidth="226" MaxWidth="280" TextElement.Foreground="{DynamicResource TextBrush}">
+                    <Border x:Name="Frame" CornerRadius="9" Background="{DynamicResource CardBrush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                         <Border.Effect>
                             <DropShadowEffect BlurRadius="10" ShadowDepth="3" Direction="270" Opacity="0.35" />
                         </Border.Effect>
                     </Border>
-                    <Rectangle x:Name="Dashes" RadiusX="9" RadiusY="9" Stroke="{StaticResource LineBrush}" StrokeThickness="1"
+                    <Rectangle x:Name="Dashes" RadiusX="9" RadiusY="9" Stroke="{DynamicResource LineBrush}" StrokeThickness="1"
                                StrokeDashArray="4 3" Visibility="Collapsed" IsHitTestVisible="False" />
                     <DockPanel Margin="1">
-                        <Border x:Name="Header" DockPanel.Dock="Top" Height="46" Background="{StaticResource Card2Brush}"
-                                BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0"
+                        <Border x:Name="Header" DockPanel.Dock="Top" Height="46" Background="{DynamicResource Card2Brush}"
+                                BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0"
                                 ToolTip="{Binding Detail}">
                             <Grid Margin="8,0">
                                 <Grid.ColumnDefinitions>
@@ -191,14 +196,15 @@
                                 <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="34" Height="34" />
                                 <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
                                     <TextBlock x:Name="Title" Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Subtitle}" FontSize="10.5" Foreground="{StaticResource MutedBrush}"
+                                    <TextBlock x:Name="Subtitle" Text="{Binding Subtitle}" FontSize="11" MaxWidth="105"
+                                               HorizontalAlignment="Left" Foreground="{DynamicResource MutedBrush}"
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel x:Name="Count" Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0"
                                             VerticalAlignment="Center">
                                     <TextBlock Text="×" Margin="0,0,2,0" VerticalAlignment="Center"
-                                               Foreground="{StaticResource MutedBrush}" />
-                                    <TextBox Width="44" Padding="1" TextAlignment="Center" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBox MinWidth="44" MaxWidth="72" Padding="1" TextAlignment="Center" FontWeight="SemiBold"
                                              Text="{Binding CountText, UpdateSourceTrigger=PropertyChanged}"
                                              IsEnabled="{Binding IsCountEditable}" ToolTip="{l:Text node.count}"
                                              v:TextBoxCommit.CommitCommand="{Binding CommitCountCommand}"
@@ -222,13 +228,15 @@
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsManual}" Value="True">
                         <Setter TargetName="Edit" Property="Visibility" Value="Visible" />
+                        <!-- 台数の欄が無い分，下の字に使える幅が広い -->
+                        <Setter TargetName="Subtitle" Property="MaxWidth" Value="132" />
                         <Setter TargetName="Dashes" Property="Visibility" Value="Visible" />
                         <Setter TargetName="Frame" Property="BorderBrush" Value="Transparent" />
-                        <Setter TargetName="Frame" Property="Background" Value="{StaticResource ManualCardBrush}" />
+                        <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ManualCardBrush}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsMissing}" Value="True">
-                        <Setter TargetName="Title" Property="Foreground" Value="{StaticResource MutedBrush}" />
-                        <Setter TargetName="Ports" Property="Opacity" Value="0.55" />
+                        <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                        <Setter TargetName="Ports" Property="Opacity" Value="0.7" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Detail}" Value="">
                         <Setter TargetName="Header" Property="ToolTip" Value="{x:Null}" />
@@ -238,33 +246,33 @@
 
             <!-- 線．丸のまん中から出て，丸のまん中へ入る（矢じりなし） -->
             <Style x:Key="WireStyle" TargetType="{x:Type v:LabeledConnection}">
-                <Setter Property="Stroke" Value="{StaticResource WireBrush}" />
-                <Setter Property="Fill" Value="{StaticResource WireBrush}" />
+                <Setter Property="Stroke" Value="{DynamicResource WireBrush}" />
+                <Setter Property="Fill" Value="{DynamicResource WireBrush}" />
                 <Setter Property="StrokeThickness" Value="2" />
                 <Setter Property="ArrowSize" Value="0,0" />
                 <Setter Property="SourceOffsetMode" Value="None" />
                 <Setter Property="TargetOffsetMode" Value="None" />
                 <!-- 丸からすぐ曲がり始める（まっすぐな足を付けると，近い箱の間で線がくねる） -->
                 <Setter Property="Spacing" Value="0" />
-                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
                 <Setter Property="FontSize" Value="11" />
-                <Setter Property="TextBackground" Value="{StaticResource WireLabelBrush}" />
-                <Setter Property="TextBorderBrush" Value="{StaticResource WireLabelEdgeBrush}" />
+                <Setter Property="TextBackground" Value="{DynamicResource WireLabelBrush}" />
+                <Setter Property="TextBorderBrush" Value="{DynamicResource WireLabelEdgeBrush}" />
                 <Setter Property="TextPadding" Value="8,1" />
                 <Setter Property="TextCornerRadius" Value="9" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsDisposal}" Value="True">
-                        <Setter Property="Stroke" Value="{StaticResource DumpBrush}" />
-                        <Setter Property="Fill" Value="{StaticResource DumpBrush}" />
+                        <Setter Property="Stroke" Value="{DynamicResource DumpBrush}" />
+                        <Setter Property="Fill" Value="{DynamicResource DumpBrush}" />
                         <Setter Property="StrokeDashArray" Value="5 4" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsInactive}" Value="True">
                         <Setter Property="Opacity" Value="0.45" />
                     </DataTrigger>
                     <Trigger Property="nodify:BaseConnection.IsSelected" Value="True">
-                        <Setter Property="Stroke" Value="{StaticResource AccentBrush}" />
-                        <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
+                        <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+                        <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
                     </Trigger>
                 </Style.Triggers>
             </Style>
@@ -278,7 +286,7 @@
             <!-- 引いている途中の線 -->
             <DataTemplate x:Key="PendingWire">
                 <nodify:PendingConnection StartedCommand="{Binding StartedCommand}" CompletedCommand="{Binding CompletedCommand}"
-                                          AllowOnlyConnectors="True" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" />
+                                          AllowOnlyConnectors="True" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" />
             </DataTemplate>
 
             <!-- 絵が多いレシピは，欄の幅で折り返す -->
@@ -305,22 +313,22 @@
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontWeight="SemiBold" FontSize="12.5"
                                            Margin="6,0,0,0" />
-                                <TextBlock x:Name="Locked" DockPanel.Dock="Right" Text="{l:Text left.locked}" FontSize="10.5"
-                                           Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                <TextBlock x:Name="Locked" DockPanel.Dock="Right" Text="{l:Text left.locked}" FontSize="11"
+                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="6,0,0,0"
                                            Visibility="Collapsed" />
                                 <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12.5" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                             <WrapPanel x:Name="Recipe" Margin="0,1">
                                 <ItemsControl ItemsSource="{Binding Inputs}" ItemsPanel="{StaticResource IconRow}"
                                               ItemTemplate="{StaticResource ItemIcon}" Focusable="False" />
-                                <TextBlock Text="→" Margin="2,0,4,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Text="→" Margin="2,0,4,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
                                 <ItemsControl ItemsSource="{Binding Outputs}" ItemsPanel="{StaticResource IconRow}"
                                               ItemTemplate="{StaticResource ItemIcon}" Focusable="False" />
                             </WrapPanel>
                             <TextBlock x:Name="PerMachine" Text="{Binding PerMachineText}" FontSize="11"
-                                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                                       Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                             <TextBlock x:Name="ManualAmount" Text="{Binding Detail}" FontSize="11"
-                                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                       Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                         </StackPanel>
                     </Grid>
                 </Button>
@@ -339,7 +347,7 @@
 
             <Style x:Key="CandidateNote" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="11" />
-                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Style.Triggers>
                     <Trigger Property="Text" Value="">
@@ -372,7 +380,7 @@
                     <Setter Property="Location" Value="{Binding Location}" />
                     <Setter Property="BorderThickness" Value="0" />
                     <Setter Property="BorderBrush" Value="Transparent" />
-                    <Setter Property="SelectedBrush" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="SelectedBrush" Value="{DynamicResource AccentBrush}" />
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="{x:Type nodify:ItemContainer}">
@@ -392,12 +400,12 @@
                               Transform="{Binding ViewportTransform, ElementName=Editor}">
                     <DrawingBrush.Drawing>
                         <DrawingGroup>
-                            <GeometryDrawing Brush="{StaticResource CanvasBrush}">
+                            <GeometryDrawing Brush="{DynamicResource CanvasBrush}">
                                 <GeometryDrawing.Geometry>
                                     <RectangleGeometry Rect="0 0 20 20" />
                                 </GeometryDrawing.Geometry>
                             </GeometryDrawing>
-                            <GeometryDrawing Brush="{StaticResource CanvasDotBrush}">
+                            <GeometryDrawing Brush="{DynamicResource CanvasDotBrush}">
                                 <GeometryDrawing.Geometry>
                                     <EllipseGeometry Center="1 1" RadiusX="1" RadiusY="1" />
                                 </GeometryDrawing.Geometry>
@@ -411,7 +419,7 @@
         <TextBlock Text="{l:Text editor.empty}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                     <Setter Property="Visibility" Value="Collapsed" />
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding Nodes.Count}" Value="0">
@@ -425,14 +433,14 @@
         <!-- 地が無いので，空いた所はマウスを下の編集面へ通す -->
         <Canvas x:Name="Overlay">
             <Grid x:Name="CandidatesPanel" DataContext="{Binding Candidates}" Width="238" MaxHeight="340"
-                  Visibility="Collapsed" TextElement.Foreground="{StaticResource TextBrush}">
+                  Visibility="Collapsed" TextElement.Foreground="{DynamicResource TextBrush}">
                 <!-- 影は後ろの板だけに付ける（中身ごと効果を掛けると，文字がにじむ） -->
-                <Border Background="{StaticResource PopupBrush}" CornerRadius="9">
+                <Border Background="{DynamicResource PopupBrush}" CornerRadius="9">
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="18" ShadowDepth="6" Direction="270" Opacity="0.5" />
                     </Border.Effect>
                 </Border>
-                <Border Background="{StaticResource PopupBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
+                <Border Background="{DynamicResource PopupBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
                         CornerRadius="9" Padding="8">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="2,0,2,4">

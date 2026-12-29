@@ -2,6 +2,7 @@ using YuukaDev.FactoryPlanner.App.Localization;
 using YuukaDev.FactoryPlanner.App.Services;
 using YuukaDev.FactoryPlanner.App.Shell;
 using YuukaDev.FactoryPlanner.App.State;
+using YuukaDev.FactoryPlanner.App.Themes;
 
 namespace YuukaDev.FactoryPlanner.App.Tests;
 
@@ -416,6 +417,82 @@ public sealed partial class MainViewModelTests : IDisposable
 
     private MainViewModel Create() => new(new PlannerState(new Loc()), new DatasetLibrary(_paths, _log),
         new SettingsStore(_paths, _log), _icons, _log, _dialogs);
+
+    // ----- テーマ -----
+
+    // 設定に無ければダーク．一覧は 4 つで，名前はいまの言語．選んだものに印が付く．
+    [Fact]
+    public void Themes_ListAll_DarkByDefault()
+    {
+        try
+        {
+            var viewModel = Launch();
+
+            Assert.Equal(["ダーク", "ホワイト", "メンヘラピンク", "地雷系"], viewModel.Themes.Select(option => option.Label));
+            Assert.Equal(["dark"], viewModel.Themes.Where(option => option.IsSelected).Select(option => option.Theme.Id));
+            Assert.Equal(AppTheme.Default, AppTheme.Current);
+
+            viewModel.SelectedLanguage = viewModel.Languages.Single(option => option.Language == UiLanguage.English);
+            Assert.Equal(["Dark", "White", "Menhera Pink", "Jirai"], viewModel.Themes.Select(option => option.Label));
+        }
+        finally
+        {
+            AppTheme.Apply(AppTheme.Default);
+        }
+    }
+
+    // 選ぶと，その場で効き，印が移り，設定に覚える．同じものを選び直しても，設定は書き直さない．
+    [Fact]
+    public void SelectTheme_Applies_Marks_AndRemembers()
+    {
+        try
+        {
+            var viewModel = Launch();
+            var jirai = viewModel.Themes.Single(option => option.Theme.Id == "jirai");
+            var raised = new List<string?>();
+            jirai.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+            jirai.SelectCommand.Execute(null);
+
+            Assert.Equal("jirai", AppTheme.Current.Id);
+            Assert.Equal(["jirai"], viewModel.Themes.Where(option => option.IsSelected).Select(option => option.Theme.Id));
+            Assert.Equal([nameof(ThemeOption.IsSelected)], raised);
+            Assert.Equal("jirai", ReadSettings().Theme);
+            // ほかの設定は，そのまま
+            Assert.Equal("ja", ReadSettings().Language);
+
+            File.Delete(_paths.SettingsFile);
+            jirai.SelectCommand.Execute(null);
+            Assert.False(File.Exists(_paths.SettingsFile));
+        }
+        finally
+        {
+            AppTheme.Apply(AppTheme.Default);
+        }
+    }
+
+    // 設定に覚えたテーマで起動する．
+    [Fact]
+    public void Start_AppliesTheRememberedTheme()
+    {
+        try
+        {
+            WriteSettings(new AppSettings("ja", null, [], null) { Theme = "menhera-pink" });
+            var viewModel = Create();
+
+            viewModel.Start(null);
+
+            Assert.Equal("menhera-pink", AppTheme.Current.Id);
+            Assert.Equal(["menhera-pink"], viewModel.Themes.Where(option => option.IsSelected).Select(option => option.Theme.Id));
+            // 言語を替えても，テーマは設定に残る
+            viewModel.SelectedLanguage = viewModel.Languages.Single(option => option.Language == UiLanguage.English);
+            Assert.Equal("menhera-pink", ReadSettings().Theme);
+        }
+        finally
+        {
+            AppTheme.Apply(AppTheme.Default);
+        }
+    }
 
     // 日本語の設定を書いて，起動する．
     private MainViewModel Launch(string? lastDataset = null, string? fileToOpen = null)
