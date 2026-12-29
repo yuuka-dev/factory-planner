@@ -6,6 +6,13 @@ namespace YuukaDev.FactoryPlanner.App.Editor;
 internal static class NodePlacement
 {
     public const double Grid = 20, NodeWidth = 226, HeaderHeight = 46, RowHeight = 26, PortsPadding = 12, HintHeight = 20;
+
+    /// <summary>
+    /// 箱の幅の上限．名前や量が長い箱は，<see cref="NodeWidth"/> からここまで広がる（それでも入らない名前は「…」）．
+    /// 広がる分（54）は <see cref="GapX"/> より小さくしてある．置き場所は <see cref="NodeWidth"/> で見積もるので，
+    /// 広がっても，右隣に置いた箱には重ならない．
+    /// </summary>
+    public const double NodeMaxWidth = 280;
     public const double GapX = 60, GapY = 20, Shift = 40;
 
     // 見えている範囲の大きさが分からないときの代わり．

@@ -29,6 +29,27 @@ public sealed class BalanceViewTests
         }
     });
 
+    // 量の桁が増えて 1 行に入らないときは，内訳を下の行へ折り返す（名前を「…」にしない）．
+    [Fact]
+    public void LongNote_WrapsBelowTheName()
+    {
+        var plan = ViewPlans.P();
+        var big = PlanEdits.SetCount(plan.Plan, plan.Smelter, 123456);
+        OnScreen(big, (view, watch) =>
+        {
+            Assert.Empty(watch.Messages);
+            WindowShot.Save(view, "right-long-note");
+            // 内訳（作る・使う）のいちばん長い行
+            var note = Texts(view).Where(text => text.Text.Contains("作る", StringComparison.Ordinal))
+                .MaxBy(text => text.Text.Length)!;
+            var name = Texts((DependencyObject)note.Parent).Single(text => !ReferenceEquals(text, note));
+            var nameTop = name.TranslatePoint(default, view).Y;
+            var noteTop = note.TranslatePoint(default, view).Y;
+            Assert.True(noteTop > nameTop + 8, $"{noteTop} > {nameTop}");
+            Assert.True(name.ActualWidth >= VisualTree.FullWidth(name) - 0.5, $"{name.ActualWidth} < {VisualTree.FullWidth(name)}");
+        });
+    }
+
     // 計画 P の収支が出る．
     [Fact]
     public void PlanP_Renders()

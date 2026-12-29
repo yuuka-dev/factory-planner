@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using YuukaDev.FactoryPlanner.App.Localization;
+using YuukaDev.FactoryPlanner.App.Themes;
 
 namespace YuukaDev.FactoryPlanner.App.Services;
 
@@ -34,11 +35,16 @@ internal sealed class SettingsStore(AppPaths paths, AppLog log)
             }
 
             var language = ReadString(root, "language");
+            var theme = ReadString(root, "theme");
             return new AppSettings(
                 Loc.FromCode(language) is null ? null : language,
                 ReadString(root, "lastDatasetFolder") is { Length: > 0 } folder ? folder : null,
                 ReadRecentFiles(root),
-                ReadWindow(root));
+                ReadWindow(root))
+            {
+                // 知らないテーマは，決めていない扱い（一覧の書き方にそろえて覚える）
+                Theme = AppTheme.IsKnown(theme) ? AppTheme.Find(theme).Id : null,
+            };
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -92,6 +98,7 @@ internal sealed class SettingsStore(AppPaths paths, AppLog log)
         {
             writer.WriteStartObject();
             writer.WriteString("language", settings.Language);
+            writer.WriteString("theme", settings.Theme);
             writer.WriteString("lastDatasetFolder", settings.LastDatasetFolder);
             writer.WriteStartArray("recentFiles");
             foreach (var file in settings.RecentFiles)

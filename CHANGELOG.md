@@ -1,5 +1,21 @@
 # Changelog / 変更履歴
 
+## 1.2.1
+
+App only. The export mod is unchanged (1.2.0 data works as is).
+
+- Themes: choose Dark, White, Menhera Pink or Jirai under Settings → Theme. The choice is remembered.
+- Plan page: a node grows wider when its amounts get long, so product names are no longer cut to "…" (up to a limit). In the balance panel, the breakdown wraps to a second line instead of cutting the name.
+- Readability: secondary (gray) text is brighter in the dark theme, and the smallest text is slightly larger.
+
+---
+
+アプリだけの更新です．書き出し MOD は変わりません（1.2.0 で書き出したデータを，そのまま使えます）．
+
+- テーマ: 「設定」→「テーマ」で，ダーク・ホワイト・メンヘラピンク・地雷系を選べます．選んだテーマは覚えます．
+- 計画のページ: 量の桁が増えたら箱の幅が広がり，製品の名前が「…」で切れにくくなりました（上限あり）．右の収支は，名前を切らずに，内訳を下の行へ折り返します．
+- 読みやすさ: ダークテーマの控えめな色の文字を明るくし，いちばん小さい文字を少し大きくしました．
+
 ## 1.2.0
 
 Update the export mod and export again to use the new pages.

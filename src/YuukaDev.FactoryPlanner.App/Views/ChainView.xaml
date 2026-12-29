@@ -40,7 +40,7 @@
                     <Button DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="×" Padding="7,0" Margin="8,0,0,0"
                             Command="{Binding RemoveCommand}" ToolTip="{l:Text chain.remove}" />
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Unit}" MinWidth="40" Margin="6,0,0,0" VerticalAlignment="Center"
-                               Foreground="{StaticResource MutedBrush}" />
+                               Foreground="{DynamicResource MutedBrush}" />
                     <TextBox DockPanel.Dock="Right" Text="{Binding Amount, UpdateSourceTrigger=PropertyChanged}" Width="90"
                              TextAlignment="Right"
                              v:TextBoxCommit.CommitCommand="{Binding CommitCommand}"
@@ -58,10 +58,10 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid TextElement.Foreground="{StaticResource TextBrush}" Background="{StaticResource BgBrush}">
+    <Grid TextElement.Foreground="{DynamicResource TextBrush}" Background="{DynamicResource BgBrush}">
         <!-- データを選んでいないときは，案内の文だけ -->
         <TextBlock x:Name="NoData" Text="{l:Text chain.noData}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420"
-                   Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{StaticResource MutedBrush}">
+                   Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Style.Triggers>
@@ -91,10 +91,10 @@
                                               IsChecked="{Binding IsPickerOpen}" ToolTip="{l:Text chain.open}">
                                     <ToggleButton.Template>
                                         <ControlTemplate TargetType="ToggleButton">
-                                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource LineBrush}"
+                                            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}"
                                                     BorderThickness="1" CornerRadius="6">
                                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                  TextElement.Foreground="{StaticResource TextBrush}" />
+                                                                  TextElement.Foreground="{DynamicResource TextBrush}" />
                                             </Border>
                                         </ControlTemplate>
                                     </ToggleButton.Template>
@@ -106,7 +106,7 @@
                                                IsHitTestVisible="False">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                                                 <Setter Property="Visibility" Value="Collapsed" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding SearchText}" Value="">
@@ -118,7 +118,7 @@
                                     </TextBlock>
                                 </Grid>
                             </DockPanel>
-                            <Border x:Name="MatchList" Background="{StaticResource PopupBrush}" BorderBrush="{StaticResource LineBrush}"
+                            <Border x:Name="MatchList" Background="{DynamicResource PopupBrush}" BorderBrush="{DynamicResource LineBrush}"
                                     BorderThickness="1" CornerRadius="6" Padding="3" Margin="0,3,0,0"
                                     Visibility="{Binding IsPickerOpen, Converter={StaticResource BoolToVisibility}}">
                                 <Grid>
@@ -140,7 +140,7 @@
                                             </ControlTemplate>
                                         </ItemsControl.Template>
                                     </ItemsControl>
-                                    <TextBlock Text="{l:Text chain.picker.none}" Margin="6,3" Foreground="{StaticResource MutedBrush}"
+                                    <TextBlock Text="{l:Text chain.picker.none}" Margin="6,3" Foreground="{DynamicResource MutedBrush}"
                                                Visibility="{Binding HasNoMatch, Converter={StaticResource BoolToVisibility}}" />
                                 </Grid>
                             </Border>
