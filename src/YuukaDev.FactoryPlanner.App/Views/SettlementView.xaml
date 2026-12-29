@@ -50,8 +50,8 @@
                     <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedModule}" DisplayMemberPath="Label"
                               IsEnabled="{Binding IsSelected}" ToolTip="{Binding SelectedModule.Label}" MinWidth="120" MaxWidth="200"
                               Visibility="{Binding ShowsChoice, Converter={StaticResource BoolToVisibility}}" />
-                    <TextBlock Text="{l:Text left.locked}" FontSize="10.5" VerticalAlignment="Center"
-                               Foreground="{StaticResource MutedBrush}"
+                    <TextBlock Text="{l:Text left.locked}" FontSize="11" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}"
                                Visibility="{Binding IsLocked, Converter={StaticResource BoolToVisibility}}" />
                 </WrapPanel>
             </DataTemplate>
@@ -92,10 +92,10 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid TextElement.Foreground="{StaticResource TextBrush}" Background="{StaticResource BgBrush}">
+    <Grid TextElement.Foreground="{DynamicResource TextBrush}" Background="{DynamicResource BgBrush}">
         <!-- データに集落の情報が無いときは，案内の文だけ -->
         <TextBlock x:Name="NoData" Text="{l:Text settlement.noData}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420"
-                   Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{StaticResource MutedBrush}">
+                   Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Style.Triggers>
@@ -203,13 +203,13 @@
                     <StackPanel>
                         <TextBlock Text="{l:Text settlement.unity}" FontWeight="Bold" />
                         <TextBlock Text="{l:Text settlement.unity.note}" FontSize="11" TextWrapping="Wrap"
-                                   Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                   Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
                         <DockPanel Height="24">
                             <TextBlock DockPanel.Dock="Right" Text="{Binding UnityBonus}" Style="{StaticResource PageFigure}" />
                             <TextBlock Text="{l:Text settlement.unity.bonus}" VerticalAlignment="Center" />
                         </DockPanel>
                         <ItemsControl ItemsSource="{Binding UnityRows}" ItemTemplate="{StaticResource UnityLine}" Focusable="False" />
-                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,3,0,0">
+                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,3,0,0">
                             <DockPanel Height="24">
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding UnityTotal}" Style="{StaticResource PageFigure}" />
                                 <TextBlock Text="{l:Text settlement.unity.total}" VerticalAlignment="Center" />
@@ -238,7 +238,7 @@
                                 Command="{Binding ReplaceFarmCommand}" Margin="0,0,0,4" />
                     </WrapPanel>
                     <TextBlock x:Name="ReplaceNotice" Text="{Binding ReplaceNotice}" TextWrapping="Wrap" Margin="0,0,0,6"
-                               Foreground="{StaticResource MutedBrush}"
+                               Foreground="{DynamicResource MutedBrush}"
                                Visibility="{Binding HasReplaceNotice, Converter={StaticResource BoolToVisibility}}" />
                     <v:ChainResultView DataContext="{Binding Chain}" />
                 </StackPanel>

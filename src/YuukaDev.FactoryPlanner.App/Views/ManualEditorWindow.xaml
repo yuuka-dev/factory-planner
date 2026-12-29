@@ -17,7 +17,7 @@
 
             <Style x:Key="SectionTitle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="11" />
-                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                 <Setter Property="Margin" Value="0,10,0,3" />
             </Style>
 
@@ -39,14 +39,14 @@
                              Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}"
                              v:TextBoxCommit.SelectAllOnFocus="True" />
                     <TextBlock Grid.Column="3" Text="{l:Text manual.perMonth}" FontSize="11" Margin="6,0,10,0"
-                               VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                               VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
                     <Button Grid.Column="4" Style="{StaticResource BarButton}" Content="{l:Text manual.remove}" Padding="8,1"
                             VerticalAlignment="Center" CommandParameter="{Binding}"
                             Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                 </Grid>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsValid}" Value="False">
-                        <Setter TargetName="Amount" Property="BorderBrush" Value="{StaticResource WarnBrush}" />
+                        <Setter TargetName="Amount" Property="BorderBrush" Value="{DynamicResource WarnBrush}" />
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
@@ -74,7 +74,7 @@
         </ResourceDictionary>
     </Window.Resources>
 
-    <Border Background="{StaticResource BgBrush}">
+    <Border Background="{DynamicResource BgBrush}">
     <DockPanel Margin="16">
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -86,7 +86,7 @@
             <TextBlock Text="{l:Text manual.invalid}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
-                        <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
                         <Setter Property="Visibility" Value="Collapsed" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding CanAccept}" Value="False">
@@ -99,7 +99,7 @@
         </DockPanel>
 
         <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="{l:Text manual.title}" FontSize="11" Margin="0,0,0,3" Foreground="{StaticResource MutedBrush}" />
+            <TextBlock Text="{l:Text manual.title}" FontSize="11" Margin="0,0,0,3" Foreground="{DynamicResource MutedBrush}" />
             <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" />
         </StackPanel>
 
@@ -119,7 +119,7 @@
                     <TextBlock Text="{l:Text manual.noRows}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Inputs.Count}" Value="0">
@@ -134,7 +134,7 @@
                     <TextBlock Text="{l:Text manual.noRows}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Outputs.Count}" Value="0">
@@ -152,7 +152,7 @@
                 <TextBlock Text="{l:Text manual.search}" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                             <Setter Property="Visibility" Value="Collapsed" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding Text, ElementName=ProductSearch}" Value="">
@@ -164,7 +164,7 @@
                 </TextBlock>
             </Grid>
 
-            <Border Grid.Row="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+            <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                     CornerRadius="6" Padding="0,3">
                 <Grid>
                     <ItemsControl ItemsSource="{Binding Products}" ItemTemplate="{StaticResource ProductLine}" Focusable="False"
@@ -187,7 +187,7 @@
                     <TextBlock Text="{l:Text manual.noProducts}" Margin="8,4">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding HasNoProducts}" Value="True">

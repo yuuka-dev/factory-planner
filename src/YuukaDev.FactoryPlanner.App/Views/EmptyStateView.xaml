@@ -13,13 +13,13 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Border Background="{StaticResource CanvasBrush}">
+    <Border Background="{DynamicResource CanvasBrush}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
             <StackPanel Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        TextElement.Foreground="{StaticResource TextBrush}">
+                        TextElement.Foreground="{DynamicResource TextBrush}">
                 <TextBlock Text="{l:Text empty.title}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
                 <TextBlock Text="{l:Text empty.body}" Margin="0,12,0,16" MaxWidth="560" TextWrapping="Wrap" LineHeight="22"
-                           HorizontalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                           HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
                 <WrapPanel HorizontalAlignment="Center">
                     <Button Style="{StaticResource BarButton}" Content="{l:Text empty.sample}" Command="{Binding UseSampleCommand}"
                             Margin="4" />

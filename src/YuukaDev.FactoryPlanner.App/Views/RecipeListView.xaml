@@ -62,17 +62,17 @@
                         <StackPanel Grid.Column="1">
                             <WrapPanel>
                                 <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap" />
-                                <TextBlock x:Name="Locked" Text="{l:Text left.locked}" FontSize="10.5" Margin="6,0,0,0"
-                                           VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed" />
+                                <TextBlock x:Name="Locked" Text="{l:Text left.locked}" FontSize="11" Margin="6,0,0,0"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed" />
                             </WrapPanel>
                             <WrapPanel Margin="0,1">
                                 <ItemsControl ItemsSource="{Binding Inputs}" ItemsPanel="{StaticResource IconRow}"
                                               ItemTemplate="{StaticResource ItemIcon}" Focusable="False" />
-                                <TextBlock Text="→" Margin="2,0,4,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Text="→" Margin="2,0,4,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
                                 <ItemsControl ItemsSource="{Binding Outputs}" ItemsPanel="{StaticResource IconRow}"
                                               ItemTemplate="{StaticResource ItemIcon}" Focusable="False" />
                             </WrapPanel>
-                            <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
                 </Button>
@@ -88,7 +88,7 @@
                 <StackPanel Orientation="Horizontal" Margin="0,1,8,0" ToolTip="{Binding Name}" Background="Transparent">
                     <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="16" Height="16" Margin="0,0,2,0" />
                     <TextBlock Text="{Binding QuantityText}" FontSize="11" VerticalAlignment="Center"
-                               Typography.NumeralAlignment="Tabular" Foreground="{StaticResource MutedBrush}" />
+                               Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource MutedBrush}" />
                 </StackPanel>
             </DataTemplate>
 
@@ -105,7 +105,7 @@
                                         VerticalAlignment="Top" Margin="0,2,8,0" />
                         <StackPanel Grid.Column="1">
                             <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding Counts}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Counts}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
                 </Button>
@@ -125,10 +125,10 @@
                         <StackPanel Grid.Column="1">
                             <WrapPanel>
                                 <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap" />
-                                <TextBlock x:Name="Locked" Text="{l:Text left.locked}" FontSize="10.5" Margin="6,0,0,0"
-                                           VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed" />
+                                <TextBlock x:Name="Locked" Text="{l:Text left.locked}" FontSize="11" Margin="6,0,0,0"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed" />
                             </WrapPanel>
-                            <TextBlock Text="{Binding Counts}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Counts}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                             <ItemsControl ItemsSource="{Binding Cost}" ItemsPanel="{StaticResource IconRow}"
                                           ItemTemplate="{StaticResource BuildCostItem}" Focusable="False" />
                         </StackPanel>
@@ -143,7 +143,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <DockPanel Margin="10" TextElement.Foreground="{StaticResource TextBrush}">
+    <DockPanel Margin="10" TextElement.Foreground="{DynamicResource TextBrush}">
         <!-- タブ．3 つは同じ幅 -->
         <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,0,0,8">
             <RadioButton x:Name="RecipesTab" Style="{StaticResource TabButton}" Content="{l:Text left.tab.recipes}"
@@ -158,7 +158,7 @@
             <TextBlock Text="{l:Text left.search}" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
-                        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                         <Setter Property="Visibility" Value="Collapsed" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
@@ -170,12 +170,12 @@
             </TextBlock>
         </Grid>
         <CheckBox DockPanel.Dock="Top" Content="{l:Text left.unlockedOnly}" IsChecked="{Binding UnlockedOnly}"
-                  Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="2,8,2,8" HorizontalAlignment="Left" />
+                  Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="2,8,2,8" HorizontalAlignment="Left" />
         <Button DockPanel.Dock="Top" Style="{StaticResource BarButton}" Content="{l:Text left.addManual}"
                 Command="{Binding AddManualCommand}" HorizontalAlignment="Left" Margin="0,0,0,8"
                 Visibility="{Binding IsRecipesTab, Converter={StaticResource BoolToVisibility}}" />
         <!-- 絞り込みの札．レシピのタブで，絞り込んでいるときだけ見える -->
-        <Border x:Name="FocusChip" DockPanel.Dock="Top" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource LineBrush}"
+        <Border x:Name="FocusChip" DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="1" CornerRadius="6" Padding="6,3,3,3" Margin="0,0,0,8" SnapsToDevicePixels="True">
             <Border.Style>
                 <Style TargetType="Border">
@@ -202,7 +202,7 @@
             </DockPanel>
         </Border>
         <TextBlock DockPanel.Dock="Bottom" Text="{Binding Hint}" FontSize="11" TextWrapping="Wrap" Margin="4,8,4,0"
-                   Foreground="{StaticResource MutedBrush}" />
+                   Foreground="{DynamicResource MutedBrush}" />
         <!-- 3 つの一覧を重ねて置き，いまのタブのものだけを見せる -->
         <Grid>
             <ItemsControl x:Name="RecipeRowsList" Style="{StaticResource LazyList}" ItemsSource="{Binding Rows}"
@@ -215,7 +215,7 @@
                           ItemTemplate="{StaticResource BuildingItem}"
                           Visibility="{Binding IsBuildingsTab, Converter={StaticResource BoolToVisibility}}" />
             <TextBlock Text="{Binding EmptyText}" Margin="4,8" TextWrapping="Wrap" VerticalAlignment="Top"
-                       Foreground="{StaticResource MutedBrush}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+                       Foreground="{DynamicResource MutedBrush}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
         </Grid>
     </DockPanel>
 </UserControl>

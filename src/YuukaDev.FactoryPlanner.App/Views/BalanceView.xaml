@@ -20,25 +20,25 @@
                 <Setter Property="Margin" Value="6,0,0,0" />
             </Style>
 
-            <!-- 収支の行: 絵・名前・内訳・量．量の色は，欄の ItemsControl の Tag -->
+            <!--
+              収支の行: 絵・名前・内訳・量．量の色は，欄の ItemsControl の Tag．
+              名前と内訳が 1 行に入らなければ，内訳を下の行へ折り返す（名前を「…」にしない）．行の高さは，そのぶん伸びる．
+              名前だけで 1 行に入らないときは，これまでどおり「…」と吹き出し（外すと，印なしで端が切れる）．
+            -->
             <DataTemplate x:Key="BalanceLine">
-                <Grid Height="25">
+                <Grid MinHeight="25">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="20" Height="20" />
-                    <Grid Grid.Column="1" HorizontalAlignment="Left" Margin="6,0,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <WrapPanel Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="1" Text="{Binding Note}" Margin="4,0,0,0" FontSize="10.5" VerticalAlignment="Center"
-                                   Foreground="{StaticResource MutedBrush}" />
-                    </Grid>
+                                   TextTrimming="CharacterEllipsis" Margin="0,0,4,0" />
+                        <TextBlock Text="{Binding Note}" FontSize="11" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource MutedBrush}" />
+                    </WrapPanel>
                     <TextBlock Grid.Column="2" Text="{Binding Value}" Style="{StaticResource Figure}"
                                Foreground="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                 </Grid>
@@ -58,24 +58,24 @@
             <!-- 収支の欄: 見出しと行 -->
             <DataTemplate x:Key="Group">
                 <StackPanel>
-                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,10,0,3" Padding="0,0,0,2">
-                        <TextBlock Text="{Binding Title}" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,10,0,3" Padding="0,0,0,2">
+                        <TextBlock Text="{Binding Title}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
                     </Border>
                     <ItemsControl x:Name="Lines" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource BalanceLine}"
-                                  Tag="{StaticResource TextBrush}" Focusable="False" />
+                                  Tag="{DynamicResource TextBrush}" Focusable="False" />
                 </StackPanel>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding Kind}" Value="Shortage">
-                        <Setter TargetName="Lines" Property="Tag" Value="{StaticResource WarnBrush}" />
+                        <Setter TargetName="Lines" Property="Tag" Value="{DynamicResource WarnBrush}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Kind}" Value="External">
-                        <Setter TargetName="Lines" Property="Tag" Value="{StaticResource AccentBrush}" />
+                        <Setter TargetName="Lines" Property="Tag" Value="{DynamicResource AccentBrush}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Kind}" Value="Surplus">
-                        <Setter TargetName="Lines" Property="Tag" Value="{StaticResource OkBrush}" />
+                        <Setter TargetName="Lines" Property="Tag" Value="{DynamicResource OkBrush}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Kind}" Value="Disposal">
-                        <Setter TargetName="Lines" Property="Tag" Value="{StaticResource DumpBrush}" />
+                        <Setter TargetName="Lines" Property="Tag" Value="{DynamicResource DumpBrush}" />
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
@@ -83,11 +83,11 @@
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel Margin="12,10" TextElement.Foreground="{StaticResource TextBrush}">
+        <StackPanel Margin="12,10" TextElement.Foreground="{DynamicResource TextBrush}">
             <WrapPanel>
                 <TextBlock Text="{l:Text right.title}" FontWeight="Bold" />
                 <TextBlock Text="{l:Text right.subtitle}" FontSize="11" Margin="6,0,0,1" VerticalAlignment="Bottom"
-                           Foreground="{StaticResource MutedBrush}" />
+                           Foreground="{DynamicResource MutedBrush}" />
             </WrapPanel>
 
             <!-- 箱が無いときは，欄の代わりに案内の文 -->
@@ -105,7 +105,7 @@
             <TextBlock Text="{l:Text right.empty}" TextWrapping="Wrap" Margin="0,10,0,0">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
-                        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                         <Setter Property="Visibility" Value="Collapsed" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsEmpty}" Value="True">
@@ -117,7 +117,7 @@
             </TextBlock>
 
             <!-- 合計 -->
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,8,0,0">
+            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,8,0,0">
                 <StackPanel>
                     <DockPanel Height="25">
                         <TextBlock DockPanel.Dock="Right" Text="{Binding Machines}" Style="{StaticResource Figure}" />
@@ -140,12 +140,12 @@
 
             <!-- 建設コスト．行も，コストが不明な機械も無ければ，欄ごと出さない -->
             <StackPanel x:Name="BuildCostSection" Visibility="{Binding HasBuildCost, Converter={StaticResource BoolToVisibility}}">
-                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,10,0,3" Padding="0,0,0,2">
-                    <TextBlock Text="{l:Text right.buildcost}" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,10,0,3" Padding="0,0,0,2">
+                    <TextBlock Text="{l:Text right.buildcost}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
                 </Border>
                 <ItemsControl ItemsSource="{Binding BuildCostRows}" ItemTemplate="{StaticResource BuildCostLine}" Focusable="False" />
                 <TextBlock Text="{Binding UnknownCostNote}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"
-                           Foreground="{StaticResource MutedBrush}"
+                           Foreground="{DynamicResource MutedBrush}"
                            Visibility="{Binding HasUnknownCost, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
         </StackPanel>

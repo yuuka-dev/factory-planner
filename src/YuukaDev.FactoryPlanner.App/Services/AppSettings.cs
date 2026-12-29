@@ -48,6 +48,9 @@ internal sealed record AppSettings(string? Language, string? LastDatasetFolder, 
     /// <summary>覚える，最近開いたファイルの数．</summary>
     public const int MaxRecentFiles = 10;
 
+    /// <summary>テーマの ID（<c>AppTheme</c> の一覧にあるもの）．決めていなければ null（ダーク）．</summary>
+    public string? Theme { get; init; }
+
     /// <summary>何も決めていないときの値．</summary>
     public static AppSettings Default { get; } = new(null, null, [], null);
 

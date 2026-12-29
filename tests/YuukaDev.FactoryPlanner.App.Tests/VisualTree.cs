@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace YuukaDev.FactoryPlanner.App.Tests;
@@ -31,5 +33,19 @@ public static class VisualTree
                 yield return descendant;
             }
         }
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> の字を，省かずに 1 行に並べるのに要る幅（余白は含めない）．
+    /// 並んだ幅（<c>ActualWidth</c>）がこれより狭ければ，字が「…」で省かれている．
+    /// </summary>
+    /// <param name="text">調べる字の部品．</param>
+    public static double FullWidth(TextBlock text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var typeface = new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch);
+        return new FormattedText(text.Text, CultureInfo.CurrentUICulture, text.FlowDirection, typeface, text.FontSize,
+            Brushes.Black, VisualTreeHelper.GetDpi(text).PixelsPerDip).WidthIncludingTrailingWhitespace;
     }
 }

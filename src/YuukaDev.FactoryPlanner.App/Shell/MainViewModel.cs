@@ -8,6 +8,7 @@ using YuukaDev.FactoryPlanner.App.Mvvm;
 using YuukaDev.FactoryPlanner.App.Panels;
 using YuukaDev.FactoryPlanner.App.Services;
 using YuukaDev.FactoryPlanner.App.State;
+using YuukaDev.FactoryPlanner.App.Themes;
 
 namespace YuukaDev.FactoryPlanner.App.Shell;
 
@@ -20,6 +21,34 @@ internal sealed record DatasetOption(DatasetChoice Choice, string Label);
 /// <param name="Language">言語．</param>
 /// <param name="Label">その言語で書いた，言語の名前．</param>
 internal sealed record LanguageOption(UiLanguage Language, string Label);
+
+/// <summary>テーマの一覧の 1 件．</summary>
+/// <param name="theme">テーマ．</param>
+/// <param name="loc">文言．</param>
+/// <param name="select">選んだときに呼ぶ．</param>
+internal sealed class ThemeOption(ThemeInfo theme, Loc loc, Action<ThemeInfo> select) : ObservableObject
+{
+    private bool _isSelected;
+
+    /// <summary>テーマ．</summary>
+    public ThemeInfo Theme { get; } = theme;
+
+    /// <summary>テーマの名前（いまの言語）．</summary>
+    public string Label => loc[Theme.NameKey];
+
+    /// <summary>いま効いているテーマか．</summary>
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set => Set(ref _isSelected, value);
+    }
+
+    /// <summary>このテーマに替える．</summary>
+    public ICommand SelectCommand { get; } = new RelayCommand(() => select(theme));
+
+    /// <summary>言語が変わったので，名前を出し直す．</summary>
+    public void Relabel() => Raise(nameof(Label));
+}
 
 /// <summary>最近開いたファイルの 1 件．</summary>
 /// <param name="Path">ファイルの場所．</param>
@@ -82,6 +111,8 @@ internal sealed partial class MainViewModel : ObservableObject
         _log = log;
         _dialogs = dialogs;
         _selectedLanguage = OptionFor(state.Loc.Language);
+        Themes = [.. AppTheme.All.Select(theme => new ThemeOption(theme, state.Loc, SelectTheme))];
+        MarkTheme(AppTheme.Current);
 
         Editor = new EditorViewModel(state);
         RecipeList = new RecipeListViewModel(state,
@@ -269,6 +300,9 @@ internal sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>選べるテーマ．選ぶと，画面の色がその場で替わり，設定に覚える．</summary>
+    public IReadOnlyList<ThemeOption> Themes { get; }
+
     /// <summary>最近開いたファイル（新しい順）．</summary>
     public ObservableCollection<RecentFileItem> RecentFiles { get; } = [];
 
@@ -311,6 +345,7 @@ internal sealed partial class MainViewModel : ObservableObject
     {
         _settings = _settingsStore.Load();
         ShowLanguage(Loc.FromCode(_settings.Language) ?? Loc.FromCulture(CultureInfo.CurrentUICulture));
+        ShowTheme(AppTheme.Find(_settings.Theme));
         InitialPlacement = _settings.Window;
         ShowRecentFiles();
 
@@ -376,6 +411,10 @@ internal sealed partial class MainViewModel : ObservableObject
             // 前の言語の知らせを残さない
             Notice = "";
             Raise(nameof(Title));
+            foreach (var option in Themes)
+            {
+                option.Relabel();
+            }
         }
     }
 
@@ -396,6 +435,32 @@ internal sealed partial class MainViewModel : ObservableObject
         _selectedLanguage = OptionFor(language);
         State.Loc.Language = language;
         Raise(nameof(SelectedLanguage));
+    }
+
+    // テーマの一覧で選んだ
+    private void SelectTheme(ThemeInfo theme)
+    {
+        if (theme == AppTheme.Current)
+        {
+            return;
+        }
+
+        ShowTheme(theme);
+        ChangeSettings(_settings with { Theme = theme.Id });
+    }
+
+    private void ShowTheme(ThemeInfo theme)
+    {
+        AppTheme.Apply(theme);
+        MarkTheme(theme);
+    }
+
+    private void MarkTheme(ThemeInfo theme)
+    {
+        foreach (var option in Themes)
+        {
+            option.IsSelected = option.Theme == theme;
+        }
     }
 
     private void ChangeSettings(AppSettings next)
