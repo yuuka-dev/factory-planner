@@ -1,6 +1,6 @@
 {
   "id": "FactoryPlannerExport",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "min_game_version": "0.8.9",
   "display_name": "Factory Planner Export",
   "description_short": "Exports the buildings, recipes and products of the current game to files read by Factory Planner. Does not change the game state or use the network. / いまのゲームの建物・レシピ・製品を，Factory Planner が読むファイルに書き出します．ゲームの状態は変えず，外部へは通信しません．",
