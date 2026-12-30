@@ -407,6 +407,33 @@ public sealed class MainWindowTests
         });
     }
 
+    // 上の帯の選ぶ欄（データ・言語）の項目を，マウスで押して選べる（例外にならない）．
+    [Fact]
+    public void BarCombos_Select_WhenAnItemIsClicked()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            SampleData.CopyTo(fixture.Paths.DatasetsRoot, "B-factory");
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            Assert.Equal(2, window.DatasetList.Items.Count);
+            var other = 1 - window.DatasetList.SelectedIndex;
+            var folder = fixture.ViewModel.Datasets[other].Choice.FolderPath;
+
+            ComboClick.Select(window.DatasetList, other, fixture.Flush);
+
+            Assert.Equal(folder, fixture.ViewModel.SelectedDataset!.Choice.FolderPath);
+            Assert.Same(fixture.ViewModel.SelectedDataset, window.DatasetList.SelectedItem);
+
+            ComboClick.Select(window.LanguageList, 1, fixture.Flush);
+
+            Assert.Equal(UiLanguage.English, fixture.ViewModel.SelectedLanguage.Language);
+            Assert.Equal(1, window.LanguageList.SelectedIndex);
+            Assert.Empty(watch.Messages);
+        });
+    }
+
     // ----- 言語 -----
 
     // 英語に切り替えると，全部の文字が英語になる．

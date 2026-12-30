@@ -219,6 +219,31 @@ public sealed class ChainViewTests
         });
     }
 
+    // 選ぶ欄の項目を，マウスで押して選んでも，計画が変わる（例外にならない）．
+    [Fact]
+    public void Combos_ChangeThePlan_WhenAnItemIsClicked()
+    {
+        var input = ChainTests.Input([("Sample_Plate", 24)]);
+        OnScreen(input, (view, state, watch, host) =>
+        {
+            var make = VisualTree.Descendants<Button>(view)
+                .First(button => button.IsVisible && Equals(button.Content, "作る")
+                    && button.DataContext is ChainInputRow { ProductId: "Sample_Melt" });
+            Invoke(make, host);
+
+            var surplus = VisualTree.Descendants<ComboBox>(view)
+                .Single(combo => combo.IsVisible && combo.DataContext is ChainFlowRow { ProductId: "Sample_Fume" });
+            ComboClick.Select(surplus, 1, host.Flush);
+            Assert.True(state.Plan.Chain.Choices.ContainsKey("Sample_Fume"));
+
+            var melt = VisualTree.Descendants<ComboBox>(view)
+                .Single(combo => combo.IsVisible && combo.DataContext is ChainAssignmentRow { ProductId: "Sample_Melt" });
+            ComboClick.Select(melt, 0, host.Flush);
+            Assert.False(state.Plan.Chain.Choices.ContainsKey("Sample_Melt"));
+            Assert.Empty(watch.Messages);
+        });
+    }
+
     // 閉じた選ぶ欄の上の車輪は，計画を変えない．
     [Fact]
     public void Wheel_OnClosedCombo_DoesNotChangeThePlan()

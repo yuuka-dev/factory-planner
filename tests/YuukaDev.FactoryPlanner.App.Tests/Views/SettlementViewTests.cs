@@ -258,6 +258,49 @@ public sealed class SettlementViewTests
         }, state => state.SetDataset(SettlementTests.LoadChanged(temp, SettlementTests.AddLockedWaterPost)));
     }
 
+    // 施設を選ぶ欄の項目を，マウスで押して選んでも，計画が変わる（例外にならない）．
+    [Fact]
+    public void NeedCombo_ChangesThePlan_WhenAnItemIsClicked()
+    {
+        using var temp = new TempFolder();
+        var input = SettlementInput.Empty with
+        {
+            Population = 100,
+            ModuleByNeed = SettlementInput.Empty.ModuleByNeed.Add("SampleNeedWater", "SampleWaterPost"),
+        };
+        OnScreen(input, (view, state, watch, host) =>
+        {
+            var combo = Assert.Single(VisualTree.Descendants<ComboBox>(view.NeedList), found => found.IsVisible);
+
+            ComboClick.Select(combo, 0, host.Flush);
+
+            Assert.Equal("SampleAWaterPost", state.Plan.Settlement.ModuleByNeed["SampleNeedWater"]);
+            Assert.Equal(0, combo.SelectedIndex);
+            Assert.Empty(watch.Messages);
+        }, state => state.SetDataset(SettlementTests.LoadChanged(temp, SettlementTests.AddLockedWaterPost)));
+    }
+
+    // 住居・病院・薬・農場・肥料の欄の項目を，マウスで押して選べる（例外にならない）．
+    [Fact]
+    public void NamedCombos_Select_WhenAnItemIsClicked()
+    {
+        OnScreen(SettlementInput.Empty with { Population = 100 }, (view, _, watch, host) =>
+        {
+            foreach (var combo in new[] { view.HousingList, view.HospitalList, view.MedicineList, view.FarmList, view.FertilizerList })
+            {
+                Assert.True(combo.IsVisible, combo.Name);
+                Assert.True(combo.Items.Count >= 2, combo.Name);
+                var index = (combo.SelectedIndex + 1) % combo.Items.Count;
+
+                ComboClick.Select(combo, index, host.Flush);
+
+                Assert.True(index == combo.SelectedIndex, $"{combo.Name}: {combo.SelectedIndex}");
+            }
+
+            Assert.Empty(watch.Messages);
+        });
+    }
+
     // 集落の情報が無ければ，案内の文だけを出す．
     [Fact]
     public void NoData_ShowsOnlyTheGuide()

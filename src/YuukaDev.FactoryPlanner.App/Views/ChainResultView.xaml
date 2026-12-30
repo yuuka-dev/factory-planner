@@ -51,7 +51,9 @@
                         <TextBlock x:Name="Processing" Text="{l:Text chain.processing}" Style="{StaticResource Muted}" Margin="6,0,0,0"
                                    Visibility="Collapsed" />
                     </StackPanel>
-                    <ComboBox ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected}" ItemTemplate="{StaticResource ChoiceLine}" TextSearch.TextPath="Label"
+                    <!-- 選んだ工程は，欄が選び終えてから渡す（OnChoiceSelectionChanged） -->
+                    <ComboBox ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected, UpdateSourceTrigger=Explicit}"
+                              SelectionChanged="OnChoiceSelectionChanged" ItemTemplate="{StaticResource ChoiceLine}" TextSearch.TextPath="Label"
                               ItemContainerStyle="{StaticResource ChoiceItem}" ToolTip="{Binding Choice.Selected.Detail}"
                               MinWidth="160" MaxWidth="320" VerticalAlignment="Center" />
                 </WrapPanel>
@@ -140,7 +142,8 @@
                         <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Margin="6,0,0,0" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" />
                     </DockPanel>
-                    <ComboBox x:Name="Choice" ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected}"
+                    <ComboBox x:Name="Choice" ItemsSource="{Binding Choice.Options}"
+                              SelectedItem="{Binding Choice.Selected, UpdateSourceTrigger=Explicit}" SelectionChanged="OnChoiceSelectionChanged"
                               ItemTemplate="{StaticResource ChoiceLine}" TextSearch.TextPath="Label" ItemContainerStyle="{StaticResource ChoiceItem}" Margin="26,1,0,3"
                               ToolTip="{l:Text chain.processing}"
                               Visibility="{Binding HasChoice, Converter={StaticResource BoolToVisibility}}" />
