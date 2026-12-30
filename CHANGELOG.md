@@ -1,5 +1,17 @@
 # Changelog / 変更履歴
 
+## 1.2.2
+
+App only. The export mod is unchanged.
+
+- Fixed: on the Line page, clicking an item in a "choose a process" box showed "Unexpected error" (since 1.2.0).
+
+---
+
+アプリだけの更新です．書き出し MOD は変わりません．
+
+- 修正: 「ライン」のページで，工程を選ぶ欄の項目をマウスで押すと「予期しないエラー」になっていました（1.2.0 から）．
+
 ## 1.2.1
 
 App only. The export mod is unchanged (1.2.0 data works as is).
