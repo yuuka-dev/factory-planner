@@ -7,6 +7,8 @@
     <!-- 版．書き出し MOD の manifest.json の version と同じ値にする（tools\release.ps1 が確かめる）． -->
     <Version>1.2.2</Version>
     <Authors>YuukaDev</Authors>
+    <!-- EXE と DLL の，プロパティの「著作権」に出る． -->
+    <Copyright>Copyright © 2026 yuuka-dev</Copyright>
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
 </Project>
