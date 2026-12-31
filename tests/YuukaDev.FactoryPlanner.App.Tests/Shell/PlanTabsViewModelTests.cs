@@ -224,7 +224,7 @@ public sealed class PlanTabsViewModelTests
     [Fact]
     public void CommitRename_Untouched_AfterTheNumberShifts_StaysNameless()
     {
-        _state.Reset(new PlanBook([new PlanTab("t1", "鉄", Plan.Empty), new PlanTab("t2", "", Plan.Empty)]));
+        _state.Reset(new PlanBook([new PlanTab("t1", "鉄", Plan.Empty), new PlanTab("t2", "", Plan.Empty)]), 1);
         var item = _tabs.Tabs[1];
         item.BeginRenameCommand.Execute(null);
 
@@ -278,7 +278,6 @@ public sealed class PlanTabsViewModelTests
 
         _state.Apply(Plans.Machine(_state.Plan, "SampleCaster", "SampleCastPlate").Plan);
         _state.RenameTab(first.Id, "鉄");
-        _state.AddTab("建材");
         _state.Loc.Language = UiLanguage.English;
 
         Assert.Same(first, _tabs.Tabs[0]);
@@ -286,6 +285,13 @@ public sealed class PlanTabsViewModelTests
         Assert.Equal("鉄", first.Label);
         Assert.True(second.IsEditing);
         Assert.Equal("食", second.EditText);
+
+        // 足すとタブが替わるので，打ちかけは残らない．項目は同じまま
+        _state.AddTab("建材");
+
+        Assert.Same(first, _tabs.Tabs[0]);
+        Assert.Same(second, _tabs.Tabs[1]);
+        Assert.False(second.IsEditing);
     }
 
     // 編集中のタブが消えたら，その編集はやめる．元に戻して戻った項目は，編集中ではない．
@@ -293,6 +299,7 @@ public sealed class PlanTabsViewModelTests
     public void RemovedTab_StopsEditing()
     {
         _tabs.AddCommand.Execute(null);
+        _tabs.Tabs[0].SelectCommand.Execute(null);
         var second = _tabs.Tabs[1];
         second.BeginRenameCommand.Execute(null);
         second.EditText = "食料";
@@ -321,6 +328,67 @@ public sealed class PlanTabsViewModelTests
         Assert.False(item.IsEditing);
         Assert.Equal("", _state.Book.Tabs[0].Name);
         Assert.False(_state.History.CanUndo);
+    }
+
+    // 打っている途中に元に戻してタブが替わったら，打ちかけは捨てる．あとで確定が呼ばれても，何も書かず，やり直せる．
+    [Fact]
+    public void Undo_ThatSwitchesTabs_DropsTheEdit()
+    {
+        _tabs.AddCommand.Execute(null);
+        var second = _state.ActiveTabId;
+        _tabs.Tabs[0].SelectCommand.Execute(null);
+        _state.Apply(Plans.Machine(_state.Plan, "SampleCaster", "SampleCastPlate").Plan);
+        _tabs.Tabs[1].SelectCommand.Execute(null);
+        var item = _tabs.Tabs[1];
+        item.BeginRenameCommand.Execute(null);
+        item.EditText = "打ちかけ";
+
+        _state.History.Undo();
+        Assert.Equal(PlanBook.FirstTabId, _state.ActiveTabId);
+        item.CommitRenameCommand.Execute(null);
+
+        Assert.False(item.IsEditing);
+        Assert.Equal(["", "計画 2"], _state.Book.Tabs.Select(tab => tab.Name));
+        Assert.Equal(second, _state.Book.Tabs[1].Id);
+        Assert.True(_state.History.CanRedo);
+    }
+
+    // やり直しでタブが替わっても同じ．
+    [Fact]
+    public void Redo_ThatSwitchesTabs_DropsTheEdit()
+    {
+        _tabs.AddCommand.Execute(null);
+        _tabs.Tabs[0].SelectCommand.Execute(null);
+        _state.Apply(Plans.Machine(_state.Plan, "SampleCaster", "SampleCastPlate").Plan);
+        _state.History.Undo();
+        _tabs.Tabs[1].SelectCommand.Execute(null);
+        var item = _tabs.Tabs[1];
+        item.BeginRenameCommand.Execute(null);
+        item.EditText = "打ちかけ";
+
+        _state.History.Redo();
+        Assert.Equal(PlanBook.FirstTabId, _state.ActiveTabId);
+        var book = _state.Book;
+        item.CommitRenameCommand.Execute(null);
+
+        Assert.False(item.IsEditing);
+        Assert.Same(book, _state.Book);
+    }
+
+    // タブが替わらない元に戻す（同じタブの中の編集）では，打ちかけは続く．
+    [Fact]
+    public void Undo_WithinTheSameTab_KeepsTheEdit()
+    {
+        _state.Apply(Plans.Machine(_state.Plan, "SampleCaster", "SampleCastPlate").Plan);
+        var item = _tabs.Tabs[0];
+        item.BeginRenameCommand.Execute(null);
+        item.EditText = "打ちかけ";
+
+        _state.History.Undo();
+
+        Assert.Empty(_state.Plan.Nodes);
+        Assert.True(item.IsEditing);
+        Assert.Equal("打ちかけ", item.EditText);
     }
 
     // ----- 切り替えの前の知らせ -----

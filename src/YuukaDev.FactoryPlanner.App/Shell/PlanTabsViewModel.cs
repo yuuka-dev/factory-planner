@@ -139,7 +139,9 @@ internal sealed class PlanTabsViewModel : ObservableObject
         return loc.Format("tab.defaultName", number);
     }
 
-    /// <summary>打ち直している名前があれば，確定せずにやめる．新規・開くで計画を入れ替える前に呼ぶ．</summary>
+    /// <summary>
+    /// 打ち直している名前があれば，確定せずにやめる．新規・開くで計画を入れ替える前と，選んでいるタブが替わったときに呼ぶ．
+    /// </summary>
     public void CancelRename()
     {
         foreach (var item in Tabs)
@@ -228,6 +230,13 @@ internal sealed class PlanTabsViewModel : ObservableObject
 
     private void OnRefreshed(RefreshReason reason)
     {
+        // 元に戻す・やり直しでタブが替わったら，打ちかけの名前は捨てる（残すと，あとの確定が前のタブに書き，やり直しも消える）．
+        // 押して切り替える・足す・消すときは，画面の側が Switching で先に確定しているので，ここでは何も残っていない
+        if (reason.HasFlag(RefreshReason.Tab))
+        {
+            CancelRename();
+        }
+
         // 名前の無いタブの表示は，言語で替わる
         if (reason.HasFlag(RefreshReason.Language))
         {
