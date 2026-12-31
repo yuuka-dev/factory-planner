@@ -228,6 +228,21 @@ public sealed partial class MainViewModelTests
         Assert.Equal("", viewModel.Notice);
     }
 
+    // ----- タブの帯 -----
+
+    // タブの帯は，開いたファイルのタブを出し，押すと見え方ごと切り替わる．
+    [Fact]
+    public void PlanTabs_ShowTheOpenedTabs_AndSwitchWithTheirViews()
+    {
+        var viewModel = Launch(fileToOpen: TwoTabFile("a.fplan", ViewA, ViewB));
+        Assert.Equal(["鉄", "食料"], viewModel.PlanTabs.Tabs.Select(item => item.Label));
+
+        viewModel.PlanTabs.Tabs[1].SelectCommand.Execute(null);
+
+        Assert.True(viewModel.PlanTabs.Tabs[1].IsSelected);
+        Assert.Equal(ViewB, viewModel.Editor.GetView());
+    }
+
     // タブ 2 つ（「鉄」は箱 1 つ，「食料」は空）で，1 つ目を選んで保存したファイル
     private string TwoTabFile(string name, PlanView first, PlanView second)
     {

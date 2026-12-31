@@ -127,6 +127,7 @@ internal sealed partial class MainViewModel : ObservableObject
             (buildingId, recipeId) => ShowAdded(Editor.AddMachine(buildingId, recipeId)),
             () => ShowAdded(Editor.AddManual()));
         Balance = new BalanceViewModel(state);
+        PlanTabs = new PlanTabsViewModel(state);
         Settlement = new SettlementViewModel(state);
         Settlement.Chain.Appended += ShowAppended;
         Chain = new ChainViewModel(state);
@@ -167,6 +168,9 @@ internal sealed partial class MainViewModel : ObservableObject
 
     /// <summary>中央の「ライン」のページ．</summary>
     public ChainViewModel Chain { get; }
+
+    /// <summary>上のタブの帯．</summary>
+    public PlanTabsViewModel PlanTabs { get; }
 
     /// <summary>中央に出しているページ．</summary>
     public MainPage Page
