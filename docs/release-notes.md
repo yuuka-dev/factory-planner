@@ -11,6 +11,8 @@
 
 - Replace both the app and the export mod with the same version, then load your save again (with the mod enabled) so the data is exported again. What changed is in the [CHANGELOG](https://github.com/yuuka-dev/factory-planner/blob/main/CHANGELOG.md).
 - アプリと書き出し MOD の両方を，同じ版に入れ替えます．そのあと，MOD を有効にしてセーブを読み込み直すと，データが書き出し直されます．変わった点は [CHANGELOG](https://github.com/yuuka-dev/factory-planner/blob/main/CHANGELOG.md) にあります．
+- Since 1.3.0, a plan file with two or more tabs, or with a renamed tab, cannot be opened by 1.2.2 or earlier (it says the file is from a newer version; nothing is damaged). A file with a single unnamed tab is written exactly as before.
+- 1.3.0 から，タブが 2 つ以上ある計画と，タブに名前を付けた計画は，1.2.2 以前では開けません（「新しい版」と出ます．中身は壊れません）．タブが 1 つで名前を付けていなければ，これまでと同じ形で保存します．
 
 This is an unofficial tool, not affiliated with MaFi Games. It makes no network connections. See the [README](https://github.com/yuuka-dev/factory-planner#readme) for details.
 
