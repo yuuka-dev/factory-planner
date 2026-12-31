@@ -157,6 +157,30 @@ public sealed class MainWindowTests
         });
     }
 
+    // 上の帯の「整列」は，裏側の命令に結び付き，箱が 2 つ以上になると押せる．
+    [Fact]
+    public void ArrangeButton_IsBoundToArrangeCommand()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            Assert.Same(fixture.ViewModel.ArrangeCommand, window.ArrangeButton.Command);
+            Assert.Equal("整列", window.ArrangeButton.Content);
+            Assert.Equal("箱を，線の向きに沿って並べ直す", window.ArrangeButton.ToolTip);
+            Assert.False(window.ArrangeButton.IsEnabled);
+
+            AddBox(fixture.ViewModel);
+            AddBox(fixture.ViewModel);
+            fixture.Flush();
+
+            Assert.True(window.ArrangeButton.IsEnabled);
+            Assert.Empty(watch.Messages);
+        });
+    }
+
     // ----- 案内 -----
 
     // データが無ければ，入れ方の案内を出す．

@@ -180,6 +180,21 @@ internal sealed class EditorViewModel : ObservableObject
             found.Min(node => node.Location.X) - margin, found.Min(node => node.Location.Y) - margin);
     }
 
+    /// <summary>
+    /// 選んでいるタブの計画の箱の全部を，線の向きに沿って並べ直す（<see cref="PlanLayout"/>）．元に戻す 1 回ぶんで，
+    /// 位置が変わらなければ何もしない．見え方は変えない．
+    /// </summary>
+    public void Arrange()
+    {
+        var sizes = Nodes.ToDictionary(node => node.Id, node => node.EstimatedSize);
+        var positions = PlanLayout.Arrange(_state.Plan, node =>
+        {
+            var size = sizes.TryGetValue(node.Id, out var shown) ? shown : NodePlacement.EstimateSize(0, 0, 0);
+            return (size.Width, size.Height);
+        });
+        _state.Apply(PlanEdits.MoveNodes(_state.Plan, positions));
+    }
+
     /// <summary>これから足す機械の箱の大きさ（ヒントはまだ無い）．</summary>
     internal static Size EstimateMachineSize(Recipe recipe) => NodePlacement.EstimateSize(
         PortLookup.RecipePorts(recipe, PortDirection.Input, 1).Length,

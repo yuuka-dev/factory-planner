@@ -85,6 +85,7 @@ internal sealed partial class MainViewModel : ObservableObject
     private readonly IDialogs _dialogs;
     private readonly RelayCommand _undoCommand;
     private readonly RelayCommand _redoCommand;
+    private readonly RelayCommand _arrangeCommand;
 
     // いまの設定．言語・最後のデータ・最近開いたファイルは，変えたらすぐ書く
     private AppSettings _settings = AppSettings.Default;
@@ -143,6 +144,7 @@ internal sealed partial class MainViewModel : ObservableObject
         OpenRecentCommand = new RelayCommand<RecentFileItem>(OpenRecent);
         _undoCommand = new RelayCommand(() => state.History.Undo(), () => state.History.CanUndo);
         _redoCommand = new RelayCommand(() => state.History.Redo(), () => state.History.CanRedo);
+        _arrangeCommand = new RelayCommand(Editor.Arrange, () => IsPlanPage && state.Plan.Nodes.Count >= 2);
         ReloadDatasetsCommand = new RelayCommand(Reload);
         UseSampleCommand = new RelayCommand(UseSample);
 
@@ -185,6 +187,7 @@ internal sealed partial class MainViewModel : ObservableObject
                 Raise(nameof(IsChainPage));
                 Raise(nameof(IsSettlementPage));
                 Raise(nameof(ShowsGuide));
+                _arrangeCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -342,6 +345,9 @@ internal sealed partial class MainViewModel : ObservableObject
     /// <summary>やり直し．</summary>
     public ICommand RedoCommand => _redoCommand;
 
+    /// <summary>選んでいるタブの箱を並べ直す．「計画」のページで，箱が 2 つ以上のときだけ実行できる．</summary>
+    public ICommand ArrangeCommand => _arrangeCommand;
+
     /// <summary>データを読み直す．</summary>
     public ICommand ReloadDatasetsCommand { get; }
 
@@ -412,6 +418,9 @@ internal sealed partial class MainViewModel : ObservableObject
 
     private void OnRefreshed(RefreshReason reason)
     {
+        // 箱の数は，編集でもタブの切り替えでも変わる
+        _arrangeCommand.RaiseCanExecuteChanged();
+
         if (reason.HasFlag(RefreshReason.Tab))
         {
             SwitchView();

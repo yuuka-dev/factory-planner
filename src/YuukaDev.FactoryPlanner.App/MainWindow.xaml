@@ -86,6 +86,8 @@
                         Command="{Binding UndoCommand}" Margin="8,0,0,0" />
                 <Button DockPanel.Dock="Left" Style="{StaticResource BarButton}" Content="{l:Text bar.redo}" ContentStringFormat="↷ {0}"
                         Command="{Binding RedoCommand}" Margin="8,0,0,0" />
+                <Button x:Name="ArrangeButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Content="{l:Text bar.arrange}"
+                        ToolTip="{l:Text bar.arrange.tip}" Command="{Binding ArrangeCommand}" Margin="8,0,0,0" />
 
                 <!-- 右に寄せるものは，右端から順に書く -->
                 <ComboBox x:Name="LanguageList" DockPanel.Dock="Right" MinWidth="90" Margin="12,0,0,0"

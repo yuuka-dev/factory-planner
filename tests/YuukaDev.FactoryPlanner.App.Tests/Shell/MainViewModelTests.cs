@@ -296,6 +296,81 @@ public sealed partial class MainViewModelTests : IDisposable
         Assert.Equal("SampleSmelter", node.BuildingId);
     }
 
+    // ----- 整列 -----
+
+    // 「整列」は，「計画」のページで，選んでいるタブの箱が 2 つ以上のときだけ押せる．
+    [Fact]
+    public void Arrange_CanExecute_OnlyOnThePlanPageWithTwoBoxes()
+    {
+        var viewModel = Launch();
+        var command = viewModel.ArrangeCommand;
+        Assert.False(command.CanExecute(null));
+
+        AddBox(viewModel);
+        Assert.False(command.CanExecute(null));
+
+        AddBox(viewModel);
+        Assert.True(command.CanExecute(null));
+
+        viewModel.Page = MainPage.Chain;
+        Assert.False(command.CanExecute(null));
+
+        viewModel.Page = MainPage.Plan;
+        Assert.True(command.CanExecute(null));
+
+        var first = viewModel.State.ActiveTabId;
+        viewModel.State.AddTab("食料");
+        Assert.False(command.CanExecute(null));
+
+        viewModel.State.SelectTab(first);
+        Assert.True(command.CanExecute(null));
+    }
+
+    // 箱を足した・ページを替えた・タブを替えたときに，押せるかを出し直す．
+    [Fact]
+    public void Arrange_RaisesCanExecuteChanged()
+    {
+        var viewModel = Launch();
+        var first = viewModel.State.ActiveTabId;
+        var second = viewModel.State.AddTab("食料");
+        viewModel.State.SelectTab(first);
+        AddBox(viewModel);
+        var seen = new List<bool>();    // 知らせを受けた時点で，押せたか
+        viewModel.ArrangeCommand.CanExecuteChanged += (_, _) => seen.Add(viewModel.ArrangeCommand.CanExecute(null));
+
+        AssertSeen(true, () => AddBox(viewModel));
+        AssertSeen(false, () => viewModel.Page = MainPage.Chain);
+        AssertSeen(true, () => viewModel.Page = MainPage.Plan);
+        AssertSeen(false, () => viewModel.State.SelectTab(second));
+        AssertSeen(true, () => viewModel.State.SelectTab(first));
+
+        void AssertSeen(bool expected, Action action)
+        {
+            seen.Clear();
+            action();
+            Assert.Contains(expected, seen);
+        }
+    }
+
+    // 「整列」を実行すると箱が動き，元に戻す 1 回で戻る．
+    [Fact]
+    public void Arrange_MovesBoxes_AndUndoRestores()
+    {
+        var viewModel = Launch();
+        AddBox(viewModel);
+        AddBox(viewModel);
+        viewModel.State.Apply(Plans.Link(viewModel.State.Plan, "n1", "n2", "Sample_Plate"));
+        var before = viewModel.State.Plan.Nodes.ToList();
+
+        viewModel.ArrangeCommand.Execute(null);
+
+        Assert.Equal([(0, 0), (340, 0)], viewModel.State.Plan.Nodes.Select(node => (node.X, node.Y)));
+
+        viewModel.UndoCommand.Execute(null);
+
+        Assert.Equal(before, viewModel.State.Plan.Nodes);
+    }
+
     // ----- 閉じる -----
 
     // 変更が無ければ，聞かずに閉じてよい．
