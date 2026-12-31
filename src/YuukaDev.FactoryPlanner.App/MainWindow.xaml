@@ -95,11 +95,11 @@
                           ToolTip="{l:Text bar.language}" />
                 <TextBlock DockPanel.Dock="Right" Text="{l:Text bar.perMonth}" FontSize="12" VerticalAlignment="Center" />
                 <TextBlock DockPanel.Dock="Right" Text="{l:Text bar.unit}" Style="{StaticResource BarLabel}" Margin="14,0,6,0" />
-                <Button DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="⟳" ToolTip="{l:Text bar.reload}"
+                <Button x:Name="ReloadButton" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="⟳" ToolTip="{l:Text bar.reload}"
                         Command="{Binding ReloadDatasetsCommand}" Margin="6,0,0,0" />
-                <!-- 見出しとデータの一覧（残りの幅に，右へ寄せて置く）．幅が足りないときは，一覧のほうが縮む（見出しは欠けない） -->
-                <DockPanel HorizontalAlignment="Right" Margin="12,0,0,0">
-                    <TextBlock DockPanel.Dock="Left" Text="{l:Text bar.dataset}" Style="{StaticResource BarLabel}" Margin="0,0,6,0" />
+                <!-- 見出しとデータの一覧（右に寄せる）．幅が足りないときは，一覧のほうが縮む（見出しは欠けない） -->
+                <DockPanel DockPanel.Dock="Right" Margin="12,0,0,0">
+                    <TextBlock x:Name="DatasetLabel" DockPanel.Dock="Left" Text="{l:Text bar.dataset}" Style="{StaticResource BarLabel}" Margin="0,0,6,0" />
                     <ComboBox x:Name="DatasetList" MinWidth="140" MaxWidth="360"
                               ItemsSource="{Binding Datasets}" SelectedItem="{Binding SelectedDataset}"
                               SelectionChanged="OnDatasetSelectionChanged">
