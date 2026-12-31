@@ -1,0 +1,120 @@
+<!-- 上の帯の下のタブの帯: 左からタブ，右の端のタブのすぐ右に +．収まらないときは横に送る．DataContext は PlanTabsViewModel． -->
+<UserControl x:Class="YuukaDev.FactoryPlanner.App.Views.PlanTabStrip"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:YuukaDev.FactoryPlanner.App.Localization"
+             xmlns:v="clr-namespace:YuukaDev.FactoryPlanner.App.Views"
+             FontFamily="{DynamicResource AppFont}" FontSize="13">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/FactoryPlanner;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+            <!-- 帯の小さいボタン（× と +）．枠の無い平らなもの -->
+            <Style x:Key="StripButton" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource AppFocusVisual}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1" CornerRadius="4" SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Card2Brush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!--
+              タブの右クリックのメニュー（全部のタブで 1 つ）．裏側は，開いた相手のタブから受け取る．
+              メニューは見た目の木の外で，この部品の Resources（テーマの色）に届かないので，自分で取り込む
+            -->
+            <ContextMenu x:Key="TabMenu" Style="{StaticResource AppContextMenu}"
+                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                <ContextMenu.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.MergedDictionaries>
+                            <ResourceDictionary Source="/FactoryPlanner;component/Themes/Controls.xaml" />
+                        </ResourceDictionary.MergedDictionaries>
+                        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+                    </ResourceDictionary>
+                </ContextMenu.Resources>
+                <MenuItem Header="{l:Text tab.rename}" Command="{Binding BeginRenameCommand}" />
+                <MenuItem Header="{l:Text tab.close}" Command="{Binding CloseCommand}"
+                          Visibility="{Binding CanClose, Converter={StaticResource BoolToVisibility}}" />
+            </ContextMenu>
+
+            <!-- タブ 1 つ: 名前と ×．打ち直している間は，代わりに入力欄 -->
+            <DataTemplate x:Key="TabItem">
+                <Grid Margin="0,0,2,0">
+                    <RadioButton x:Name="Tab" Style="{StaticResource TabButton}" Padding="8,0"
+                                 IsChecked="{Binding IsSelected, Mode=OneWay}" Command="{Binding SelectCommand}"
+                                 ToolTip="{Binding Label}" ContextMenu="{StaticResource TabMenu}"
+                                 PreviewMouseLeftButtonDown="OnTabPress">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="Label" Text="{Binding Label}" MaxWidth="160" TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                            <Button x:Name="Close" Style="{StaticResource StripButton}" Content="×" Width="18" Height="18"
+                                    Margin="4,0,-4,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
+                                    Command="{Binding CloseCommand}" ToolTip="{l:Text tab.close}"
+                                    Visibility="{Binding CanClose, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                    </RadioButton>
+                    <!-- Enter・Esc・フォーカスが外れたときの決まりは，TextBoxCommit に任せる -->
+                    <TextBox x:Name="NameBox" Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}" Visibility="Collapsed"
+                             MinWidth="100" MaxWidth="200" Padding="3,0" Margin="2,3" FontSize="12"
+                             IsVisibleChanged="OnNameBoxVisibleChanged"
+                             v:TextBoxCommit.CommitCommand="{Binding CommitRenameCommand}"
+                             v:TextBoxCommit.RevertCommand="{Binding CancelRenameCommand}"
+                             v:TextBoxCommit.SelectAllOnFocus="True" />
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                        <Setter TargetName="Tab" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="NameBox" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <!-- 高さは決めておく（長い名前や，名前に混ざった改行で，編集面が縮まないように） -->
+    <Border Height="28" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+            Padding="8,0" TextElement.Foreground="{DynamicResource TextBrush}">
+        <!-- 左に寄せた「*, Auto」: 収まる間は + がタブのすぐ右，あふれたら右端に残って，タブだけが送られる -->
+        <Grid HorizontalAlignment="Left">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <!-- 高さが小さいので，送る棒は出さない（車輪と，選んだタブを見せる動きで送る）．名前を Enter で確定したあと，フォーカスはここへ移る -->
+            <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                          IsTabStop="False" FocusVisualStyle="{x:Null}">
+                <ItemsControl x:Name="TabList" ItemsSource="{Binding Tabs}" ItemTemplate="{StaticResource TabItem}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </ScrollViewer>
+            <Button x:Name="AddButton" Grid.Column="1" Style="{StaticResource StripButton}" Content="+" Width="24" Height="22"
+                    Margin="2,0,0,0" VerticalAlignment="Center" FontSize="15" Foreground="{DynamicResource TextBrush}"
+                    Command="{Binding AddCommand}" ToolTip="{l:Text tab.add}" />
+        </Grid>
+    </Border>
+</UserControl>

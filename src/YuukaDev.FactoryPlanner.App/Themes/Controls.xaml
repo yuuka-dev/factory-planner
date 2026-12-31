@@ -446,6 +446,26 @@
     <!-- メニューの中の区切りは，この鍵の見た目を使う -->
     <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator" BasedOn="{StaticResource {x:Type Separator}}" />
 
+    <!-- 右クリックのメニュー（タブの帯）．使う側が Style に指定する（入力欄の切り取り・貼り付けのメニューは変えない） -->
+    <Style x:Key="AppContextMenu" TargetType="ContextMenu">
+        <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Background" Value="{DynamicResource PopupBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="3" MinWidth="140">
+                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- 吹き出し -->
     <Style TargetType="ToolTip">
         <Setter Property="Background" Value="{DynamicResource PopupBrush}" />
