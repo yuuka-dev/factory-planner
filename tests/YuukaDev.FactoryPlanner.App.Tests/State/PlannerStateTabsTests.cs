@@ -397,7 +397,7 @@ public sealed class PlannerStateTabsTests
         Assert.False(state.History.IsDirty);
     }
 
-    // 開き直して同じ ID のタブになっても，Tab ではなく Plan で知らせる．
+    // 開き直して選ぶタブの ID が替わっても，Tab ではなく Plan で知らせる．
     [Fact]
     public void Reset_WhenTheActiveTabIdChanges_RaisesPlanNotTab()
     {
@@ -410,6 +410,26 @@ public sealed class PlannerStateTabsTests
         Assert.Equal(["Plan", "Tabs"], events);
         Assert.Equal(First, state.ActiveTabId);
         Assert.Empty(state.Result.Nodes);
+    }
+
+    // 開き直して同じ ID（t1）のタブになっても，Plan で知らせて，新しい方の計画になる．
+    [Fact]
+    public void Reset_SameTabId_ShowsTheNewPlan()
+    {
+        var state = CreateWithSample();
+        var (one, _) = Plans.Machine(Plan.Empty, "SampleSmelter", "SampleSmeltOre");
+        var (three, _) = Plans.Machine(Plan.Empty, "SampleSmelter", "SampleSmeltOre", 3);
+        state.Reset(PlanBook.Single(one));
+        var events = Watch(state);
+        var next = PlanBook.Single(three);
+
+        state.Reset(next);
+
+        Assert.Equal(["Plan", "Tabs"], events);
+        Assert.Same(next, state.Book);
+        Assert.Equal(First, state.ActiveTabId);
+        Assert.Same(three, state.Plan);
+        Assert.Equal(3, state.Result.Totals.Machines);
     }
 
     // 何も変わらない Reset では，何も上がらない．
@@ -496,6 +516,36 @@ public sealed class PlannerStateTabsTests
         state.SelectTab(First);
 
         Assert.Equal([0, 1], seen);
+    }
+
+    // Refreshed を受けた側がその中で編集しても，選んでいるタブ・計画・Result は合っていて，
+    // TabsChanged は，外側と内側の 2 回とも，編集後の並びで上がる．
+    [Fact]
+    public void Apply_InsideRefreshed_StaysInStep()
+    {
+        var state = CreateWithSample();
+        var second = state.AddTab("食料");
+        state.SelectTab(First);
+        var edited = false;
+        state.Refreshed += _ =>
+        {
+            if (!edited)
+            {
+                edited = true;
+                AddSmelter(state, 3);
+            }
+        };
+        var seen = new List<(string Id, PlanBook Book)>();
+        state.TabsChanged += () => seen.Add((state.ActiveTabId, state.Book));
+
+        state.SelectTab(second);
+
+        Assert.Equal(second, state.ActiveTabId);
+        Assert.Single(state.Plan.Nodes);
+        Assert.Empty(state.Book.FindTab(First)!.Plan.Nodes);
+        AssertInStep(state);
+        Assert.Equal(3, state.Result.Totals.Machines);
+        Assert.Equal([(second, state.Book), (second, state.Book)], seen);
     }
 
     private static PlannerState Create() => new(new Loc());

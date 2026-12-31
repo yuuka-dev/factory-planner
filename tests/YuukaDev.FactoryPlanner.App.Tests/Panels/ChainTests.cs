@@ -184,7 +184,7 @@ public sealed class ChainTests
         var (state, chain) = Create([("Sample_Plate", 24), ("Sample_Part", 3)]);
         var removed = chain.Targets[0];
         removed.Amount = "99";
-        state.History.Reset(PlanEdits.SetChain(Plan.Empty, Input([("Sample_Melt", 18)])));
+        state.Reset(PlanBook.Single(PlanEdits.SetChain(Plan.Empty, Input([("Sample_Melt", 18)]))));
         var plan = state.Plan;
 
         removed.CommitCommand.Execute(null);
@@ -511,7 +511,7 @@ public sealed class ChainTests
         state.Loc.Language = UiLanguage.English;
         Assert.True(rotations == chain.Results.Rotations);
 
-        state.History.Reset(Plan.Empty);
+        state.Reset(PlanBook.Single(Plan.Empty));
         Assert.False(chain.Results.HasRotations);
     }
 
@@ -861,7 +861,7 @@ public sealed class ChainTests
         params (string ProductId, string BuildingId, string RecipeId)[] choices)
     {
         var state = NewState();
-        state.History.Reset(PlanEdits.SetChain(Plan.Empty, Input(targets ?? [], choices)));
+        state.Reset(PlanBook.Single(PlanEdits.SetChain(Plan.Empty, Input(targets ?? [], choices))));
         return (state, new ChainViewModel(state));
     }
 

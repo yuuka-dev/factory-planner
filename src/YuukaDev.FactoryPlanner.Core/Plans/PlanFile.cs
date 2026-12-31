@@ -72,11 +72,14 @@ public sealed record PlanDocument(PlanBook Book, string? DatasetGameName, Immuta
 public static class PlanFile
 {
     /// <summary>
-    /// 開ける形式の版の上限．書くときは，タブが 2 つ以上あるか名前を付けたタブがあればこの版（タブを持つ形）．
+    /// 開ける形式の版の上限．書くときは，タブが 2 つ以上あるか名前を付けたタブがあれば版 3（タブを持つ形）．
     /// タブが 1 つで名前が空なら，これまでの形で，集落かラインの入力があれば 2，どちらも無ければ 1．
     /// 古い版のアプリは，知らない中身を保存で落とすので，版が新しいファイルは開くのを断る．
     /// </summary>
     public const int CurrentFormatVersion = 3;
+
+    // タブを持つ形になった版．CurrentFormatVersion が先へ進んでも変わらない
+    private const int TabsFormatVersion = 3;
 
     // 集落もラインも使わない計画の版（v1.1.0 が開ける）
     private const int BasicFormatVersion = 1;
@@ -128,7 +131,7 @@ public static class PlanFile
             // dataset が無ければ，中の項目も「無い」になる
             TryGet(root, "dataset", out var dataset);
             var gameName = ReadString(dataset, "gameName");
-            if (version == CurrentFormatVersion)
+            if (version >= TabsFormatVersion)
             {
                 return ReadTabs(root, gameName);
             }
@@ -216,7 +219,7 @@ public static class PlanFile
         var single = tabs.Count == 1 && tabs[0].Name.Length == 0;
 
         writer.WriteStartObject();
-        writer.WriteNumber("formatVersion", single ? SingleFormatVersion(tabs[0].Plan) : CurrentFormatVersion);
+        writer.WriteNumber("formatVersion", single ? SingleFormatVersion(tabs[0].Plan) : TabsFormatVersion);
 
         writer.WriteStartObject("dataset");
         writer.WriteString("gameName", document.DatasetGameName);    // null は null と書かれる
@@ -448,7 +451,7 @@ public static class PlanFile
     {
         if (TabContentNames.FirstOrDefault(name => TryGet(root, name, out _)) is { } misplaced)
         {
-            throw Invalid($"形式の版 {CurrentFormatVersion} なのに，根に {misplaced} があります．");
+            throw Invalid($"形式の版 {TabsFormatVersion} なのに，根に {misplaced} があります．");
         }
 
         if (!TryGet(root, "tabs", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0)

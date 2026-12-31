@@ -178,8 +178,8 @@ public sealed class SettlementTests
         var (state, settlement) = Create();
         Population(settlement, "4000");
 
-        state.History.Reset(PlanEdits.SetSettlement(Plan.Empty,
-            SettlementInput.Empty with { Population = 250, HousingId = "SampleHouse" }));
+        state.Reset(PlanBook.Single(PlanEdits.SetSettlement(Plan.Empty,
+            SettlementInput.Empty with { Population = 250, HousingId = "SampleHouse" })));
 
         Assert.Equal("250", settlement.PopulationText);
         Assert.Equal("SampleHouse", settlement.SelectedHousing?.Id);
@@ -389,7 +389,7 @@ public sealed class SettlementTests
         Assert.Equal("Sample food", Unity(settlement)[0].Name);
         Assert.Equal("Food variety", Unity(settlement)[^1].Name);
 
-        state.History.Reset(Plan.Empty);
+        state.Reset(PlanBook.Single(Plan.Empty));
         Assert.False(settlement.HasUnity);
         Assert.Empty(settlement.UnityRows);
     }
@@ -560,10 +560,10 @@ public sealed class SettlementTests
         var (state, settlement) = Create(Supplied());
         if (hasUnusableChoice)
         {
-            state.History.Reset(PlanEdits.SetChain(state.Plan, ChainInput.Empty with
+            state.Reset(PlanBook.Single(PlanEdits.SetChain(state.Plan, ChainInput.Empty with
             {
                 Choices = ChainInput.Empty.Choices.Add("Sample_Grain", new ProcessKey("Gone_Farm", "Gone_Recipe")),
-            }));
+            })));
         }
 
         var before = state.Plan;
@@ -859,7 +859,7 @@ public sealed class SettlementTests
         state.SetDataset(SampleData.Load());
         if (input is not null)
         {
-            state.History.Reset(PlanEdits.SetSettlement(Plan.Empty, input));
+            state.Reset(PlanBook.Single(PlanEdits.SetSettlement(Plan.Empty, input)));
         }
 
         return (state, new SettlementViewModel(state));
