@@ -1070,8 +1070,9 @@ public sealed class MainWindowTests
             var top = strip.TransformToAncestor(content).Transform(new Point()).Y;
             var editorTop = fixture.Editor.TransformToAncestor(content).Transform(new Point()).Y;
             Assert.True(top > 0 && top + strip.ActualHeight <= editorTop);
-            // ページの切り替えと釣り合う低さ
-            Assert.True(strip.ActualHeight <= window.PageTabs.ActualHeight + 3);
+            // 低い帯（編集面の広さを減らさない）．ページの切り替えの高さとは比べない: そちらはフォントで決まり，
+            // フォントの無い機械（CI）では低くなる．
+            Assert.InRange(strip.ActualHeight, 1, 30);
             Assert.Empty(watch.Messages);
 
             TwoTabsWithSmelter(fixture);
