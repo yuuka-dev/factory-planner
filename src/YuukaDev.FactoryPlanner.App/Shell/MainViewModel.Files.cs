@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.IO;
 using YuukaDev.FactoryPlanner.Core.Plans;
 
@@ -38,7 +39,7 @@ internal sealed partial class MainViewModel
             return false;
         }
 
-        State.History.Reset(document.Plan);
+        State.Reset(document.Book, document.ActiveTab);
         FilePath = fullPath;
         _fileGameName = document.DatasetGameName;
         ClearSelection();
@@ -63,7 +64,7 @@ internal sealed partial class MainViewModel
             return;
         }
 
-        State.History.Reset(Plan.Empty);
+        State.Reset(PlanBook.Empty);
         FilePath = null;
         _fileGameName = null;
         ClearSelection();
@@ -128,7 +129,7 @@ internal sealed partial class MainViewModel
         try
         {
             fullPath = Path.GetFullPath(path);
-            PlanFile.Save(fullPath, new PlanDocument(State.Plan, gameName, Editor.GetView()));
+            PlanFile.Save(fullPath, CurrentDocument(gameName));
         }
         catch (Exception e) when (IsFileFailure(e))
         {
@@ -143,6 +144,16 @@ internal sealed partial class MainViewModel
         Notice = State.Loc.Format("notice.saved", Path.GetFileName(fullPath));
         RememberRecentFile(fullPath);
         return true;
+    }
+
+    // いまのタブの全部と，選んでいるタブ．見え方は，選んでいるタブがいまのもので，ほかは既定
+    private PlanDocument CurrentDocument(string? gameName)
+    {
+        var view = Editor.GetView();
+        var views = State.Book.Tabs
+            .Select(tab => tab.Id == State.ActiveTabId ? view : PlanView.Default)
+            .ToImmutableList();
+        return new PlanDocument(State.Book, gameName, views, State.Book.IndexOf(State.ActiveTabId));
     }
 
     // 別の計画にも同じ ID の箱（同じレシピ）があると，前の選択が残るので，空にする

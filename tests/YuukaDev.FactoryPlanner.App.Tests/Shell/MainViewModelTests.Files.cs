@@ -505,6 +505,51 @@ public sealed partial class MainViewModelTests
         Assert.Empty(viewModel.Editor.SelectedLinks);
     }
 
+    // タブのあるファイルは，保存したときのタブを選んで開き，そのまま保存しても，どのタブも落ちない．
+    [Fact]
+    public void Open_Tabs_SelectsSavedTab_AndSaveKeepsAllTabs()
+    {
+        var path = TabbedPlanFile("a.fplan");
+        var before = File.ReadAllText(path);
+        var viewModel = Launch();
+
+        Assert.True(viewModel.OpenFile(path));
+
+        Assert.Equal(["鉄", "食料"], viewModel.State.Book.Tabs.Select(tab => tab.Name));
+        Assert.Equal(viewModel.State.Book.Tabs[1].Id, viewModel.State.ActiveTabId);
+        Assert.Empty(viewModel.State.Plan.Nodes);
+        Assert.Equal(0.5, viewModel.Editor.ViewportZoom);
+
+        viewModel.SaveCommand.Execute(null);
+
+        Assert.Equal(before, File.ReadAllText(path));
+        Assert.False(viewModel.State.History.IsDirty);
+    }
+
+    // タブのあるファイルから新規にすると，名前の無い空のタブ 1 つに戻る．
+    [Fact]
+    public void New_AfterTabs_GoesBackToOneEmptyTab()
+    {
+        var path = TabbedPlanFile("a.fplan");
+        var viewModel = Launch();
+        Assert.True(viewModel.OpenFile(path));
+
+        viewModel.NewCommand.Execute(null);
+
+        Assert.Same(PlanBook.Empty, viewModel.State.Book);
+        Assert.Equal(PlanBook.FirstTabId, viewModel.State.ActiveTabId);
+        Assert.False(viewModel.State.History.IsDirty);
+    }
+
+    // タブ 2 つ（「鉄」は箱 1 つ，「食料」は空）で，2 つ目を選んで保存したファイル
+    private string TabbedPlanFile(string name)
+    {
+        var path = _temp.File(name);
+        var book = new PlanBook([new PlanTab("t1", "鉄", OneSmelter()), new PlanTab("t2", "食料", Plan.Empty)]);
+        PlanFile.Save(path, new PlanDocument(book, null, [PlanView.Default, new PlanView(120, -40, 0.5)], 1));
+        return path;
+    }
+
     // ----- 新規 -----
 
     // 未保存で「取消」なら，新規にしない．
