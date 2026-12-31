@@ -86,6 +86,8 @@
                         Command="{Binding UndoCommand}" Margin="8,0,0,0" />
                 <Button DockPanel.Dock="Left" Style="{StaticResource BarButton}" Content="{l:Text bar.redo}" ContentStringFormat="↷ {0}"
                         Command="{Binding RedoCommand}" Margin="8,0,0,0" />
+                <Button x:Name="ArrangeButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Content="{l:Text bar.arrange}"
+                        ToolTip="{l:Text bar.arrange.tip}" Command="{Binding ArrangeCommand}" Margin="8,0,0,0" />
 
                 <!-- 右に寄せるものは，右端から順に書く -->
                 <ComboBox x:Name="LanguageList" DockPanel.Dock="Right" MinWidth="90" Margin="12,0,0,0"
@@ -93,23 +95,26 @@
                           ToolTip="{l:Text bar.language}" />
                 <TextBlock DockPanel.Dock="Right" Text="{l:Text bar.perMonth}" FontSize="12" VerticalAlignment="Center" />
                 <TextBlock DockPanel.Dock="Right" Text="{l:Text bar.unit}" Style="{StaticResource BarLabel}" Margin="14,0,6,0" />
-                <Button DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="⟳" ToolTip="{l:Text bar.reload}"
+                <Button x:Name="ReloadButton" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="⟳" ToolTip="{l:Text bar.reload}"
                         Command="{Binding ReloadDatasetsCommand}" Margin="6,0,0,0" />
-                <ComboBox x:Name="DatasetList" DockPanel.Dock="Right" MinWidth="220" MaxWidth="360"
-                          ItemsSource="{Binding Datasets}" SelectedItem="{Binding SelectedDataset}"
-                          SelectionChanged="OnDatasetSelectionChanged">
-                    <ComboBox.ItemContainerStyle>
-                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
-                            <Setter Property="IsEnabled" Value="{Binding Choice.IsUsable}" />
-                        </Style>
-                    </ComboBox.ItemContainerStyle>
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock DockPanel.Dock="Right" Text="{l:Text bar.dataset}" Style="{StaticResource BarLabel}" Margin="0,0,6,0" />
+                <!-- 見出しとデータの一覧（右に寄せる）．幅が足りないときは，一覧のほうが縮む（見出しは欠けない） -->
+                <DockPanel DockPanel.Dock="Right" Margin="12,0,0,0">
+                    <TextBlock x:Name="DatasetLabel" DockPanel.Dock="Left" Text="{l:Text bar.dataset}" Style="{StaticResource BarLabel}" Margin="0,0,6,0" />
+                    <ComboBox x:Name="DatasetList" MinWidth="140" MaxWidth="360"
+                              ItemsSource="{Binding Datasets}" SelectedItem="{Binding SelectedDataset}"
+                              SelectionChanged="OnDatasetSelectionChanged">
+                        <ComboBox.ItemContainerStyle>
+                            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                                <Setter Property="IsEnabled" Value="{Binding Choice.IsUsable}" />
+                            </Style>
+                        </ComboBox.ItemContainerStyle>
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </DockPanel>
             </DockPanel>
         </Border>
 

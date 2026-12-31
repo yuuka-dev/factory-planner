@@ -157,6 +157,57 @@ public sealed class MainWindowTests
         });
     }
 
+    // 上の帯の「データ」の一覧は右に寄り，窓が狭くても見出しが隠れない．
+    [Fact]
+    public void Bar_DatasetListStaysRight_AndItsLabelStaysVisible()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show(1400, 720);
+            var content = (FrameworkElement)window.Content;
+            double Left(FrameworkElement element) => element.TransformToAncestor(content).Transform(new Point()).X;
+            double Right(FrameworkElement element) => Left(element) + element.ActualWidth;
+
+            // 広い窓: 一覧は右（読み込み直しのボタンのすぐ左），見出しはその左
+            Assert.InRange(Left(window.ReloadButton) - Right(window.DatasetList), 0, 12);
+            Assert.True(Right(window.DatasetLabel) <= Left(window.DatasetList));
+            Assert.True(Left(window.DatasetLabel) - Right(window.ArrangeButton) > 100);
+
+            // 最小の幅: 一覧のほうが縮み，見出しは「整列」のボタンと一覧の間に残る
+            window.Width = window.MinWidth;
+            fixture.Flush();
+            Assert.True(window.DatasetLabel.ActualWidth > 10);
+            Assert.True(Left(window.DatasetLabel) >= Right(window.ArrangeButton));
+            Assert.True(Right(window.DatasetLabel) <= Left(window.DatasetList));
+            Assert.InRange(Left(window.ReloadButton) - Right(window.DatasetList), 0, 12);
+        });
+    }
+
+    // 上の帯の「整列」は，裏側の命令に結び付き，箱が 2 つ以上になると押せる．
+    [Fact]
+    public void ArrangeButton_IsBoundToArrangeCommand()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            Assert.Same(fixture.ViewModel.ArrangeCommand, window.ArrangeButton.Command);
+            Assert.Equal("整列", window.ArrangeButton.Content);
+            Assert.Equal("箱を，線の向きに沿って並べ直す", window.ArrangeButton.ToolTip);
+            Assert.False(window.ArrangeButton.IsEnabled);
+
+            AddBox(fixture.ViewModel);
+            AddBox(fixture.ViewModel);
+            fixture.Flush();
+
+            Assert.True(window.ArrangeButton.IsEnabled);
+            Assert.Empty(watch.Messages);
+        });
+    }
+
     // ----- 案内 -----
 
     // データが無ければ，入れ方の案内を出す．

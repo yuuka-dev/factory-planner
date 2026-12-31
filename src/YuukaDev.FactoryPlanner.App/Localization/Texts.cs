@@ -23,6 +23,8 @@ internal static class Texts
 
         ["bar.undo"] = ("元に戻す", "Undo"),
         ["bar.redo"] = ("やり直し", "Redo"),
+        ["bar.arrange"] = ("整列", "Arrange"),
+        ["bar.arrange.tip"] = ("箱を，線の向きに沿って並べ直す", "Arrange the nodes along the lines"),
         ["bar.dataset"] = ("データ", "Data"),
         ["bar.reload"] = ("データを読み直す", "Reload data"),
         ["bar.language"] = ("言語", "Language"),

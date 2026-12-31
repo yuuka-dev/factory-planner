@@ -549,6 +549,152 @@ public sealed class EditorEditingTests
         Assert.Equal(0, asked);
     }
 
+    // ----- 整列 -----
+
+    // 整列すると，全部の線で，出口の側の箱が入口の側より左になる．
+    [Fact]
+    public void Arrange_PutsMakersLeftOfUsers()
+    {
+        var (state, editor) = ScatteredLine();
+
+        editor.Arrange();
+
+        Assert.Equal(2, state.Plan.Links.Count);
+        Assert.All(state.Plan.Links, link =>
+            Assert.True(Node(editor, link.From.NodeId).Location.X < Node(editor, link.To.NodeId).Location.X));
+    }
+
+    // 箱の大きさは，出ている箱の見積もりを使う（口の多い箱の下は，そのぶん空ける）．
+    [Fact]
+    public void Arrange_SpacesBoxesByTheirEstimatedSize()
+    {
+        var state = CreateState();
+        var first = AddSmelter(state);
+        var second = AddSmelter(state);
+        var caster = Add(state, "SampleCaster", "SampleCastPlate");
+        Link(state, first, caster, "Sample_Melt");
+        Link(state, second, caster, "Sample_Melt");
+        var editor = new EditorViewModel(state);
+
+        editor.Arrange();
+
+        var height = Node(editor, first).EstimatedSize.Height;
+        Assert.Equal(Math.Ceiling((height + PlanLayout.RowGap) / PlanLayout.Grid) * PlanLayout.Grid,
+            Node(editor, second).Location.Y - Node(editor, first).Location.Y);
+    }
+
+    // 変わるのは箱の位置だけ（手入力の中身と，知らない kind の箱の中身も，そのまま）．
+    [Fact]
+    public void Arrange_ChangesOnlyPositions()
+    {
+        var (state, editor) = ScatteredLine();
+        var (withManual, _) = Plans.Manual(state.Plan, "買う", outputs: "Sample_Ore:60", x: 13, y: 7);
+        state.Apply(withManual with
+        {
+            Nodes = withManual.Nodes.Add(new UnknownNode("n9", "future", "{\"kind\":\"future\"}", 5, 3)),
+        });
+        var before = state.Plan;
+
+        editor.Arrange();
+
+        Assert.NotSame(before, state.Plan);
+        var restored = PlanEdits.MoveNodes(state.Plan,
+            before.Nodes.ToDictionary(node => node.Id, node => (node.X, node.Y)));
+        Assert.Equal(before.Nodes, restored.Nodes);
+        Assert.Equal(before.Links, restored.Links);
+        Assert.Equal(before.Settlement, restored.Settlement);
+        Assert.Equal(before.Chain, restored.Chain);
+    }
+
+    // 整列は，元に戻す 1 回ぶん．
+    [Fact]
+    public void Arrange_IsOneUndoStep()
+    {
+        var (state, editor) = ScatteredLine();
+        state.Apply(PlanEdits.SetCount(state.Plan, "n1", 3));
+        var before = state.Plan.Nodes.ToList();
+
+        editor.Arrange();
+        state.History.Undo();
+
+        Assert.Equal(before, state.Plan.Nodes);
+
+        state.History.Undo();
+
+        Assert.Equal(1, Assert.IsType<MachineNode>(state.Plan.FindNode("n1")).Count);
+    }
+
+    // 並べたあとにもう 1 回整列しても，何も変わらず，履歴も増えない（やり直しも残る）．
+    [Fact]
+    public void Arrange_Again_DoesNothing()
+    {
+        var (state, editor) = ScatteredLine();
+        editor.Arrange();
+        state.Apply(PlanEdits.SetCount(state.Plan, "n1", 3));
+        state.History.Undo();
+
+        AssertUnchanged(state, editor.Arrange);
+
+        Assert.True(state.History.CanRedo);
+    }
+
+    // 見え方（移動と拡大率）は変えない．
+    [Fact]
+    public void Arrange_KeepsTheView()
+    {
+        var (_, editor) = ScatteredLine();
+        editor.SetView(new PlanView(123, -45, 1.5));
+
+        editor.Arrange();
+
+        Assert.Equal(new PlanView(123, -45, 1.5), editor.GetView());
+    }
+
+    // 選んでいないタブの計画は変わらない．
+    [Fact]
+    public void Arrange_LeavesOtherTabsUntouched()
+    {
+        var (state, editor) = ScatteredLine();
+        var first = state.ActiveTabId;
+        var second = state.AddTab("食料");
+        Add(state, "SampleCaster", "SampleCastPlate", x: 500, y: 500);
+        Add(state, "SampleCaster", "SampleCastPlate", x: 13, y: 7);
+        var other = state.Plan;
+        state.SelectTab(first);
+        var before = state.Plan;
+
+        editor.Arrange();
+
+        Assert.NotSame(before, state.Plan);
+        Assert.Same(other, state.Book.FindTab(second)!.Plan);
+    }
+
+    // 箱が 0 個・1 個（刻みの上）なら，何も変わらない．
+    [Fact]
+    public void Arrange_WithFewerThanTwoBoxes_DoesNothing()
+    {
+        var state = CreateState();
+        var editor = new EditorViewModel(state);
+
+        AssertUnchanged(state, editor.Arrange);
+
+        Add(state, "SampleCaster", "SampleCastPlate", x: 40, y: 60);
+
+        AssertUnchanged(state, editor.Arrange);
+    }
+
+    // 炉（n1）→ 鋳型（n2）→ 作業台（n3）を，ばらばらの位置に置いた計画（左から右の順にはなっていない）．
+    private static (PlannerState State, EditorViewModel Editor) ScatteredLine()
+    {
+        var state = CreateState();
+        var smelter = AddSmelter(state, x: 900, y: 500);
+        var caster = Add(state, "SampleCaster", "SampleCastPlate", x: 20, y: 40);
+        var bench = Add(state, "SampleBench", "SamplePartFromPlate", x: 400, y: 900);
+        Link(state, smelter, caster, "Sample_Melt");
+        Link(state, caster, bench, "Sample_Plate");
+        return (state, new EditorViewModel(state));
+    }
+
     // 線を引く: 始めてから，離す．
     private static void Drag(EditorViewModel editor, PortViewModel? from, PortViewModel? to)
     {
