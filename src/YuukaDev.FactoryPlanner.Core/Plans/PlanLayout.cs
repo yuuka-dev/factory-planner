@@ -241,27 +241,47 @@ public static class PlanLayout
 
         return columns;
 
-        void Walk(int box)
+        // 再帰は使わない: たどる深さは箱の数まで伸びるので，一列に長くつながる計画でスタックを使い切る
+        void Walk(int start)
         {
-            if (state[box] != 0)
+            if (state[start] != 0)
             {
                 return;
             }
 
-            state[box] = 1;
-            foreach (var maker in makers[box])
+            state[start] = 1;
+            var path = new Stack<(int Box, int Next)>();    // たどっている途中の箱と，次に見る出す側の番号
+            path.Push((start, 0));
+            while (path.TryPop(out var step))
             {
-                if (state[maker] == 1)
+                var (box, next) = step;
+                var descended = false;
+                while (next < makers[box].Count)
                 {
-                    continue;   // 戻る線
+                    var maker = makers[box][next++];
+                    if (state[maker] == 1)
+                    {
+                        continue;   // 戻る線
+                    }
+
+                    forward[box].Add(maker);
+                    if (state[maker] == 0)
+                    {
+                        // 出す側を先に終わらせてから，この箱の続きへ戻る
+                        state[maker] = 1;
+                        path.Push((box, next));
+                        path.Push((maker, 0));
+                        descended = true;
+                        break;
+                    }
                 }
 
-                Walk(maker);
-                forward[box].Add(maker);
+                if (!descended)
+                {
+                    state[box] = 2;
+                    order.Add(box);
+                }
             }
-
-            state[box] = 2;
-            order.Add(box);
         }
     }
 

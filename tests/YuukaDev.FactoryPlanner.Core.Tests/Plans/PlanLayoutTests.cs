@@ -304,6 +304,41 @@ public class PlanLayoutTests
         AssertGoodLayout(PlanOf(nodes, links), []);
     }
 
+    // 一列に長くつながる計画．たどる深さが箱の数になっても，スタックを使い切らない．
+    // 小さいスタックのスレッドで動かす（機械の既定の大きさに頼らず，箱の数も少なくて済む）
+    [Fact]
+    public void LongChain_DoesNotOverflowTheStack()
+    {
+        const int count = 10_000;
+        var nodes = Enumerable.Range(0, count).Select(i => (PlanNode)Box($"b{i}", 0, 0)).ToList();
+        var links = Enumerable.Range(0, count - 1).Select(i => Link($"b{i}", $"b{i + 1}")).ToList();
+        var plan = PlanOf(nodes, links);
+
+        IReadOnlyDictionary<string, (double X, double Y)> result = null!;
+        Exception? error = null;
+        var thread = new Thread(
+            () =>
+            {
+                try
+                {
+                    result = Arrange(plan);
+                }
+                catch (Exception e)
+                {
+                    error = e;
+                }
+            },
+            256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(error);
+        Assert.Equal(count, result.Count);
+        Assert.Equal((0, 0), result["b0"]);
+        Assert.Equal((340, 0), result["b1"]);
+        Assert.Equal((340.0 * (count - 1), 0), result[$"b{count - 1}"]);
+    }
+
     [Fact]
     public void NullArguments_Throw()
     {
