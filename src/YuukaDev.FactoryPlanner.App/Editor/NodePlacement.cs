@@ -1,11 +1,12 @@
 using System.Windows;
+using YuukaDev.FactoryPlanner.Core.Plans;
 
 namespace YuukaDev.FactoryPlanner.App.Editor;
 
 /// <summary>箱を置く場所を決める（状態を持たない）．座標は編集面の中のもの．</summary>
 internal static class NodePlacement
 {
-    public const double Grid = 20, NodeWidth = 226, HeaderHeight = 46, RowHeight = 26, PortsPadding = 12, HintHeight = 20;
+    public const double Grid = PlanLayout.Grid, NodeWidth = 226, HeaderHeight = 46, RowHeight = 26, PortsPadding = 12, HintHeight = 20;
 
     /// <summary>
     /// 箱の幅の上限．名前や量が長い箱は，<see cref="NodeWidth"/> からここまで広がる（それでも入らない名前は「…」）．

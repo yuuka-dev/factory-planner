@@ -34,8 +34,10 @@ Target game version: Captain of Industry v0.8.9 (Update 4).
 - **Settlement needs**: on the "Settlement" page, enter the population, housing, foods and services, and see what the settlement uses per month, what it gives back (waste water, waste), an estimate of Unity, and the production line that supplies it.
 - **Farms and crops**: farms and animal farms are part of the line, with yield, water and fertilizer per field. The app also suggests a crop rotation for the fields.
 - **Manual nodes**: place nodes with a fixed amount, such as "brought in from outside" or "sent elsewhere".
-- **Balance**: the panel on the right shows, for the whole plan, shortages, required imports, surpluses and discarded amounts, plus total machines, workers and electricity.
-- **Saving**: save a plan to a file (`*.fplan`) and open it later. Undo and redo are supported.
+- **Plan tabs**: keep several independent plans in one file, as tabs under the top bar (for example iron, food, building materials). Each tab has its own nodes and lines, Line and Settlement inputs, balance and view. Add a tab with `+`, rename it by double-clicking, delete it with `×`, and switch with a click or Ctrl+Tab.
+- **Arrange**: click "Arrange" at the top to line up the nodes of the selected tab along the lines (makers on the left, users on the right). Only positions change, and one Ctrl+Z puts every node back.
+- **Balance**: the panel on the right shows, for the plan in the selected tab, shortages, required imports, surpluses and discarded amounts, plus total machines, workers and electricity.
+- **Saving**: save the plans to a file (`*.fplan`) and open it later. One save writes every tab. Undo and redo are supported, with one history per file: deleting a tab can be undone, and undoing an edit made in another tab switches to that tab. A file with two or more tabs, or with a renamed tab, cannot be opened by version 1.2.2 or earlier (it says the file is from a newer version; nothing is damaged). A file with a single unnamed tab is written exactly as before.
 - **Switching datasets**: choose the dataset of each save. Machines that are missing from the current dataset stay in the plan.
 - **Japanese and English**: switch the UI text and the product and building names at any time.
 - **Themes**: Dark, White, Menhera Pink and Jirai, under Settings → Theme.
@@ -100,7 +102,9 @@ There is no live demo (this is a Windows desktop app).
 4. To find recipes by product or building, use the "Products" and "Buildings" tabs on the left. Click a row and the "Recipes" tab shows only the recipes of that product or building. Click `×` on the chip to clear the filter.
 5. Drag from an output port to an input port to connect them. Click a port to see suggestions for the other side.
 6. Change the machine count of a node and the flows, surpluses, shortages and the balance on the right are updated.
-7. Save the plan from "File".
+   When the nodes get cluttered, click "Arrange" at the top to line them up.
+7. To start another plan in the same file, click `+` next to the tabs under the top bar. Double-click a tab to rename it.
+8. Save the plans from "File".
 
 Without the game or any data, click "Try the sample data" in the guide shown after startup to try the app with a small fictional dataset.
 
@@ -153,8 +157,10 @@ Without the game or any data, click "Try the sample data" in the guide shown aft
 - **集落の必要量**: 「集落」のページで，人口・住宅・食料・施設を入れると，集落が月あたりに使う量，出てくる物（下水・ごみ），Unity の目安，それをまかなう生産ラインが出ます．
 - **農場と作物**: 農場と畜産もラインに入ります（1 面あたりの収量・水・肥料）．畑の作付け（輪作）の一例も出します．
 - **手入力の箱**: 「外から持ってくる」「ほかへ出す」のように，量を手で決める箱を置けます．
-- **収支**: 右の欄に，計画全体の不足・外から要る量・余る量・捨てる量と，機械の台数・労働者・電力の合計が出ます．
-- **保存**: 計画をファイル（`*.fplan`）に保存して，あとで開けます．元に戻す・やり直しができます．
+- **計画のタブ**: 1 つのファイルの中に，独立した計画をタブでいくつも持てます（鉄，食料，建材のように）．タブは上の帯のすぐ下に並び，タブごとに，箱と線・ラインと集落の入力・収支・見え方が別々です．`+` で足し，ダブルクリックで名前を変え，`×` で消し，押すか Ctrl+Tab で切り替えます．
+- **整列**: 上の「整列」を押すと，選んでいるタブの箱を，線の向きに沿って並べ直します（作る箱が左，使う箱が右）．変わるのは位置だけで，Ctrl+Z の 1 回で全部の箱が元の位置に戻ります．
+- **収支**: 右の欄に，選んでいるタブの計画の不足・外から要る量・余る量・捨てる量と，機械の台数・労働者・電力の合計が出ます．
+- **保存**: 計画をファイル（`*.fplan`）に保存して，あとで開けます．1 回の保存で，全部のタブを書きます．元に戻す・やり直しは，ファイルに 1 本です（消したタブも戻せます．別のタブの編集を元に戻すと，そのタブへ切り替わります）．タブが 2 つ以上ある計画と，タブに名前を付けた計画は，1.2.2 以前では開けません（「新しい版」と出ます．中身は壊れません）．タブが 1 つで名前を付けていなければ，これまでと同じ形で保存します．
 - **データの切り替え**: セーブごとのデータを選べます．計画の中に，いまのデータに無い機械があっても，計画からは消えません．
 - **日本語と英語**: 画面の文字と，製品・建物の名前を，その場で切り替えられます．
 - **テーマ**: ダーク・ホワイト・メンヘラピンク・地雷系を，「設定」→「テーマ」で選べます．
@@ -219,7 +225,9 @@ MOD を外すときは，そのフォルダを消します．書き出したデ�
 4. 素材や建物からレシピを探すときは，左の欄の「素材」「建物」のタブを使います．行を押すと，「レシピ」のタブがその素材（建物）のレシピだけになります．札の `×` で，絞り込みをやめます．
 5. 出口の丸から入口の丸へ引いて，線でつなぎます．丸を押すと，つなぐ相手の候補が出ます．
 6. 箱の台数を変えると，流量と過不足，右の収支が変わります．
-7. 「ファイル」から，計画を保存します．
+   箱が散らかってきたら，上の「整列」を押すと，並べ直せます．
+7. 同じファイルの中に別の計画を立てるときは，上の帯のすぐ下のタブの並びにある `+` を押します．タブをダブルクリックすると，名前を変えられます．
+8. 「ファイル」から，計画を保存します．
 
 ゲームやデータが無いときは，起動したあとの案内にある「見本のデータで試す」を押すと，架空の小さなデータで試せます．
 

@@ -214,7 +214,7 @@ public class PlanFileTests
 
     // 新しすぎる版は開かない
     [Fact]
-    public void Deserialize_NewerVersion() => Assert.Equal(PlanFileError.NewerVersion, ErrorOf("""{ "formatVersion": 3, "nodes": [] }"""));
+    public void Deserialize_NewerVersion() => Assert.Equal(PlanFileError.NewerVersion, ErrorOf("""{ "formatVersion": 4, "nodes": [] }"""));
 
     // 中身がおかしいものは開かない
     [Theory]

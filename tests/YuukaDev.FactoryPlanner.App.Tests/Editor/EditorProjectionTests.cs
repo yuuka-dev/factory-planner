@@ -291,7 +291,7 @@ public sealed class EditorProjectionTests
         var document = PlanFile.Deserialize(
             "{\"formatVersion\":1,\"nodes\":[{\"id\":\"n1\",\"kind\":\"group\",\"x\":40,\"y\":60}],\"links\":[]}");
 
-        state.History.Reset(document.Plan);
+        state.Reset(PlanBook.Single(document.Plan));
 
         var node = Assert.Single(editor.Nodes);
         Assert.Equal(NodeKind.Missing, node.Kind);

@@ -31,7 +31,7 @@ internal sealed class EditorViewModel : ObservableObject
         DeleteSelectionCommand = new RelayCommand(DeleteSelection);
         Candidates = new CandidatesViewModel(state, this);
         PortClicked += Candidates.Open;
-        state.Refreshed += reason => Rebuild(startOver: reason.HasFlag(RefreshReason.Dataset));
+        state.Refreshed += OnRefreshed;
         Rebuild(startOver: true);
     }
 
@@ -180,6 +180,21 @@ internal sealed class EditorViewModel : ObservableObject
             found.Min(node => node.Location.X) - margin, found.Min(node => node.Location.Y) - margin);
     }
 
+    /// <summary>
+    /// 選んでいるタブの計画の箱の全部を，線の向きに沿って並べ直す（<see cref="PlanLayout"/>）．元に戻す 1 回ぶんで，
+    /// 位置が変わらなければ何もしない．見え方は変えない．
+    /// </summary>
+    public void Arrange()
+    {
+        var sizes = Nodes.ToDictionary(node => node.Id, node => node.EstimatedSize);
+        var positions = PlanLayout.Arrange(_state.Plan, node =>
+        {
+            var size = sizes.TryGetValue(node.Id, out var shown) ? shown : NodePlacement.EstimateSize(0, 0, 0);
+            return (size.Width, size.Height);
+        });
+        _state.Apply(PlanEdits.MoveNodes(_state.Plan, positions));
+    }
+
     /// <summary>これから足す機械の箱の大きさ（ヒントはまだ無い）．</summary>
     internal static Size EstimateMachineSize(Recipe recipe) => NodePlacement.EstimateSize(
         PortLookup.RecipePorts(recipe, PortDirection.Input, 1).Length,
@@ -310,7 +325,19 @@ internal sealed class EditorViewModel : ObservableObject
         _state.Apply(PlanEdits.UpdateManualNode(_state.Plan, manual.Id, edit.Title, edit.Inputs, edit.Outputs));
     }
 
-    // いまの計画と計算の結果に，表示を合わせる．startOver なら，何も引き継がない（データが変わったとき）．
+    private void OnRefreshed(RefreshReason reason)
+    {
+        // 引きかけの線を残すと，離した所（新しいタブの箱）へ，線が足されてしまう
+        if (reason.HasFlag(RefreshReason.Tab))
+        {
+            Pending.Cancel();
+        }
+
+        // 別のタブにも同じ ID の箱があるので，タブが替わったら，箱も選択も引き継がない
+        Rebuild(startOver: (reason & (RefreshReason.Dataset | RefreshReason.Tab)) != 0);
+    }
+
+    // いまの計画と計算の結果に，表示を合わせる．startOver なら，何も引き継がない（データかタブが変わったとき）．
     private void Rebuild(bool startOver)
     {
         var plan = _state.Plan;

@@ -23,6 +23,8 @@ internal static class Texts
 
         ["bar.undo"] = ("元に戻す", "Undo"),
         ["bar.redo"] = ("やり直し", "Redo"),
+        ["bar.arrange"] = ("整列", "Arrange"),
+        ["bar.arrange.tip"] = ("箱を，線の向きに沿って並べ直す", "Arrange the nodes along the lines"),
         ["bar.dataset"] = ("データ", "Data"),
         ["bar.reload"] = ("データを読み直す", "Reload data"),
         ["bar.language"] = ("言語", "Language"),
@@ -58,6 +60,11 @@ internal static class Texts
         ["left.hint.products"] = ("押すと，その素材を作る・使うレシピを出す．", "Click to list the recipes that make or use it."),
         ["left.hint.buildings"] = ("押すと，その建物のレシピを出す．", "Click to list its recipes."),
         ["left.focus.clear"] = ("絞り込みをやめる", "Clear filter"),
+
+        ["tab.defaultName"] = ("計画 {0}", "Plan {0}"),
+        ["tab.add"] = ("計画を足す", "Add a plan"),
+        ["tab.rename"] = ("名前を変える", "Rename"),
+        ["tab.close"] = ("消す", "Delete"),
 
         ["editor.empty"] = ("左の一覧から選ぶと，ここに箱が足されます．", "Pick a recipe on the left to add a box here."),
 

@@ -342,6 +342,12 @@ internal sealed class ChainResultViewModel : ObservableObject
 
     private void Refresh(RefreshReason reason)
     {
+        // タブが替わったら，入力が同じでも，前のタブの結果は使い回さない
+        if (reason.HasFlag(RefreshReason.Tab))
+        {
+            _solved = null;
+        }
+
         var goals = _state.HasDataset ? _goals() : new ChainGoals([], []);
         var input = new ChainInput(goals.Targets, Saved.Choices);
         var isSame = _solved is { } last && last.Catalog == Catalog && last.Input.Equals(input)

@@ -9,6 +9,7 @@ using YuukaDev.FactoryPlanner.App.Panels;
 using YuukaDev.FactoryPlanner.App.Services;
 using YuukaDev.FactoryPlanner.App.State;
 using YuukaDev.FactoryPlanner.App.Themes;
+using YuukaDev.FactoryPlanner.Core.Plans;
 
 namespace YuukaDev.FactoryPlanner.App.Shell;
 
@@ -84,6 +85,7 @@ internal sealed partial class MainViewModel : ObservableObject
     private readonly IDialogs _dialogs;
     private readonly RelayCommand _undoCommand;
     private readonly RelayCommand _redoCommand;
+    private readonly RelayCommand _arrangeCommand;
 
     // いまの設定．言語・最後のデータ・最近開いたファイルは，変えたらすぐ書く
     private AppSettings _settings = AppSettings.Default;
@@ -93,6 +95,12 @@ internal sealed partial class MainViewModel : ObservableObject
 
     // 開いた（または最後に保存した）ファイルに書いてあるゲーム名．データを選んでいないときは，これを書く
     private string? _fileGameName;
+
+    // タブの ID ごとの見え方．消したタブのぶんも残す（元に戻したときに戻すため）．新規・開くで空にする
+    private readonly Dictionary<string, PlanView> _views = new(StringComparer.Ordinal);
+
+    // いま編集面に見え方を出しているタブの ID
+    private string _shownTabId;
 
     private string? _filePath;
     private string _notice = "";
@@ -105,6 +113,7 @@ internal sealed partial class MainViewModel : ObservableObject
         AppLog log, IDialogs dialogs)
     {
         State = state;
+        _shownTabId = state.ActiveTabId;
         _library = library;
         _settingsStore = settings;
         _icons = icons;
@@ -119,6 +128,7 @@ internal sealed partial class MainViewModel : ObservableObject
             (buildingId, recipeId) => ShowAdded(Editor.AddMachine(buildingId, recipeId)),
             () => ShowAdded(Editor.AddManual()));
         Balance = new BalanceViewModel(state);
+        PlanTabs = new PlanTabsViewModel(state);
         Settlement = new SettlementViewModel(state);
         Settlement.Chain.Appended += ShowAppended;
         Chain = new ChainViewModel(state);
@@ -134,6 +144,7 @@ internal sealed partial class MainViewModel : ObservableObject
         OpenRecentCommand = new RelayCommand<RecentFileItem>(OpenRecent);
         _undoCommand = new RelayCommand(() => state.History.Undo(), () => state.History.CanUndo);
         _redoCommand = new RelayCommand(() => state.History.Redo(), () => state.History.CanRedo);
+        _arrangeCommand = new RelayCommand(Editor.Arrange, () => IsPlanPage && state.Plan.Nodes.Count >= 2);
         ReloadDatasetsCommand = new RelayCommand(Reload);
         UseSampleCommand = new RelayCommand(UseSample);
 
@@ -160,6 +171,9 @@ internal sealed partial class MainViewModel : ObservableObject
     /// <summary>中央の「ライン」のページ．</summary>
     public ChainViewModel Chain { get; }
 
+    /// <summary>上のタブの帯．</summary>
+    public PlanTabsViewModel PlanTabs { get; }
+
     /// <summary>中央に出しているページ．</summary>
     public MainPage Page
     {
@@ -173,6 +187,7 @@ internal sealed partial class MainViewModel : ObservableObject
                 Raise(nameof(IsChainPage));
                 Raise(nameof(IsSettlementPage));
                 Raise(nameof(ShowsGuide));
+                _arrangeCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -233,7 +248,7 @@ internal sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>下の欄に出す知らせ．無ければ ""．計画か言語が変わると空になる．</summary>
+    /// <summary>下の欄に出す知らせ．無ければ ""．計画・選んでいるタブ・言語のどれかが変わると空になる．</summary>
     public string Notice
     {
         get => _notice;
@@ -330,6 +345,9 @@ internal sealed partial class MainViewModel : ObservableObject
     /// <summary>やり直し．</summary>
     public ICommand RedoCommand => _redoCommand;
 
+    /// <summary>選んでいるタブの箱を並べ直す．「計画」のページで，箱が 2 つ以上のときだけ実行できる．</summary>
+    public ICommand ArrangeCommand => _arrangeCommand;
+
     /// <summary>データを読み直す．</summary>
     public ICommand ReloadDatasetsCommand { get; }
 
@@ -400,7 +418,15 @@ internal sealed partial class MainViewModel : ObservableObject
 
     private void OnRefreshed(RefreshReason reason)
     {
-        if (reason.HasFlag(RefreshReason.Plan))
+        // 箱の数は，編集でもタブの切り替えでも変わる
+        _arrangeCommand.RaiseCanExecuteChanged();
+
+        if (reason.HasFlag(RefreshReason.Tab))
+        {
+            SwitchView();
+        }
+
+        if ((reason & (RefreshReason.Plan | RefreshReason.Tab)) != 0)
         {
             Notice = "";
             Raise(nameof(ShowsGuide));
@@ -416,6 +442,21 @@ internal sealed partial class MainViewModel : ObservableObject
                 option.Relabel();
             }
         }
+    }
+
+    // タブが替わった: 出していたタブの見え方を覚えて，新しいタブの見え方を当てる．
+    // 編集面は先に知らせを受けて作り直しているが，見え方は前のタブのまま
+    private void SwitchView()
+    {
+        _views[_shownTabId] = Editor.GetView();
+        ShowView();
+    }
+
+    // 選んでいるタブの見え方（覚えていなければ既定）を，編集面に当てる
+    private void ShowView()
+    {
+        _shownTabId = State.ActiveTabId;
+        Editor.SetView(_views.GetValueOrDefault(_shownTabId, PlanView.Default));
     }
 
     // 履歴が変わった（「保存した」の印だけが変わったときも呼ばれる）

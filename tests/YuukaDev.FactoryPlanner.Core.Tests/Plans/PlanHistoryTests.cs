@@ -16,7 +16,7 @@ public class PlanHistoryTests
     [Fact]
     public void New_HasNothingToUndo()
     {
-        var history = new PlanHistory(Plan.Empty);
+        var history = new History<Plan>(Plan.Empty);
         Assert.Same(Plan.Empty, history.Current);
         Assert.False(history.CanUndo);
         Assert.False(history.CanRedo);
@@ -41,7 +41,7 @@ public class PlanHistoryTests
         Step(PlanEdits.RemoveLinks(steps[^1], [new PlanLink(Port("n2", "P"), Port("n1", "P"))]));                        // 線の削除
         Step(PlanEdits.RemoveNodes(steps[^1], ["n1"]));                                                                  // 箱の削除
 
-        var history = new PlanHistory(steps[0]);
+        var history = new History<Plan>(steps[0]);
         foreach (var plan in steps.Skip(1))
         {
             history.Apply(plan);
@@ -68,7 +68,7 @@ public class PlanHistoryTests
     public void AddProducerFor_IsOneUndoStep()
     {
         var start = TwoNodes();
-        var history = new PlanHistory(start);
+        var history = new History<Plan>(start);
         history.Apply(PlanEdits.AddProducerFor(start, Port("n1", "A"), "B0", "R0", 2, -100, 0).Plan);
         Assert.Equal(3, history.Current.Nodes.Count);
         Assert.Single(history.Current.Links);
@@ -85,7 +85,7 @@ public class PlanHistoryTests
         var a = TwoNodes();
         var b = PlanEdits.SetCount(a, "n1", 2);
         var c = PlanEdits.SetCount(a, "n1", 3);
-        var history = new PlanHistory(a);
+        var history = new History<Plan>(a);
         history.Apply(b);
         history.Undo();
         Assert.True(history.CanRedo);
@@ -102,7 +102,7 @@ public class PlanHistoryTests
     public void Apply_SameInstance_DoesNothing()
     {
         var plan = TwoNodes();
-        var history = new PlanHistory(plan);
+        var history = new History<Plan>(plan);
         var raised = 0;
         history.Changed += (_, _) => raised++;
         history.Apply(plan);
@@ -116,7 +116,7 @@ public class PlanHistoryTests
     {
         var plan = TwoNodes();
         var copy = new Plan(plan.Nodes, plan.Links);
-        var history = new PlanHistory(plan);
+        var history = new History<Plan>(plan);
 
         history.Apply(copy);
         Assert.Same(copy, history.Current);
@@ -130,7 +130,7 @@ public class PlanHistoryTests
     {
         var a = TwoNodes();
         var b = PlanEdits.SetCount(a, "n1", 2);
-        var history = new PlanHistory(a);
+        var history = new History<Plan>(a);
         history.Apply(b);
         Assert.True(history.IsDirty);
 
@@ -146,7 +146,7 @@ public class PlanHistoryTests
     [Fact]
     public void Reset_ClearsHistory()
     {
-        var history = new PlanHistory(Plan.Empty);
+        var history = new History<Plan>(Plan.Empty);
         history.Apply(TwoNodes());
         var opened = PlanEdits.SetCount(TwoNodes(), "n1", 7);
 
@@ -162,7 +162,7 @@ public class PlanHistoryTests
     public void Apply_CurrentInstanceAfterUndo_KeepsRedo()
     {
         var a = TwoNodes();
-        var history = new PlanHistory(a);
+        var history = new History<Plan>(a);
         history.Apply(PlanEdits.SetCount(a, "n1", 2));
         history.Undo();
         var raised = 0;
@@ -178,7 +178,7 @@ public class PlanHistoryTests
     [Fact]
     public void Reset_ToAnotherPlanWithoutHistory_RaisesChanged()
     {
-        var history = new PlanHistory(Plan.Empty);
+        var history = new History<Plan>(Plan.Empty);
         var raised = 0;
         history.Changed += (_, _) => raised++;
 
@@ -191,7 +191,7 @@ public class PlanHistoryTests
     [Fact]
     public void Changed_IsRaisedOnEveryChange()
     {
-        var history = new PlanHistory(Plan.Empty);
+        var history = new History<Plan>(Plan.Empty);
         var raised = 0;
         history.Changed += (_, _) => raised++;
 
@@ -211,7 +211,7 @@ public class PlanHistoryTests
     public void Changed_IsNotRaisedWhenNothingChanges()
     {
         var plan = TwoNodes();
-        var history = new PlanHistory(plan);
+        var history = new History<Plan>(plan);
         var raised = 0;
         history.Changed += (_, _) => raised++;
 
