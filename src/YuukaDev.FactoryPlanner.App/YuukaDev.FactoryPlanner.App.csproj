@@ -8,6 +8,8 @@
     <RootNamespace>YuukaDev.FactoryPlanner.App</RootNamespace>
     <!-- .NET 11 が無く，新しい版だけが入っている PC でも動かす． -->
     <RollForward>Major</RollForward>
+    <!-- EXE と窓のアイコン．app.ico は，Assets\app.svg（32 px 以上）と Assets\app-small.svg（24 px 以下）を描いてまとめたもの． -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
