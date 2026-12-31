@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- アプリのアイコン（32 px 以上）．のこぎり屋根の工場と，中を流れるライン． -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#1a1e24"/>
+  <circle cx="72" cy="40" r="10" fill="#b0b9c6"/>
+  <circle cx="96" cy="30" r="7" fill="#b0b9c6" opacity=".7"/>
+  <rect x="56" y="60" width="30" height="80" rx="5" fill="#5aa9e6"/>
+  <path d="M40 208 V134 L96 104 V134 L152 104 V134 L208 104 V208 Z" fill="#5aa9e6" stroke="#5aa9e6" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M74 174 H182" stroke="#1a1e24" stroke-width="8"/>
+  <rect x="60" y="160" width="28" height="28" rx="7" fill="#1a1e24"/>
+  <rect x="114" y="160" width="28" height="28" rx="7" fill="#1a1e24"/>
+  <rect x="168" y="160" width="28" height="28" rx="7" fill="#1a1e24"/>
+</svg>
