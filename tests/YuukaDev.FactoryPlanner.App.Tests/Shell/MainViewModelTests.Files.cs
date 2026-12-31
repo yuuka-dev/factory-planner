@@ -505,7 +505,7 @@ public sealed partial class MainViewModelTests
         Assert.Empty(viewModel.Editor.SelectedLinks);
     }
 
-    // タブのあるファイルは，保存したときのタブを選んで開き，そのまま保存しても，どのタブも落ちない．
+    // タブのあるファイルは，保存したときのタブを選んで開き，そのまま保存しても，どのタブも見え方も変わらない．
     [Fact]
     public void Open_Tabs_SelectsSavedTab_AndSaveKeepsAllTabs()
     {
@@ -541,12 +541,12 @@ public sealed partial class MainViewModelTests
         Assert.False(viewModel.State.History.IsDirty);
     }
 
-    // タブ 2 つ（「鉄」は箱 1 つ，「食料」は空）で，2 つ目を選んで保存したファイル
+    // タブ 2 つ（「鉄」は箱 1 つ，「食料」は空）で，2 つ目を選んで保存したファイル．どちらの見え方も既定ではない
     private string TabbedPlanFile(string name)
     {
         var path = _temp.File(name);
         var book = new PlanBook([new PlanTab("t1", "鉄", OneSmelter()), new PlanTab("t2", "食料", Plan.Empty)]);
-        PlanFile.Save(path, new PlanDocument(book, null, [PlanView.Default, new PlanView(120, -40, 0.5)], 1));
+        PlanFile.Save(path, new PlanDocument(book, null, [new PlanView(30, 70, 2), new PlanView(120, -40, 0.5)], 1));
         return path;
     }
 

@@ -43,7 +43,15 @@ internal sealed partial class MainViewModel
         FilePath = fullPath;
         _fileGameName = document.DatasetGameName;
         ClearSelection();
-        Editor.SetView(document.View);
+
+        // 前のファイルと同じ ID（t1，t2，…）のタブがあるので，覚えは入れ替える
+        _views.Clear();
+        foreach (var (tab, view) in State.Book.Tabs.Zip(document.Views))
+        {
+            _views[tab.Id] = view;
+        }
+
+        ShowView();
         Notice = "";
         RememberRecentFile(fullPath);
 
@@ -68,7 +76,8 @@ internal sealed partial class MainViewModel
         FilePath = null;
         _fileGameName = null;
         ClearSelection();
-        Editor.SetView(PlanView.Default);
+        _views.Clear();
+        ShowView();
         Notice = "";
     }
 
@@ -146,12 +155,13 @@ internal sealed partial class MainViewModel
         return true;
     }
 
-    // いまのタブの全部と，選んでいるタブ．見え方は，選んでいるタブがいまのもので，ほかは既定
+    // タブの全部と，選んでいるタブ．見え方は，選んでいるタブは編集面のいまのもので，ほかは覚えたもの（無ければ既定）．
+    // 保存に失敗しても変わらないように，覚えには書かない（出しているタブの分は，そのタブを出るときに覚える）
     private PlanDocument CurrentDocument(string? gameName)
     {
-        var view = Editor.GetView();
+        var shown = Editor.GetView();
         var views = State.Book.Tabs
-            .Select(tab => tab.Id == State.ActiveTabId ? view : PlanView.Default)
+            .Select(tab => tab.Id == _shownTabId ? shown : _views.GetValueOrDefault(tab.Id, PlanView.Default))
             .ToImmutableList();
         return new PlanDocument(State.Book, gameName, views, State.Book.IndexOf(State.ActiveTabId));
     }
