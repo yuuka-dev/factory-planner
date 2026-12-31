@@ -20,11 +20,48 @@ public sealed record PlanView(double X, double Y, double Zoom)
     public static PlanView Default { get; } = new(0, 0, 1);
 }
 
-/// <summary>計画ファイル 1 つの中身．元に戻す・やり直しの対象は <c>Plan</c> だけ．</summary>
-/// <param name="Plan">箱と線と，集落の入力と，自動で組む入力．</param>
+/// <summary>計画ファイル 1 つの中身．元に戻す・やり直しの対象は <c>Book</c> だけ．</summary>
+/// <param name="Book">タブの並び（タブごとの計画と名前）．</param>
 /// <param name="DatasetGameName">計画を組んだデータのゲーム名．無ければ null．</param>
-/// <param name="View">画面の見え方．</param>
-public sealed record PlanDocument(Plan Plan, string? DatasetGameName, PlanView View);
+/// <param name="Views">タブごとの画面の見え方（タブと同じ順）．足りない分は <see cref="PlanView.Default"/>．</param>
+/// <param name="ActiveTab">選んでいたタブの位置（0 から）．範囲の外は，0 として扱う．</param>
+public sealed record PlanDocument(PlanBook Book, string? DatasetGameName, ImmutableList<PlanView> Views, int ActiveTab)
+{
+    /// <summary>タブ 1 つ（名前は空）の計画ファイル．</summary>
+    public PlanDocument(Plan plan, string? datasetGameName, PlanView view)
+        : this(PlanBook.Single(plan), datasetGameName, [view], 0)
+    {
+    }
+
+    /// <summary>選んでいたタブの計画．<c>with</c> で入れ替えると，そのタブだけが変わる．</summary>
+    public Plan Plan
+    {
+        get => Book.Tabs[ShownTab].Plan;
+        init => Book = PlanBookEdits.SetPlan(Book, Book.Tabs[ShownTab].Id, value);
+    }
+
+    /// <summary>選んでいたタブの見え方．<c>with</c> で入れ替えると，そのタブだけが変わる．</summary>
+    public PlanView View
+    {
+        get => ViewOf(ShownTab);
+        init
+        {
+            var views = Views;
+            while (views.Count <= ShownTab)
+            {
+                views = views.Add(PlanView.Default);
+            }
+
+            Views = views.SetItem(ShownTab, value);
+        }
+    }
+
+    // 選んでいたタブの位置．範囲の外なら，最初のタブ
+    internal int ShownTab => ActiveTab >= 0 && ActiveTab < Book.Tabs.Count ? ActiveTab : 0;
+
+    // その位置のタブの見え方
+    internal PlanView ViewOf(int tab) => tab < Views.Count ? Views[tab] : PlanView.Default;
+}
 
 /// <summary>
 /// 計画ファイル（<c>.fplan</c>）の読み書き．
@@ -35,13 +72,20 @@ public sealed record PlanDocument(Plan Plan, string? DatasetGameName, PlanView V
 public static class PlanFile
 {
     /// <summary>
-    /// 開ける形式の版の上限．書くときは，集落かラインの入力があればこの版，どちらも無ければ 1
-    /// （版 1 までの v1.1.0 は，この 2 つを知らないので，開くと保存で落とす．版が新しければ開くのを断る）．
+    /// 開ける形式の版の上限．書くときは，タブが 2 つ以上あるか名前を付けたタブがあればこの版（タブを持つ形）．
+    /// タブが 1 つで名前が空なら，これまでの形で，集落かラインの入力があれば 2，どちらも無ければ 1．
+    /// 古い版のアプリは，知らない中身を保存で落とすので，版が新しいファイルは開くのを断る．
     /// </summary>
-    public const int CurrentFormatVersion = 2;
+    public const int CurrentFormatVersion = 3;
 
-    // 集落もラインも使わない計画の版
+    // 集落もラインも使わない計画の版（v1.1.0 が開ける）
     private const int BasicFormatVersion = 1;
+
+    // 集落かラインの入力がある計画の版
+    private const int InputsFormatVersion = 2;
+
+    // 版 3 で根にあると，読まれずに保存で消える項目（タブの中にあるもの）
+    private static readonly string[] TabContentNames = ["nodes", "links", "settlement", "chain", "view"];
 
     /// <summary>計画ファイルの拡張子．</summary>
     public const string Extension = ".fplan";
@@ -78,12 +122,21 @@ public static class PlanFile
         {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
-            CheckFormatVersion(root);
+            var version = CheckFormatVersion(root);
             RejectDuplicateNames(json);
 
             // dataset が無ければ，中の項目も「無い」になる
             TryGet(root, "dataset", out var dataset);
-            return new PlanDocument(ReadPlan(root), ReadString(dataset, "gameName"), ReadView(root));
+            var gameName = ReadString(dataset, "gameName");
+            if (version == CurrentFormatVersion)
+            {
+                return ReadTabs(root, gameName);
+            }
+
+            // 版 1・2 の tabs は読まれないので，開くと保存で消える
+            return TryGet(root, "tabs", out _)
+                ? throw Invalid($"形式の版 {version} なのに，tabs があります．")
+                : new PlanDocument(ReadPlan(root), gameName, ReadView(root));
         }
         // 片方だけのサロゲートの \u 書きは，解析は通り，文字にするところで InvalidOperationException になる
         catch (Exception e) when (e is JsonException or InvalidOperationException)
@@ -157,16 +210,48 @@ public static class PlanFile
 
     private static void WriteDocument(Utf8JsonWriter writer, PlanDocument document)
     {
+        var tabs = document.Book.Tabs;
+
+        // タブが 1 つで名前が空なら，タブを持たない形で書く（1.2.2 以前のアプリで開けて，中身も変わらない）
+        var single = tabs.Count == 1 && tabs[0].Name.Length == 0;
+
         writer.WriteStartObject();
-        var hasNewContent = !document.Plan.Settlement.IsEmpty || !document.Plan.Chain.IsEmpty;
-        writer.WriteNumber("formatVersion", hasNewContent ? CurrentFormatVersion : BasicFormatVersion);
+        writer.WriteNumber("formatVersion", single ? SingleFormatVersion(tabs[0].Plan) : CurrentFormatVersion);
 
         writer.WriteStartObject("dataset");
         writer.WriteString("gameName", document.DatasetGameName);    // null は null と書かれる
         writer.WriteEndObject();
 
+        if (single)
+        {
+            WriteContent(writer, tabs[0].Plan, document.ViewOf(0));
+        }
+        else
+        {
+            writer.WriteNumber("activeTab", document.ShownTab);
+            writer.WriteStartArray("tabs");
+            for (var i = 0; i < tabs.Count; i++)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("name", tabs[i].Name);
+                WriteContent(writer, tabs[i].Plan, document.ViewOf(i));
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static int SingleFormatVersion(Plan plan) =>
+        plan.Settlement.IsEmpty && plan.Chain.IsEmpty ? BasicFormatVersion : InputsFormatVersion;
+
+    // 計画 1 つと見え方．版 1・2 では根に，版 3 ではタブの中に書く
+    private static void WriteContent(Utf8JsonWriter writer, Plan plan, PlanView view)
+    {
         writer.WriteStartArray("nodes");
-        foreach (var node in document.Plan.Nodes)
+        foreach (var node in plan.Nodes)
         {
             WriteNode(writer, node);
         }
@@ -174,7 +259,7 @@ public static class PlanFile
         writer.WriteEndArray();
 
         writer.WriteStartArray("links");
-        foreach (var link in document.Plan.Links)
+        foreach (var link in plan.Links)
         {
             writer.WriteStartObject();
             WritePort(writer, "from", link.From);
@@ -185,22 +270,20 @@ public static class PlanFile
         writer.WriteEndArray();
 
         // 何も入れていなければ書かない（集落を使わない計画のファイルは，これまでと同じになる）
-        if (!document.Plan.Settlement.IsEmpty)
+        if (!plan.Settlement.IsEmpty)
         {
-            WriteSettlement(writer, document.Plan.Settlement);
+            WriteSettlement(writer, plan.Settlement);
         }
 
-        if (!document.Plan.Chain.IsEmpty)
+        if (!plan.Chain.IsEmpty)
         {
-            WriteChain(writer, document.Plan.Chain);
+            WriteChain(writer, plan.Chain);
         }
 
         writer.WriteStartObject("view");
-        writer.WriteNumber("x", FiniteOr(document.View.X, 0));
-        writer.WriteNumber("y", FiniteOr(document.View.Y, 0));
-        writer.WriteNumber("zoom", FiniteOr(document.View.Zoom, 1));
-        writer.WriteEndObject();
-
+        writer.WriteNumber("x", FiniteOr(view.X, 0));
+        writer.WriteNumber("y", FiniteOr(view.Y, 0));
+        writer.WriteNumber("zoom", FiniteOr(view.Zoom, 1));
         writer.WriteEndObject();
     }
 
@@ -336,8 +419,8 @@ public static class PlanFile
         writer.WriteEndObject();
     }
 
-    // 根と版を確かめる．版が新しいファイルは，中身を調べる前に NewerVersion にする
-    private static void CheckFormatVersion(JsonElement root)
+    // 根と版を確かめて，版を返す．版が新しいファイルは，中身を調べる前に NewerVersion にする
+    private static long CheckFormatVersion(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object)
         {
@@ -356,6 +439,58 @@ public static class PlanFile
             throw new PlanFileException(PlanFileError.NewerVersion,
                 $"形式の版 {version} の計画は開けません（開けるのは版 {CurrentFormatVersion} まで）．");
         }
+
+        return version;
+    }
+
+    // 版 3（タブを持つ形）．タブの 1 つでもおかしければ，ファイル全体を開かない
+    private static PlanDocument ReadTabs(JsonElement root, string? gameName)
+    {
+        if (TabContentNames.FirstOrDefault(name => TryGet(root, name, out _)) is { } misplaced)
+        {
+            throw Invalid($"形式の版 {CurrentFormatVersion} なのに，根に {misplaced} があります．");
+        }
+
+        if (!TryGet(root, "tabs", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0)
+        {
+            throw Invalid("tabs が，1 つ以上の要素を持つ配列ではありません．");
+        }
+
+        var tabs = ImmutableList.CreateBuilder<PlanTab>();
+        var views = ImmutableList.CreateBuilder<PlanView>();
+        foreach (var element in list.EnumerateArray())
+        {
+            var position = tabs.Count + 1;
+            var name = "";
+            try
+            {
+                if (element.ValueKind != JsonValueKind.Object)
+                {
+                    throw Invalid("タブがオブジェクトではありません．");
+                }
+
+                if (TryGetShaped(element, "name", JsonValueKind.String, out var value))
+                {
+                    name = value.GetString()!;
+                }
+
+                // タブの ID はファイルに無いので，位置から振る
+                tabs.Add(new PlanTab($"t{position}", name, ReadPlan(element)));
+                views.Add(ReadView(element));
+            }
+            catch (PlanFileException e)
+            {
+                var label = name.Length > 0 ? $"タブ {position}（{name}）" : $"タブ {position}";
+                throw new PlanFileException(e.Error, $"{label}: {e.Message}", e);
+            }
+        }
+
+        // activeTab は，view と同じく緩く読む
+        var active = TryGet(root, "activeTab", out var number) && number.ValueKind == JsonValueKind.Number
+            && number.TryGetInt32(out var index) && index >= 0 && index < tabs.Count
+                ? index
+                : 0;
+        return new PlanDocument(new PlanBook(tabs.ToImmutable()), gameName, views.ToImmutable(), active);
     }
 
     // 同じ名前の項目が 2 つあると，後のものだけが読まれて，前のものが保存で消える
