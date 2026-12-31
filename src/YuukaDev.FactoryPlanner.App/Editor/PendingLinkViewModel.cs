@@ -31,4 +31,7 @@ internal sealed class PendingLinkViewModel
 
     /// <summary>引き終えた．引数は，離した所の丸．空いた所なら null．</summary>
     public ICommand CompletedCommand { get; }
+
+    /// <summary>引くのをやめる．このあと <see cref="CompletedCommand"/> が呼ばれても，何もしない．</summary>
+    internal void Cancel() => _start = null;
 }

@@ -581,6 +581,98 @@ public sealed class ChainTests
         Assert.NotSame(result, chain.Results.Result);
     }
 
+    // ----- タブの切り替え -----
+
+    // 別のタブに同じ製品・同じ量の目標があっても，行は作り直し，打ちかけは残さない．
+    // 前の行の確定と削除があとから呼ばれても，どちらのタブも変わらない（切り替えても，選んでいるタブを消しても）．
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tab_Change_RebuildsTargetRows_AndStaleRowsDoNothing(bool remove)
+    {
+        var (state, chain, second) = TwoTabs(12, 12);
+        state.SelectTab(second);
+        var old = Assert.Single(chain.Targets);
+        old.Amount = "99";
+
+        if (remove)
+        {
+            state.RemoveTab(second);
+        }
+        else
+        {
+            state.SelectTab(PlanBook.FirstTabId);
+        }
+
+        var row = Assert.Single(chain.Targets);
+        Assert.NotSame(old, row);
+        Assert.Equal("12", row.Amount);
+        var book = state.Book;
+
+        old.Amount = "99";
+        old.CommitCommand.Execute(null);
+        old.RemoveCommand.Execute(null);
+
+        Assert.Same(book, state.Book);
+    }
+
+    // 探す欄，選んでいる製品，開いている一覧は，前のタブから持ち越さない．
+    [Fact]
+    public void Tab_Change_ClearsTheSearchAndThePick()
+    {
+        var (state, chain, second) = TwoTabs(12, 24);
+        chain.SearchText = "部品";
+        chain.PickCommand.Execute(chain.Matches[0]);
+        chain.IsPickerOpen = true;
+        Assert.True(chain.AddCommand.CanExecute(null));
+
+        state.SelectTab(second);
+
+        Assert.Equal("", chain.SearchText);
+        Assert.Null(chain.Picked);
+        Assert.False(chain.IsPickerOpen);
+        Assert.Empty(chain.Matches);
+        Assert.False(chain.AddCommand.CanExecute(null));
+    }
+
+    // 2 つのタブの入力が同じでも，切り替えたら解き直して，行を作り直す．
+    [Fact]
+    public void Tab_Change_SameInput_IsSolvedAgain()
+    {
+        var (state, chain, second) = TwoTabs(24, 24);
+        var result = chain.Results.Result;
+        var steps = chain.Results.Steps;
+
+        state.SelectTab(second);
+
+        Assert.NotSame(result, chain.Results.Result);
+        Assert.False(steps == chain.Results.Steps);
+    }
+
+    // 見えていない間に切り替えたら，出すときに，いまのタブの結果にする．間にほかの編集が挟まっても同じ．
+    [Theory]
+    [InlineData(24, false)]
+    [InlineData(12, false)]
+    [InlineData(12, true)]
+    public void Tab_Change_WhileHidden_ShowsTheNewTabLater(int secondAmount, bool editsAfter)
+    {
+        var (state, chain, second) = TwoTabs(12, secondAmount);
+        var result = chain.Results.Result;
+        chain.Results.IsActive = false;
+
+        state.SelectTab(second);
+        if (editsAfter)
+        {
+            state.Apply(Plans.Machine(state.Plan, "SampleCaster", "SampleCastPlate").Plan);
+        }
+
+        Assert.Same(result, chain.Results.Result);   // 見えていない間は解かない
+        chain.Results.IsActive = true;
+
+        Assert.NotSame(result, chain.Results.Result);
+        Assert.Equal(secondAmount == 12 ? "1 台 → 1 台" : "2 台 → 2 台", Assert.Single(chain.Results.Steps).Machines);
+    }
+
     // ----- 言語・データ -----
 
     [Fact]
@@ -771,6 +863,17 @@ public sealed class ChainTests
         var state = NewState();
         state.History.Reset(PlanEdits.SetChain(Plan.Empty, Input(targets ?? [], choices)));
         return (state, new ChainViewModel(state));
+    }
+
+    // 2 つのタブに見本の板の目標を置き，1 つ目を選んだ状態で，ページの裏側を作る．
+    private static (PlannerState State, ChainViewModel Chain, string Second) TwoTabs(int firstAmount, int secondAmount)
+    {
+        var state = NewState();
+        state.Apply(PlanEdits.SetChain(state.Plan, Input([("Sample_Plate", firstAmount)])));
+        var second = state.AddTab("食料");
+        state.Apply(PlanEdits.SetChain(state.Plan, Input([("Sample_Plate", secondAmount)])));
+        state.SelectTab(PlanBook.FirstTabId);
+        return (state, new ChainViewModel(state), second);
     }
 
     internal static ChainInput Input((string ProductId, Rational PerMonth)[] targets,

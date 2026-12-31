@@ -216,8 +216,8 @@ internal sealed class ChainViewModel : ObservableObject
 
     private void OnRefreshed(RefreshReason reason)
     {
-        // データ・言語・「解放済みだけ」が変わったら，選べる製品を作り直す
-        if ((reason & (RefreshReason.Dataset | RefreshReason.Language | RefreshReason.Filter)) != 0)
+        // データ・言語・「解放済みだけ」が変わったら，選べる製品を作り直す．タブが替わったときも，選びかけを持ち越さない
+        if ((reason & (RefreshReason.Dataset | RefreshReason.Language | RefreshReason.Filter | RefreshReason.Tab)) != 0)
         {
             _products = null;
             _picked = null;
@@ -225,6 +225,12 @@ internal sealed class ChainViewModel : ObservableObject
             Set(ref _isPickerOpen, false, nameof(IsPickerOpen));
             Raise(nameof(Picked));
             ShowMatches();
+        }
+
+        // 別のタブに同じ製品の目標があっても，行（打ちかけの欄を持つ）は使い回さない
+        if (reason.HasFlag(RefreshReason.Tab))
+        {
+            _rows.Clear();
         }
 
         SyncTargets();
