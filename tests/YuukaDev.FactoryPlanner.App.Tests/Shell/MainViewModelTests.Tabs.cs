@@ -243,6 +243,60 @@ public sealed partial class MainViewModelTests
         Assert.Equal(ViewB, viewModel.Editor.GetView());
     }
 
+    // タブを足して元に戻した直後に，名前を打っている途中で新規にすると，打ちかけは新しい計画に持ち越さない．
+    [Fact]
+    public void New_WhileRenaming_DropsTheEdit()
+    {
+        var viewModel = Launch();
+        viewModel.PlanTabs.AddCommand.Execute(null);
+        viewModel.UndoCommand.Execute(null);
+        var item = Assert.Single(viewModel.PlanTabs.Tabs);
+        item.BeginRenameCommand.Execute(null);
+        item.EditText = "打ちかけ";
+
+        viewModel.NewCommand.Execute(null);
+        item.CommitRenameCommand.Execute(null);
+
+        Assert.False(Assert.Single(viewModel.PlanTabs.Tabs).IsEditing);
+        Assert.Equal("", Assert.Single(viewModel.State.Book.Tabs).Name);
+        Assert.False(viewModel.State.History.CanUndo);
+    }
+
+    // 名前を打っている途中でファイルを開いても，開いたファイルのタブ（同じ ID の t1）の名前は変わらない．
+    [Fact]
+    public void Open_WhileRenaming_DropsTheEdit()
+    {
+        var path = TwoTabFile("a.fplan", ViewA, ViewB);
+        var viewModel = Launch();
+        var item = viewModel.PlanTabs.Tabs[0];
+        item.BeginRenameCommand.Execute(null);
+        item.EditText = "打ちかけ";
+
+        Assert.True(viewModel.OpenFile(path));
+        item.CommitRenameCommand.Execute(null);
+
+        Assert.False(viewModel.PlanTabs.Tabs[0].IsEditing);
+        Assert.Equal("鉄", viewModel.State.Book.Tabs[0].Name);
+        Assert.False(viewModel.State.History.IsDirty);
+    }
+
+    // 開けなかったときは，打ちかけをそのまま続けられる．
+    [Fact]
+    public void Open_Fails_WhileRenaming_KeepsTheEdit()
+    {
+        var broken = _temp.File("broken.fplan");
+        File.WriteAllText(broken, "{ not json");
+        var viewModel = Launch();
+        var item = viewModel.PlanTabs.Tabs[0];
+        item.BeginRenameCommand.Execute(null);
+        item.EditText = "打ちかけ";
+
+        Assert.False(viewModel.OpenFile(broken));
+
+        Assert.True(item.IsEditing);
+        Assert.Equal("打ちかけ", item.EditText);
+    }
+
     // タブ 2 つ（「鉄」は箱 1 つ，「食料」は空）で，1 つ目を選んで保存したファイル
     private string TwoTabFile(string name, PlanView first, PlanView second)
     {

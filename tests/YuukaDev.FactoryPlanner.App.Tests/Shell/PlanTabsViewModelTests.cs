@@ -306,20 +306,21 @@ public sealed class PlanTabsViewModelTests
         Assert.Equal("計画 2", _state.Book.Tabs[1].Name);
     }
 
-    // 新規・開くのあとは，同じ ID でも別のファイルのタブなので，打ちかけを持ち越さない．
+    // 打ちかけをやめると，確定が呼ばれても名前は変わらない．打っていないときは，何もしない．
     [Fact]
-    public void Reset_StopsEditing()
+    public void CancelRename_DropsTheEdit()
     {
         var item = _tabs.Tabs[0];
+        _tabs.CancelRename();
         item.BeginRenameCommand.Execute(null);
         item.EditText = "鉄";
 
-        _state.Reset(PlanBook.Single(Plan.Empty));
+        _tabs.CancelRename();
         item.CommitRenameCommand.Execute(null);
 
-        Assert.False(_tabs.Tabs[0].IsEditing);
+        Assert.False(item.IsEditing);
         Assert.Equal("", _state.Book.Tabs[0].Name);
-        Assert.False(_state.History.IsDirty);
+        Assert.False(_state.History.CanUndo);
     }
 
     // ----- 切り替えの前の知らせ -----

@@ -88,13 +88,9 @@ internal sealed class PlanTabsViewModel : ObservableObject
 {
     private readonly PlannerState _state;
 
-    // 並びを最後に合わせたときのタブの並び．新規・開くを見分けるのに使う
-    private PlanBook _book;
-
     public PlanTabsViewModel(PlannerState state)
     {
         _state = state;
-        _book = state.Book;
         AddCommand = new RelayCommand(Add);
         NextCommand = new RelayCommand(() => Step(1));
         PreviousCommand = new RelayCommand(() => Step(-1));
@@ -141,6 +137,15 @@ internal sealed class PlanTabsViewModel : ObservableObject
         }
 
         return loc.Format("tab.defaultName", number);
+    }
+
+    /// <summary>打ち直している名前があれば，確定せずにやめる．新規・開くで計画を入れ替える前に呼ぶ．</summary>
+    public void CancelRename()
+    {
+        foreach (var item in Tabs)
+        {
+            item.IsEditing = false;
+        }
     }
 
     // ----- 項目の操作 -----
@@ -233,11 +238,6 @@ internal sealed class PlanTabsViewModel : ObservableObject
     private void Sync()
     {
         var book = _state.Book;
-
-        // 並びが入れ替わって履歴が空なのは，新規・開くのあとだけ．同じ ID でも別のファイルのタブなので，打ちかけを持ち越さない
-        var reset = !ReferenceEquals(book, _book) && !_state.History.CanUndo && !_state.History.CanRedo;
-        _book = book;
-
         var previous = Tabs.ToDictionary(item => item.Id);
         var items = new List<PlanTabItem>(book.Tabs.Count);
         for (var index = 0; index < book.Tabs.Count; index++)
@@ -247,11 +247,6 @@ internal sealed class PlanTabsViewModel : ObservableObject
             item.Label = DisplayName(book, index, _state.Loc);
             item.IsSelected = id == _state.ActiveTabId;
             item.CanClose = book.Tabs.Count > 1;
-            if (reset)
-            {
-                item.IsEditing = false;
-            }
-
             items.Add(item);
         }
 

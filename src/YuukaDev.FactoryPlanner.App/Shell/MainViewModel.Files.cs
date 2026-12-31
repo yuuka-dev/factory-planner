@@ -39,6 +39,8 @@ internal sealed partial class MainViewModel
             return false;
         }
 
+        // 同じ ID（t1 など）のタブは項目が残るので，打ちかけの名前が新しいファイルに書かれないように，入れ替える前にやめる
+        PlanTabs.CancelRename();
         State.Reset(document.Book, document.ActiveTab);
         FilePath = fullPath;
         _fileGameName = document.DatasetGameName;
@@ -72,6 +74,7 @@ internal sealed partial class MainViewModel
             return;
         }
 
+        PlanTabs.CancelRename();
         State.Reset(PlanBook.Empty);
         FilePath = null;
         _fileGameName = null;
