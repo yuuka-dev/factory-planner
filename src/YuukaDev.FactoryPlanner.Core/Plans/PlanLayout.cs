@@ -6,7 +6,7 @@ namespace YuukaDev.FactoryPlanner.Core.Plans;
 /// </summary>
 public static class PlanLayout
 {
-    /// <summary>位置の刻み（App の NodePlacement.Grid と同じ値）．</summary>
+    /// <summary>位置の刻み（App の NodePlacement.Grid は，この値を使う）．</summary>
     public const double Grid = 20;
 
     /// <summary>列の間（「計画に入れる」と同じ．箱の幅 280 で，列は 340 おき）．</summary>

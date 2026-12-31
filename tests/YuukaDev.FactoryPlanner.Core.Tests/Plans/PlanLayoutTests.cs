@@ -219,6 +219,9 @@ public class PlanLayoutTests
 
         var places = Arrange(plan);
 
+        // a は (0, 15)，b は (7, 0) として扱う．左上は (0, 0)
+        Assert.Equal((0, 0), places["a"]);
+        Assert.Equal((340, 0), places["b"]);
         AssertOnGrid(places);
         AssertGoodLayout(plan, []);
     }
