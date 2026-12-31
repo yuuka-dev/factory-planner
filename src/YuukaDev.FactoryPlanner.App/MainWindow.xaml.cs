@@ -9,7 +9,7 @@ using YuukaDev.FactoryPlanner.App.Views;
 
 namespace YuukaDev.FactoryPlanner.App;
 
-/// <summary>アプリの窓（上の帯，左の一覧，中央の編集面，右の収支，下の知らせ）．</summary>
+/// <summary>アプリの窓（上の帯，タブの帯，左の一覧，中央の編集面，右の収支，下の知らせ）．</summary>
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
@@ -21,6 +21,9 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         InitializeComponent();
+
+        // タブを切り替える前に，打ちかけを前のタブへ確定する（タブの名前の欄も，同じ道で確定する）
+        viewModel.PlanTabs.Switching += CommitTypedCount;
     }
 
     /// <summary>覚えた位置と大きさを当てる（出す前に呼ぶ）．画面の外なら，画面の中央の既定のまま．</summary>
@@ -79,6 +82,15 @@ public partial class MainWindow : Window
             TextBoxCommit.CommitPending(e.OriginalSource as TextBox);
         }
 
+        // Ctrl+Tab と Ctrl+Shift+Tab は，編集面（Nodify）が箱の中の移動に使って処理済みにするので，
+        // 箱や台数の欄にいると窓の割り当てまで届かない．先にここで受ける（どのキーで何をするかは，XAML の割り当てのまま）
+        if (e.Key == Key.Tab && InputBindings.OfType<KeyBinding>().FirstOrDefault(binding =>
+                binding.Key == Key.Tab && binding.Modifiers == e.KeyboardDevice.Modifiers) is { } tab)
+        {
+            tab.Command.Execute(null);
+            e.Handled = true;
+        }
+
         base.OnPreviewKeyDown(e);
     }
 
@@ -115,7 +127,7 @@ public partial class MainWindow : Window
         _viewModel.SaveSettings(CurrentPlacement());
     }
 
-    // 打ちかけの台数を確定する．別のアプリへ移ったあとはキーボードのフォーカスが無いので，
+    // 打ちかけの欄を確定する（台数に限らず，確定の命令のある欄）．別のアプリへ移ったあとはキーボードのフォーカスが無いので，
     // 窓の中のフォーカス（移る前のもの）で見る
     private void CommitTypedCount() =>
         TextBoxCommit.CommitPending(FocusManager.GetFocusedElement(this) as TextBox);

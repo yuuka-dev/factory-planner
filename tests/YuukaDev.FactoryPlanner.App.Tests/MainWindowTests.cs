@@ -1,8 +1,11 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Nodify;
 using YuukaDev.FactoryPlanner.App.Localization;
 using YuukaDev.FactoryPlanner.App.Services;
 using YuukaDev.FactoryPlanner.App.Shell;
@@ -482,6 +485,8 @@ public sealed class MainWindowTests
             Assert.Same(viewModel.SaveAsCommand, bindings[(Key.S, shift)]);
             Assert.Same(viewModel.OpenCommand, bindings[(Key.O, control)]);
             Assert.Same(viewModel.NewCommand, bindings[(Key.N, control)]);
+            Assert.Same(viewModel.PlanTabs.NextCommand, bindings[(Key.Tab, control)]);
+            Assert.Same(viewModel.PlanTabs.PreviousCommand, bindings[(Key.Tab, shift)]);
         });
     }
 
@@ -873,7 +878,348 @@ public sealed class MainWindowTests
         });
     }
 
+    // ----- タブ -----
+
+    // 台数を打ちかけたまま次のタブへ行くと，前のタブに確定する．新しいタブの計画は変わらず，欄は新しいタブの値になる．
+    [Fact]
+    public void Tabs_SwitchWithTypedCount_CommitsToThePreviousTab()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TwoTabsWithSmelter(fixture);
+            var box = CountBox(fixture);
+            Assert.True(box.Focus());
+            box.Text = "5";
+            var next = fixture.ViewModel.State.Book.Tabs[1].Plan;
+            var changes = 0;
+            fixture.ViewModel.State.History.Changed += (_, _) => changes++;
+
+            fixture.ViewModel.PlanTabs.NextCommand.Execute(null);
+            fixture.Flush();
+
+            Assert.Equal((5, 1), (CountOf(fixture, 0), CountOf(fixture, 1)));
+            Assert.Same(next, fixture.ViewModel.State.Plan);
+            Assert.Equal("1", CountBox(fixture).Text);
+
+            // 前の欄の打ちかけは，あとから新しいタブに書かれない（計画が変わるのは 1 回だけ）
+            Press(Place(window, "balance"));
+            fixture.Flush();
+            Assert.Same(next, fixture.ViewModel.State.Plan);
+            Assert.Equal(1, changes);
+            Assert.Empty(watch.Messages);
+        });
+    }
+
+    // Ctrl+Tab は右隣，Ctrl+Shift+Tab は左隣．台数の欄にいても効き，切り替えたあとも続けて効く．
+    [Fact]
+    public void Tabs_CtrlTab_FromTheCountBox()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TwoTabsWithSmelter(fixture);
+            fixture.ViewModel.PlanTabs.AddCommand.Execute(null);
+            fixture.ViewModel.State.SelectTab(fixture.ViewModel.State.Book.Tabs[0].Id);
+            fixture.Flush();
+            var box = CountBox(fixture);
+            Assert.True(box.Focus());
+            box.Text = "5";
+
+            PressKey(window, Key.Tab, Key.LeftCtrl);
+            fixture.Flush();
+            Assert.Equal(1, ActiveIndex(fixture));
+            Assert.Equal((5, 1), (CountOf(fixture, 0), CountOf(fixture, 1)));
+
+            PressKey(window, Key.Tab, Key.LeftCtrl);
+            fixture.Flush();
+            Assert.Equal(2, ActiveIndex(fixture));
+
+            PressKey(window, Key.Tab, Key.LeftCtrl, Key.LeftShift);
+            fixture.Flush();
+            Assert.Equal(1, ActiveIndex(fixture));
+            Assert.Equal((5, 1), (CountOf(fixture, 0), CountOf(fixture, 1)));
+        });
+    }
+
+    // 編集面（Nodify）にいても，Ctrl+Tab が効く．
+    [Fact]
+    public void Tabs_CtrlTab_FromTheCanvas()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TwoTabsWithSmelter(fixture);
+            Assert.True(fixture.Editor.Editor.Focus());
+
+            PressKey(window, Key.Tab, Key.LeftCtrl);
+            fixture.Flush();
+            Assert.Equal(1, ActiveIndex(fixture));
+
+            PressKey(window, Key.Tab, Key.LeftCtrl, Key.LeftShift);
+            fixture.Flush();
+            Assert.Equal(0, ActiveIndex(fixture));
+
+            // 箱にフォーカスがあるとき．切り替えて箱が消えたあとも，続けて効く
+            Assert.True(VisualTree.Descendants<ItemContainer>(fixture.Editor).Single().Focus());
+            PressKey(window, Key.Tab, Key.LeftCtrl);
+            fixture.Flush();
+            Assert.Equal(1, ActiveIndex(fixture));
+            PressKey(window, Key.Tab, Key.LeftCtrl);
+            fixture.Flush();
+            Assert.Equal(0, ActiveIndex(fixture));
+        });
+    }
+
+    // 元に戻すでタブが替わるときは，打ちかけを捨てる（どちらのタブにも書かない）．
+    [Fact]
+    public void Tabs_UndoThatSwitches_DropsTheTypedCount()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TwoTabsWithSmelter(fixture);
+            var state = fixture.ViewModel.State;
+            state.SelectTab(state.Book.Tabs[1].Id);
+            var machine = state.Plan.Nodes.OfType<MachineNode>().Single();
+            state.Apply(PlanEdits.SetCount(state.Plan, machine.Id, 3));
+            state.SelectTab(state.Book.Tabs[0].Id);
+            fixture.Flush();
+            var box = CountBox(fixture);
+            Assert.True(box.Focus());
+            box.Text = "7";
+
+            fixture.ViewModel.UndoCommand.Execute(null);
+            fixture.Flush();
+            Assert.Equal(1, ActiveIndex(fixture));
+            Press(Place(window, "balance"));
+            fixture.Flush();
+
+            Assert.Equal((1, 1), (CountOf(fixture, 0), CountOf(fixture, 1)));
+            Assert.Equal("1", CountBox(fixture).Text);
+        });
+    }
+
+    // タブを切り替えると，右の収支と，ラインのページの目標が，そのタブのものになる．
+    [Fact]
+    public void Tabs_Switch_UpdatesBalanceAndChain()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var state = fixture.ViewModel.State;
+            AddSmelter(fixture.ViewModel);
+            state.Apply(PlanEdits.SetChain(state.Plan, ChainTests.Input([("Sample_Plate", 12)])));
+            fixture.ViewModel.PlanTabs.AddCommand.Execute(null);
+            AddBox(fixture.ViewModel);
+            state.Apply(PlanEdits.SetChain(state.Plan, ChainTests.Input([("Sample_Part", 3)])));
+            window.ChainTab.IsChecked = true;
+            fixture.Flush();
+            var balance = VisualTree.Descendants<BalanceView>(window).Single();
+            var chain = VisualTree.Descendants<ChainView>(window).Single();
+            string[] Targets() =>
+            [
+                .. VisibleTexts(chain.TargetList),
+                .. VisualTree.Descendants<TextBox>(chain.TargetList).Select(amount => amount.Text),
+            ];
+            // 本物の入力と同じ道でキーを押すので，どこかにフォーカスを置く
+            Assert.True(window.ChainTab.Focus());
+            var secondBalance = VisibleTexts(balance);
+            Assert.Contains("見本の部品", Targets());
+            Assert.Contains("3", Targets());
+
+            PressKey(window, Key.Tab, Key.LeftCtrl);
+            fixture.Flush();
+
+            Assert.NotEqual(secondBalance, VisibleTexts(balance));
+            Assert.Contains("見本の板", Targets());
+            Assert.Contains("12", Targets());
+            Assert.DoesNotContain("見本の部品", Targets());
+
+            PressKey(window, Key.Tab, Key.LeftCtrl);
+            fixture.Flush();
+
+            Assert.Equal(secondBalance, VisibleTexts(balance));
+            Assert.Contains("見本の部品", Targets());
+            Assert.DoesNotContain("見本の板", Targets());
+            Assert.Empty(watch.Messages);
+        });
+    }
+
+    // 帯は，上の帯のすぐ下で，窓の幅いっぱい．タブの並びは裏側につながる．
+    [Fact]
+    public void Tabs_StripSitsBelowTheBar()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show(1000, 720);
+            var content = (FrameworkElement)window.Content;
+            var strip = window.TabStrip;
+
+            Assert.Same(fixture.ViewModel.PlanTabs, strip.DataContext);
+            Assert.Equal(content.ActualWidth, strip.ActualWidth, 1.0);
+            var top = strip.TransformToAncestor(content).Transform(new Point()).Y;
+            var editorTop = fixture.Editor.TransformToAncestor(content).Transform(new Point()).Y;
+            Assert.True(top > 0 && top + strip.ActualHeight <= editorTop);
+            // 低い帯（編集面の広さを減らさない）．ページの切り替えの高さとは比べない: そちらはフォントで決まり，
+            // フォントの無い機械（CI）では低くなる．
+            Assert.InRange(strip.ActualHeight, 1, 30);
+            Assert.Empty(watch.Messages);
+
+            TwoTabsWithSmelter(fixture);
+            WindowShot.Save(content, "main-tabs");
+        });
+    }
+
+    // タブを押して切り替えても，打ちかけの台数は前のタブに 1 回だけ確定する．
+    // 押す前の知らせ（窓が確定する）がある場合と，キーボードで押す（フォーカスが移るだけ）場合の両方．
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Tabs_ClickWithTypedCount_CommitsOnce(bool withMousePress)
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TwoTabsWithSmelter(fixture);
+            var box = CountBox(fixture);
+            Assert.True(box.Focus());
+            box.Text = "5";
+            var next = fixture.ViewModel.State.Book.Tabs[1].Plan;
+            var changes = 0;
+            fixture.ViewModel.State.History.Changed += (_, _) => changes++;
+            var tab = StripTabs(window)[1];
+
+            if (withMousePress)
+            {
+                Press(tab);
+            }
+
+            Assert.True(tab.Focus());
+            Click(tab);
+            fixture.Flush();
+
+            Assert.Equal(1, ActiveIndex(fixture));
+            Assert.Equal((5, 1), (CountOf(fixture, 0), CountOf(fixture, 1)));
+            Assert.Same(next, fixture.ViewModel.State.Plan);
+            Assert.Equal(1, changes);
+            Assert.Equal("1", CountBox(fixture).Text);
+        });
+    }
+
+    // タブの名前を打っている途中で Ctrl+Tab を押すと，名前を確定してから切り替わる．
+    [Fact]
+    public void Tabs_CtrlTabWhileRenaming_CommitsTheNameFirst()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TwoTabsWithSmelter(fixture);
+            fixture.ViewModel.PlanTabs.Tabs[0].BeginRenameCommand.Execute(null);
+            fixture.Flush();
+            var box = VisualTree.Descendants<TextBox>(window.TabStrip).First();
+            Assert.Same(box, Keyboard.FocusedElement);
+            box.Text = "鉄";
+
+            PressKey(window, Key.Tab, Key.LeftCtrl);
+            fixture.Flush();
+
+            Assert.Equal("鉄", fixture.ViewModel.State.Book.Tabs[0].Name);
+            Assert.Equal("計画 2", fixture.ViewModel.State.Book.Tabs[1].Name);
+            Assert.Equal(1, ActiveIndex(fixture));
+            Assert.False(box.IsVisible);
+
+            PressKey(window, Key.Tab, Key.LeftCtrl);
+            fixture.Flush();
+            Assert.Equal(0, ActiveIndex(fixture));
+        });
+    }
+
+    // × で消したあとも，Ctrl+Tab が効く（消えたボタンにフォーカスが残らない）．
+    [Fact]
+    public void Tabs_CtrlTab_AfterClosingWithTheButton()
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            TwoTabsWithSmelter(fixture);
+            fixture.ViewModel.PlanTabs.AddCommand.Execute(null);
+            fixture.Flush();
+            var close = VisualTree.Descendants<Button>(StripTabs(window)[2]).Single();
+            Assert.True(close.Focus());
+
+            Click(close);
+            fixture.Flush();
+            Assert.Equal(2, fixture.ViewModel.State.Book.Tabs.Count);
+            Assert.Equal(1, ActiveIndex(fixture));
+
+            PressKey(window, Key.Tab, Key.LeftCtrl);
+            fixture.Flush();
+            Assert.Equal(0, ActiveIndex(fixture));
+        });
+    }
+
     // ----- 補助 -----
+
+    private static List<RadioButton> StripTabs(MainWindow window) =>
+        [.. VisualTree.Descendants<RadioButton>(window.TabStrip)];
+
+    private static void Click(ButtonBase button) =>
+        typeof(ButtonBase).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(button, null);
+
+    // 窓のキーを，本物の入力と同じ道（InputManager）で押す．押している修飾キーは，このスレッドの表だけを書き換える
+    private static void PressKey(MainWindow window, Key key, params Key[] held)
+    {
+        ThreadKeys.Hold(held);
+        try
+        {
+            InputManager.Current.ProcessInput(
+                new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, key)
+                {
+                    RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                });
+        }
+        finally
+        {
+            ThreadKeys.ReleaseAll();
+        }
+    }
+
+    private static void AddSmelter(MainViewModel viewModel) =>
+        viewModel.State.Apply(Plans.Machine(viewModel.State.Plan, "SampleSmelter", "SampleSmeltOre", x: 100, y: 100).Plan);
+
+    // タブ 2 つ．どちらも炉 1 台（箱の ID は同じになる）で，左のタブを選ぶ
+    private static void TwoTabsWithSmelter(Fixture fixture)
+    {
+        var viewModel = fixture.ViewModel;
+        AddSmelter(viewModel);
+        viewModel.PlanTabs.AddCommand.Execute(null);
+        AddSmelter(viewModel);
+        viewModel.PlanTabs.PreviousCommand.Execute(null);
+        fixture.Flush();
+        var tabs = viewModel.State.Book.Tabs;
+        Assert.Equal(tabs[0].Plan.Nodes.Single().Id, tabs[1].Plan.Nodes.Single().Id);
+    }
+
+    private static TextBox CountBox(Fixture fixture) => VisualTree.Descendants<TextBox>(fixture.Editor).Single();
+
+    private static int CountOf(Fixture fixture, int tab) =>
+        fixture.ViewModel.State.Book.Tabs[tab].Plan.Nodes.OfType<MachineNode>().Single().Count;
+
+    private static int ActiveIndex(Fixture fixture) =>
+        fixture.ViewModel.State.Book.IndexOf(fixture.ViewModel.State.ActiveTabId);
 
     // 「設定」→「テーマ」で選ぶと，窓と中の画面の色がその場で替わる（画面は作り直さない）．選んだテーマは，設定に覚える．
     [Theory]

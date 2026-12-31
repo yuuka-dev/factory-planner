@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.IO;
 using YuukaDev.FactoryPlanner.Core.Plans;
 
@@ -38,11 +39,21 @@ internal sealed partial class MainViewModel
             return false;
         }
 
-        State.History.Reset(document.Plan);
+        // 同じ ID（t1 など）のタブは項目が残るので，打ちかけの名前が新しいファイルに書かれないように，入れ替える前にやめる
+        PlanTabs.CancelRename();
+        State.Reset(document.Book, document.ActiveTab);
         FilePath = fullPath;
         _fileGameName = document.DatasetGameName;
         ClearSelection();
-        Editor.SetView(document.View);
+
+        // 前のファイルと同じ ID（t1，t2，…）のタブがあるので，覚えは入れ替える
+        _views.Clear();
+        foreach (var (tab, view) in State.Book.Tabs.Zip(document.Views))
+        {
+            _views[tab.Id] = view;
+        }
+
+        ShowView();
         Notice = "";
         RememberRecentFile(fullPath);
 
@@ -63,11 +74,13 @@ internal sealed partial class MainViewModel
             return;
         }
 
-        State.History.Reset(Plan.Empty);
+        PlanTabs.CancelRename();
+        State.Reset(PlanBook.Empty);
         FilePath = null;
         _fileGameName = null;
         ClearSelection();
-        Editor.SetView(PlanView.Default);
+        _views.Clear();
+        ShowView();
         Notice = "";
     }
 
@@ -128,7 +141,7 @@ internal sealed partial class MainViewModel
         try
         {
             fullPath = Path.GetFullPath(path);
-            PlanFile.Save(fullPath, new PlanDocument(State.Plan, gameName, Editor.GetView()));
+            PlanFile.Save(fullPath, CurrentDocument(gameName));
         }
         catch (Exception e) when (IsFileFailure(e))
         {
@@ -143,6 +156,17 @@ internal sealed partial class MainViewModel
         Notice = State.Loc.Format("notice.saved", Path.GetFileName(fullPath));
         RememberRecentFile(fullPath);
         return true;
+    }
+
+    // タブの全部と，選んでいるタブ．見え方は，選んでいるタブは編集面のいまのもので，ほかは覚えたもの（無ければ既定）．
+    // 保存に失敗しても変わらないように，覚えには書かない（出しているタブの分は，そのタブを出るときに覚える）
+    private PlanDocument CurrentDocument(string? gameName)
+    {
+        var shown = Editor.GetView();
+        var views = State.Book.Tabs
+            .Select(tab => tab.Id == _shownTabId ? shown : _views.GetValueOrDefault(tab.Id, PlanView.Default))
+            .ToImmutableList();
+        return new PlanDocument(State.Book, gameName, views, State.Book.IndexOf(State.ActiveTabId));
     }
 
     // 別の計画にも同じ ID の箱（同じレシピ）があると，前の選択が残るので，空にする

@@ -59,6 +59,11 @@ internal static class Texts
         ["left.hint.buildings"] = ("押すと，その建物のレシピを出す．", "Click to list its recipes."),
         ["left.focus.clear"] = ("絞り込みをやめる", "Clear filter"),
 
+        ["tab.defaultName"] = ("計画 {0}", "Plan {0}"),
+        ["tab.add"] = ("計画を足す", "Add a plan"),
+        ["tab.rename"] = ("名前を変える", "Rename"),
+        ["tab.close"] = ("消す", "Delete"),
+
         ["editor.empty"] = ("左の一覧から選ぶと，ここに箱が足されます．", "Pick a recipe on the left to add a box here."),
 
         ["node.missing"] = ("このデータに無い", "Not in this data"),

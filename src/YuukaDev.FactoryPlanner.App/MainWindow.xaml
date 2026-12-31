@@ -1,4 +1,4 @@
-<!-- 窓の枠: 上の帯，左の一覧，中央のページ（計画の編集面・ライン・集落．データが無ければ，計画には案内を重ねる），右の収支，下の知らせ．DataContext は MainViewModel． -->
+<!-- 窓の枠: 上の帯，タブの帯，左の一覧，中央のページ（計画の編集面・ライン・集落．データが無ければ，計画には案内を重ねる），右の収支，下の知らせ．DataContext は MainViewModel． -->
 <Window x:Class="YuukaDev.FactoryPlanner.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -36,10 +36,13 @@
         <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding SaveAsCommand}" />
         <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenCommand}" />
         <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewCommand}" />
+        <KeyBinding Key="Tab" Modifiers="Control" Command="{Binding PlanTabs.NextCommand}" />
+        <KeyBinding Key="Tab" Modifiers="Control+Shift" Command="{Binding PlanTabs.PreviousCommand}" />
     </Window.InputBindings>
 
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="24" />
@@ -110,8 +113,11 @@
             </DockPanel>
         </Border>
 
+        <!-- 計画のタブ．下の本体は，選んでいるタブの計画のものを出す -->
+        <v:PlanTabStrip x:Name="TabStrip" Grid.Row="1" DataContext="{Binding PlanTabs}" />
+
         <!-- 本体 -->
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="252" />
                 <ColumnDefinition Width="*" />
@@ -163,7 +169,7 @@
         </Grid>
 
         <!-- 知らせ -->
-        <Border Grid.Row="2" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
             <TextBlock Text="{Binding Notice}" ToolTip="{Binding Notice}" Margin="10,0" FontSize="12" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}" />
         </Border>

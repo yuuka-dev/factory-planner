@@ -383,8 +383,8 @@ internal sealed class SettlementViewModel : ObservableObject
 
     private void OnRefreshed(RefreshReason reason)
     {
-        // データが変わったら，行と項目を作り直す
-        if (reason.HasFlag(RefreshReason.Dataset))
+        // データかタブが変わったら，行と項目を作り直す（計画に保存しない選択と知らせも，持ち越さない）
+        if ((reason & (RefreshReason.Dataset | RefreshReason.Tab)) != 0)
         {
             _farmId = null;
             _fertilizerId = null;
@@ -393,6 +393,12 @@ internal sealed class SettlementViewModel : ObservableObject
             _groups.Clear();
             _foodRows.Clear();
             _needRows.Clear();
+        }
+
+        // 別のタブの人口が同じでも，打ちかけが残らないように，欄を書き直させる
+        if (reason.HasFlag(RefreshReason.Tab))
+        {
+            _shownPopulation = null;
         }
 
         // 元に戻す・新規・集落の入力の変更などで，選択か入力が変わったら，前の「替える」の知らせは合わなくなる
@@ -562,10 +568,19 @@ internal sealed class SettlementViewModel : ObservableObject
         return row;
     }
 
-    private void CheckFood(SettlementCheckRow row, bool on) => Apply(Input with
+    private void CheckFood(SettlementCheckRow row, bool on)
     {
-        FoodProductIds = on ? Input.FoodProductIds.Add(row.Id) : Input.FoodProductIds.Remove(row.Id),
-    });
+        // 一覧から消えた行（前のタブのものなど）から呼ばれても，何もしない
+        if (!FoodGroups.Any(group => group.Rows.Contains(row)))
+        {
+            return;
+        }
+
+        Apply(Input with
+        {
+            FoodProductIds = on ? Input.FoodProductIds.Add(row.Id) : Input.FoodProductIds.Remove(row.Id),
+        });
+    }
 
     private void SyncNeeds(SettlementData data)
     {
@@ -634,6 +649,12 @@ internal sealed class SettlementViewModel : ObservableObject
 
     private void CheckNeed(SettlementCheckRow row, bool on)
     {
+        // 消えた行については，CheckFood と同じ
+        if (!NeedRows.Contains((SettlementNeedRow)row))
+        {
+            return;
+        }
+
         if (!on)
         {
             Apply(Input with { ModuleByNeed = Input.ModuleByNeed.Remove(row.Id) });
@@ -646,7 +667,7 @@ internal sealed class SettlementViewModel : ObservableObject
 
     private void SelectModule(SettlementNeedRow row, SettlementChoice choice)
     {
-        if (row.IsSelected && choice.Id is { } moduleId)
+        if (NeedRows.Contains(row) && row.IsSelected && choice.Id is { } moduleId)
         {
             Apply(Input with { ModuleByNeed = Input.ModuleByNeed.SetItem(row.Id, moduleId) });
         }

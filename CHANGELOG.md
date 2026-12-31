@@ -1,5 +1,21 @@
 # Changelog / 変更履歴
 
+## 1.3.0
+
+App only. The export mod is unchanged.
+
+- Plan tabs: one file can now hold several independent plans as tabs (under the top bar). Each tab has its own nodes and lines, Line and Settlement inputs, balance and view. Add with `+`, rename by double-clicking, delete with `×`, switch with a click or Ctrl+Tab.
+- Undo and redo keep one history per file. Deleting a tab can be undone, and undoing an edit made in another tab switches to that tab.
+- File format: a file with two or more tabs, or with a renamed tab, is saved as format version 3 and cannot be opened by 1.2.2 or earlier (it says the file is from a newer version; nothing is damaged). A file with a single unnamed tab is written exactly as before.
+
+---
+
+アプリだけの更新です．書き出し MOD は変わりません．
+
+- 計画のタブ: 1 つのファイルの中に，独立した計画をタブでいくつも持てるようになりました（上の帯のすぐ下）．タブごとに，箱と線・ラインと集落の入力・収支・見え方が別々です．`+` で足し，ダブルクリックで名前を変え，`×` で消し，押すか Ctrl+Tab で切り替えます．
+- 元に戻す・やり直しは，ファイルに 1 本です．消したタブも戻せます．別のタブの編集を元に戻すと，そのタブへ切り替わります．
+- 保存形式: タブが 2 つ以上ある計画と，タブに名前を付けた計画は，形式の版 3 で保存し，1.2.2 以前では開けません（「新しい版」と出ます．中身は壊れません）．タブが 1 つで名前を付けていなければ，これまでと同じ形で保存します．
+
 ## 1.2.2
 
 App only. The export mod is unchanged.

@@ -178,8 +178,8 @@ public sealed class SettlementTests
         var (state, settlement) = Create();
         Population(settlement, "4000");
 
-        state.History.Reset(PlanEdits.SetSettlement(Plan.Empty,
-            SettlementInput.Empty with { Population = 250, HousingId = "SampleHouse" }));
+        state.Reset(PlanBook.Single(PlanEdits.SetSettlement(Plan.Empty,
+            SettlementInput.Empty with { Population = 250, HousingId = "SampleHouse" })));
 
         Assert.Equal("250", settlement.PopulationText);
         Assert.Equal("SampleHouse", settlement.SelectedHousing?.Id);
@@ -389,7 +389,7 @@ public sealed class SettlementTests
         Assert.Equal("Sample food", Unity(settlement)[0].Name);
         Assert.Equal("Food variety", Unity(settlement)[^1].Name);
 
-        state.History.Reset(Plan.Empty);
+        state.Reset(PlanBook.Single(Plan.Empty));
         Assert.False(settlement.HasUnity);
         Assert.Empty(settlement.UnityRows);
     }
@@ -560,10 +560,10 @@ public sealed class SettlementTests
         var (state, settlement) = Create(Supplied());
         if (hasUnusableChoice)
         {
-            state.History.Reset(PlanEdits.SetChain(state.Plan, ChainInput.Empty with
+            state.Reset(PlanBook.Single(PlanEdits.SetChain(state.Plan, ChainInput.Empty with
             {
                 Choices = ChainInput.Empty.Choices.Add("Sample_Grain", new ProcessKey("Gone_Farm", "Gone_Recipe")),
-            }));
+            })));
         }
 
         var before = state.Plan;
@@ -660,6 +660,89 @@ public sealed class SettlementTests
 
         Assert.Equal(MainPage.Plan, viewModel.Page);
         Assert.NotEmpty(viewModel.State.Plan.Nodes);
+    }
+
+    // ----- タブの切り替え -----
+
+    // 人口の打ちかけは持ち越さない（2 つのタブの人口が同じでも）．あとから確定しても，どちらのタブも変わらない．
+    [Theory]
+    [InlineData(4000)]
+    [InlineData(250)]
+    public void Tab_Change_DiscardsTheTypedPopulation(int secondPopulation)
+    {
+        var (state, settlement, second) = TwoTabs(Supplied() with { Population = secondPopulation });
+        settlement.PopulationText = "123";
+
+        state.SelectTab(second);
+
+        var shown = secondPopulation.ToString(CultureInfo.InvariantCulture);
+        Assert.Equal(shown, settlement.PopulationText);
+        var book = state.Book;
+        settlement.CommitPopulationCommand.Execute(null);
+        Assert.Same(book, state.Book);
+    }
+
+    // 「農場・肥料を替える」の選択と，「替えられなかった」の知らせは，前のタブから持ち越さない（入力が同じタブでも）．
+    [Fact]
+    public void Tab_Change_ClearsTheFarmSwitchAndTheNotice()
+    {
+        var input = Supplied() with
+        {
+            FoodProductIds = SettlementInput.Empty.FoodProductIds.Add("Sample_Grain").Add("Sample_Root"),
+        };
+        var (state, settlement, second) = TwoTabs(input, input);
+        state.UnlockedOnly = false;
+        var book = state.Book;
+
+        // 畑と，いまと同じ肥料を選ぶ．根菜は替えられず，穀物はそのままなので，計画は変わらない
+        settlement.SelectedFarm = settlement.FarmChoices[1];
+        settlement.SelectedFertilizer = settlement.FertilizerChoices[3];
+        settlement.ReplaceFarmCommand.Execute(null);
+        Assert.Same(book, state.Book);
+        Assert.True(settlement.HasReplaceNotice);
+
+        state.SelectTab(second);
+
+        Assert.Equal("そのまま", settlement.SelectedFarm?.Label);
+        Assert.Equal("そのまま", settlement.SelectedFertilizer?.Label);
+        Assert.False(settlement.ReplaceFarmCommand.CanExecute(null));
+        Assert.False(settlement.HasReplaceNotice);
+    }
+
+    // 行は作り直し，前の行のチェックと施設の選択があとから呼ばれても，どちらのタブも変わらない
+    // （切り替えても，選んでいるタブを消しても）．
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tab_Change_StaleRowsDoNothing(bool remove)
+    {
+        using var temp = new TempFolder();
+        var (state, settlement, second) = TwoTabs(Supplied());
+        state.SetDataset(LoadChanged(temp, AddLockedWaterPost));
+        state.SelectTab(second);
+        var food = Foods(settlement).First();
+        var need = settlement.NeedRows.Single(row => row.Id == "SampleNeedWater");
+        var lockedPost = need.Choices[0];
+
+        if (remove)
+        {
+            state.RemoveTab(second);
+        }
+        else
+        {
+            state.SelectTab(PlanBook.FirstTabId);
+        }
+
+        Assert.NotSame(food, Foods(settlement).First());
+        Assert.NotSame(need, settlement.NeedRows.Single(row => row.Id == "SampleNeedWater"));
+        var book = state.Book;
+
+        food.IsSelected = !food.IsSelected;
+        Assert.Same(book, state.Book);
+        need.SelectedModule = lockedPost;
+        Assert.Same(book, state.Book);
+        need.IsSelected = false;
+        Assert.Same(book, state.Book);
     }
 
     // ----- 選ぶ欄のある行 -----
@@ -776,10 +859,23 @@ public sealed class SettlementTests
         state.SetDataset(SampleData.Load());
         if (input is not null)
         {
-            state.History.Reset(PlanEdits.SetSettlement(Plan.Empty, input));
+            state.Reset(PlanBook.Single(PlanEdits.SetSettlement(Plan.Empty, input)));
         }
 
         return (state, new SettlementViewModel(state));
+    }
+
+    // 1 つ目のタブに Supplied()（first を渡せば，それ）を，2 つ目に second の入力を置き，1 つ目を選んだ状態で作る．
+    private static (PlannerState State, SettlementViewModel Settlement, string Second) TwoTabs(SettlementInput second,
+        SettlementInput? first = null)
+    {
+        var state = new PlannerState(new Loc());
+        state.SetDataset(SampleData.Load());
+        state.Apply(PlanEdits.SetSettlement(state.Plan, first ?? Supplied()));
+        var tabId = state.AddTab("食料");
+        state.Apply(PlanEdits.SetSettlement(state.Plan, second));
+        state.SelectTab(PlanBook.FirstTabId);
+        return (state, new SettlementViewModel(state), tabId);
     }
 
     private static MainViewModel Launch(TempFolder temp)

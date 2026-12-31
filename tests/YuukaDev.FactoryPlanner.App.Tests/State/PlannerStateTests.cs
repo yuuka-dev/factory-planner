@@ -83,7 +83,7 @@ public sealed class PlannerStateTests
         AddSmelter(state, 1);
         var reasons = Watch(state);
 
-        state.History.Reset(Plan.Empty);
+        state.Reset(PlanBook.Single(Plan.Empty));
 
         Assert.Equal([RefreshReason.Plan], reasons);
         Assert.Empty(state.Result.Nodes);

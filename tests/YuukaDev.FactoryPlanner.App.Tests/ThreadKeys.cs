@@ -18,6 +18,18 @@ internal static class ThreadKeys
     /// <summary>このスレッドでは，何も押していないことにする．偽のキー・マウスの知らせを上げる前に呼ぶ．</summary>
     public static void ReleaseAll() => Write(new byte[256]);
 
+    /// <summary>このスレッドでは，指定したキーだけを押していることにする（割り当ての Ctrl などを当てるため）．使ったら <see cref="ReleaseAll"/> で戻す．</summary>
+    public static void Hold(params System.Windows.Input.Key[] keys)
+    {
+        var state = new byte[256];
+        foreach (var key in keys)
+        {
+            state[System.Windows.Input.KeyInterop.VirtualKeyFromKey(key)] = 0x80;
+        }
+
+        Write(state);
+    }
+
     /// <summary>
     /// このスレッドでは，Shift・Ctrl・Alt を押していることにする（作者がキーを押している状態のまね）．
     /// テストの補助が，知らせを上げる前に <see cref="ReleaseAll"/> を呼んでいることの見張りに使う．

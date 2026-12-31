@@ -31,7 +31,7 @@ internal sealed class EditorViewModel : ObservableObject
         DeleteSelectionCommand = new RelayCommand(DeleteSelection);
         Candidates = new CandidatesViewModel(state, this);
         PortClicked += Candidates.Open;
-        state.Refreshed += reason => Rebuild(startOver: reason.HasFlag(RefreshReason.Dataset));
+        state.Refreshed += OnRefreshed;
         Rebuild(startOver: true);
     }
 
@@ -310,7 +310,19 @@ internal sealed class EditorViewModel : ObservableObject
         _state.Apply(PlanEdits.UpdateManualNode(_state.Plan, manual.Id, edit.Title, edit.Inputs, edit.Outputs));
     }
 
-    // いまの計画と計算の結果に，表示を合わせる．startOver なら，何も引き継がない（データが変わったとき）．
+    private void OnRefreshed(RefreshReason reason)
+    {
+        // 引きかけの線を残すと，離した所（新しいタブの箱）へ，線が足されてしまう
+        if (reason.HasFlag(RefreshReason.Tab))
+        {
+            Pending.Cancel();
+        }
+
+        // 別のタブにも同じ ID の箱があるので，タブが替わったら，箱も選択も引き継がない
+        Rebuild(startOver: (reason & (RefreshReason.Dataset | RefreshReason.Tab)) != 0);
+    }
+
+    // いまの計画と計算の結果に，表示を合わせる．startOver なら，何も引き継がない（データかタブが変わったとき）．
     private void Rebuild(bool startOver)
     {
         var plan = _state.Plan;
