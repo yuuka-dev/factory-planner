@@ -36,7 +36,7 @@ internal sealed class PlannerState
     public PlannerState(Loc loc)
     {
         Loc = loc;
-        History = new PlanHistory(Plan.Empty);
+        History = new History<Plan>(Plan.Empty);
         Dataset = NoDataset;
         Recalculate();
         History.Changed += OnHistoryChanged;
@@ -62,8 +62,8 @@ internal sealed class PlannerState
     /// <summary>言語．</summary>
     public Loc Loc { get; }
 
-    /// <summary>元に戻す・やり直しの履歴．新規・開くでも作り直さない（<see cref="PlanHistory.Reset"/> する）．</summary>
-    public PlanHistory History { get; }
+    /// <summary>元に戻す・やり直しの履歴．新規・開くでも作り直さない（<see cref="History{T}.Reset"/> する）．</summary>
+    public History<Plan> History { get; }
 
     /// <summary>いまの計画（<c>History.Current</c>）．</summary>
     public Plan Plan => History.Current;

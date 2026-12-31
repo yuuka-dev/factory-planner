@@ -293,7 +293,7 @@ public class PlanEditsTests
     [Fact]
     public void SetSettlement_CanBeUndoneThroughHistory()
     {
-        var history = new PlanHistory(Plan.Empty);
+        var history = new History<Plan>(Plan.Empty);
 
         history.Apply(PlanEdits.SetSettlement(history.Current, Town(100)));
         Assert.True(history.IsDirty);
@@ -347,7 +347,7 @@ public class PlanEditsTests
         Assert.Same(plan, PlanEdits.SetChain(plan, Line(5)));
         Assert.Same(Plan.Empty, PlanEdits.SetChain(Plan.Empty, ChainInput.Empty));
 
-        var history = new PlanHistory(Plan.Empty);
+        var history = new History<Plan>(Plan.Empty);
         history.Apply(PlanEdits.SetChain(history.Current, Line(5)));
         Assert.True(history.IsDirty);
         Assert.True(history.Undo());
