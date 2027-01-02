@@ -182,6 +182,31 @@ public sealed class SettlementViewTests
         });
     }
 
+    // 今の人口が既定で出ている欄は，ページを開いても，欄を出入りしても，Enter を押しても，計画を変えない．
+    [Fact]
+    public void Population_Default_FocusingTheBox_DoesNotChangeThePlan()
+    {
+        using var temp = new TempFolder();
+        OnScreen(SettlementInput.Empty, (view, state, watch, host) =>
+        {
+            var plan = state.Plan;
+            Assert.Equal("1234", view.PopulationBox.Text);
+
+            Assert.True(view.PopulationBox.Focus());
+            host.Flush();
+            Assert.True(view.HousingList.Focus());
+            host.Flush();
+            Type(view.PopulationBox, "1234", Key.Enter);
+            host.Flush();
+
+            Assert.Same(plan, state.Plan);
+            Assert.False(state.History.CanUndo);
+            Assert.Equal("1234", view.PopulationBox.Text);
+            Assert.Empty(watch.Messages);
+        }, state => state.SetDataset(SettlementTests.LoadChanged(temp,
+            root => root["settlement"]!["currentPopulation"] = 1234)));
+    }
+
     // 閉じた選ぶ欄の上で車輪を回しても，選択（計画）は変えず，ページを送る．
     [Fact]
     public void Wheel_OnClosedCombo_DoesNotChangeThePlan()

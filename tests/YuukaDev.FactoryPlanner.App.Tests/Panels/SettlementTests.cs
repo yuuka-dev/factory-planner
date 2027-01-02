@@ -798,6 +798,186 @@ public sealed class SettlementTests
         Assert.False(settlement.CanChooseMedicine);
     }
 
+    // ----- 今の人口（書き出したときの人口）を既定にする -----
+
+    // 空の計画では，今の人口が欄と結果に出る．出しただけでは，計画も履歴も変わらない．
+    [Fact]
+    public void CurrentPopulation_IsShownAndUsed_WithoutChangingThePlan()
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, 1234);
+
+        Assert.Equal("1234", settlement.PopulationText);
+        Assert.Equal([("出てくる物", "見本のごみ（目安）", "24.7")], Results(settlement));
+
+        // ラインも，使う入力で組む
+        Assert.Contains(("見本のごみ", "24.7"), settlement.Chain.Surplus.Select(row => (row.Name, row.Amount)));
+        Assert.True(state.Plan.Settlement.IsEmpty);
+        Assert.False(state.History.CanUndo);
+        Assert.False(state.History.IsDirty);
+    }
+
+    // 使う入力のまま，人口のほかを変えると，既定の人口も一緒に計画に入る．元に戻すと，計画は空で，表示は今の人口のまま．
+    [Theory]
+    [InlineData("housing")]
+    [InlineData("food")]
+    [InlineData("need")]
+    [InlineData("hospital")]
+    public void CurrentPopulation_IsPinnedWithTheFirstChange(string change)
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, 1234);
+
+        var expected = SettlementInput.Empty with { Population = 1234 };
+        switch (change)
+        {
+            case "housing":
+                settlement.SelectedHousing = settlement.HousingChoices.Single(choice => choice.Id == "SampleHouse");
+                expected = expected with { HousingId = "SampleHouse" };
+                break;
+            case "food":
+                Foods(settlement).Single(row => row.Id == "Sample_Bean").IsSelected = true;
+                expected = expected with { FoodProductIds = expected.FoodProductIds.Add("Sample_Bean") };
+                break;
+            case "need":
+                settlement.NeedRows.Single(row => row.Id == "SampleNeedWater").IsSelected = true;
+                expected = expected with { ModuleByNeed = expected.ModuleByNeed.Add("SampleNeedWater", "SampleWaterPost") };
+                break;
+            default:
+                settlement.SelectedHospital = settlement.HospitalChoices.Single(choice => choice.Id == "SampleClinic");
+                expected = expected with { HospitalId = "SampleClinic" };
+                break;
+        }
+
+        Assert.Equal(expected, state.Plan.Settlement);
+        Assert.Equal("1234", settlement.PopulationText);
+
+        state.History.Undo();
+
+        Assert.True(state.Plan.Settlement.IsEmpty);
+        Assert.False(state.History.CanUndo);
+        Assert.Equal("1234", settlement.PopulationText);
+        Assert.Equal([("出てくる物", "見本のごみ（目安）", "24.7")], Results(settlement));
+    }
+
+    // 人口を打ち替えると，その値が計画に入る．元に戻すと，また今の人口が出る．
+    [Fact]
+    public void CurrentPopulation_Typed_IsApplied_AndUndoShowsTheCurrentAgain()
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, 1234);
+
+        Population(settlement, "500");
+
+        Assert.Equal(SettlementInput.Empty with { Population = 500 }, state.Plan.Settlement);
+        Assert.Equal("500", settlement.PopulationText);
+
+        state.History.Undo();
+
+        Assert.True(state.Plan.Settlement.IsEmpty);
+        Assert.Equal("1234", settlement.PopulationText);
+    }
+
+    // 既定のままの値を確定しても（欄を出入りしただけでも起きる），取り消しても，0 にしても，計画は変えない．
+    [Theory]
+    [InlineData("1234")]
+    [InlineData(" １２３４ ")]
+    [InlineData("0")]
+    [InlineData("abc")]
+    public void CurrentPopulation_NoRealChange_LeavesThePlan(string typed)
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, 1234);
+        var plan = state.Plan;
+
+        Population(settlement, typed);
+
+        Assert.Same(plan, state.Plan);
+        Assert.False(state.History.CanUndo);
+        Assert.Equal("1234", settlement.PopulationText);
+
+        settlement.PopulationText = "55";
+        settlement.RevertPopulationCommand.Execute(null);
+
+        Assert.Equal("1234", settlement.PopulationText);
+        Assert.Same(plan, state.Plan);
+    }
+
+    // 空でない計画は，人口 0 でも，計画の値を出す．入力が空に戻ると，また今の人口が出る．
+    [Fact]
+    public void CurrentPopulation_NonEmptyPlan_KeepsItsOwnValue()
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, 1234);
+        state.Apply(PlanEdits.SetSettlement(state.Plan, SettlementInput.Empty with { HousingId = "SampleHouse" }));
+
+        Assert.Equal("0", settlement.PopulationText);
+        Assert.Empty(settlement.Results);
+
+        settlement.SelectedHousing = settlement.HousingChoices[0];
+
+        Assert.True(state.Plan.Settlement.IsEmpty);
+        Assert.Equal("1234", settlement.PopulationText);
+    }
+
+    // 今の人口が無いか 0 のデータでは，いままでと同じ（人口 0 で，結果は無い）．
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0L)]
+    public void CurrentPopulation_Missing_ShowsZero(long? current)
+    {
+        using var temp = new TempFolder();
+        var (_, settlement) = CreateWithCurrent(temp, current);
+
+        Assert.Equal("0", settlement.PopulationText);
+        Assert.Empty(settlement.Results);
+        Assert.True(settlement.Chain.IsEmpty);
+    }
+
+    // タブを切り替えると，そのタブの使う入力の人口になる（打ちかけは持ち越さない）．
+    [Theory]
+    [InlineData(80L, "80")]
+    [InlineData(null, "1234")]
+    public void CurrentPopulation_TabChange_ShowsThatTabsValue(long? secondPopulation, string shown)
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, 1234);
+        var second = state.AddTab("食料");
+        if (secondPopulation is { } population)
+        {
+            state.Apply(PlanEdits.SetSettlement(state.Plan, SettlementInput.Empty with { Population = population }));
+        }
+
+        state.SelectTab(PlanBook.FirstTabId);
+        Assert.Equal("1234", settlement.PopulationText);
+        settlement.PopulationText = "12";
+
+        state.SelectTab(second);
+        Assert.Equal(shown, settlement.PopulationText);
+
+        settlement.PopulationText = "34";
+        state.SelectTab(PlanBook.FirstTabId);
+        Assert.Equal("1234", settlement.PopulationText);
+        Assert.True(state.Plan.Settlement.IsEmpty);
+    }
+
+    // データを入れ替えると，欄と結果は，そのデータの今の人口になる．
+    [Fact]
+    public void CurrentPopulation_DatasetChange_ShowsTheNewValue()
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, 1234);
+
+        state.SetDataset(LoadChanged(temp, root => root["settlement"]!["currentPopulation"] = 5000));
+        Assert.Equal("5000", settlement.PopulationText);
+        Assert.Equal([("出てくる物", "見本のごみ（目安）", "100")], Results(settlement));
+
+        state.SetDataset(SampleData.Load());
+        Assert.Equal("0", settlement.PopulationText);
+        Assert.Empty(settlement.Results);
+        Assert.True(state.Plan.Settlement.IsEmpty);
+    }
+
     // ----- 中央のページ（MainViewModel） -----
 
     // 切り替えは計画に残さない．案内は「計画」のページのときだけで，集落の入力がある計画は空としない．
@@ -862,6 +1042,14 @@ public sealed class SettlementTests
             state.Reset(PlanBook.Single(PlanEdits.SetSettlement(Plan.Empty, input)));
         }
 
+        return (state, new SettlementViewModel(state));
+    }
+
+    // 今の人口を入れた見本のデータ（null なら入れない）で，空の計画の，集落のページの裏側を作る．
+    private static (PlannerState State, SettlementViewModel Settlement) CreateWithCurrent(TempFolder temp, long? current)
+    {
+        var state = new PlannerState(new Loc());
+        state.SetDataset(LoadChanged(temp, root => root["settlement"]!["currentPopulation"] = current));
         return (state, new SettlementViewModel(state));
     }
 
