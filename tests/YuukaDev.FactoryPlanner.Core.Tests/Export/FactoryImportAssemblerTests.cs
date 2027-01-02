@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace YuukaDev.FactoryPlanner.Core.Tests;
 
 public class FactoryImportAssemblerTests
@@ -527,6 +529,165 @@ public class FactoryImportAssemblerTests
         Connect(furnace, press);
 
         Assert.Equal([SmeltToShape], LinksOf(Assemble()));
+    }
+
+    // ---- 出発の口をまとめてたどっても，結果が変わらないこと ----
+
+    // 同じ箱の機械でも，口を通れる製品が違えば，行き先ごとの製品は混ざらない
+    [Fact]
+    public void Links_SameBoxDifferentAllowedProducts()
+    {
+        Recipe("Sample_Smelt", "Sample_Ore", "Sample_Plate,Sample_Slag");
+        Recipe("Sample_Shape", "Sample_Plate,Sample_Slag", "Sample_Rod");
+        Recipe("Sample_Roll", "Sample_Plate,Sample_Slag", "Sample_Sheet");
+        Recipe("Sample_Pack", "Sample_Plate,Sample_Slag", "Sample_Box");
+        Connect(Furnace(1), Press(11)).AllowedProductIds = ["Sample_Plate"];
+        Connect(Furnace(2), Machine(12, "Sample_Roller", "Sample_Roll")).AllowedProductIds = ["Sample_Slag"];
+        Connect(Furnace(3), Machine(13, "Sample_Packer", "Sample_Pack")).AllowedProductIds = [];
+
+        // 順と重なりが違っても，同じ製品の集まり
+        Connect(Furnace(4), Press(14)).AllowedProductIds = ["Sample_Plate", "Sample_Plate"];
+
+        Assert.Equal(["Sample_Smelt>Sample_Shape:Sample_Plate", "Sample_Smelt>Sample_Roll:Sample_Slag"],
+            LinksOf(Assemble()));
+    }
+
+    // 通れる製品が分からない口と，絞られた口は，別に扱う
+    [Fact]
+    public void Links_SameBoxAllowedAndUnknown()
+    {
+        Recipe("Sample_Smelt", "Sample_Ore", "Sample_Plate,Sample_Slag");
+        Recipe("Sample_Shape", "Sample_Plate,Sample_Slag", "Sample_Rod");
+        Recipe("Sample_Roll", "Sample_Plate,Sample_Slag", "Sample_Sheet");
+        Connect(Furnace(1), Press(11)).AllowedProductIds = ["Sample_Slag"];
+        Connect(Furnace(2), Machine(12, "Sample_Roller", "Sample_Roll"));
+
+        Assert.Equal(
+            [
+                "Sample_Smelt>Sample_Shape:Sample_Slag",
+                "Sample_Smelt>Sample_Roll:Sample_Plate",
+                "Sample_Smelt>Sample_Roll:Sample_Slag",
+            ],
+            LinksOf(Assemble()));
+    }
+
+    // 建物の種類かレシピの組が違う機械の行き先は，混ざらない
+    [Fact]
+    public void Links_DifferentSourcesKeepTheirTargets()
+    {
+        Recipe("Sample_a", "", "Sample_Plate");
+        Recipe("Sample_b", "", "Sample_Plate");
+        Recipe("Sample_c", "Sample_Plate", "");
+        Recipe("Sample_d", "Sample_Plate", "");
+        Recipe("Sample_e", "Sample_Plate", "");
+        Connect(Machine(1, "Sample_Maker", "Sample_a"), Machine(11, "Sample_User", "Sample_c"));
+        Connect(Machine(2, "Sample_Maker", "Sample_a", "Sample_b"), Machine(12, "Sample_User", "Sample_d"));
+        Connect(Machine(3, "Sample_Other", "Sample_a"), Machine(13, "Sample_User", "Sample_e"));
+
+        var import = Assemble();
+
+        Assert.Equal(
+            [
+                "Sample_Maker/Sample_a>Sample_c",
+                "Sample_Maker/Sample_a>Sample_d",
+                "Sample_Maker/Sample_b>Sample_d",
+                "Sample_Other/Sample_a>Sample_e",
+            ],
+            import.Links.Select(link =>
+                $"{import.Boxes[link.From].BuildingId}/{import.Boxes[link.From].RecipeId}>{import.Boxes[link.To].RecipeId}"));
+    }
+
+    // 分岐・合流・輪・四角の外を通る共用の道．別の箱が同じ道を通っても，それぞれの線になる
+    [Fact]
+    public void Links_SharedBusWithBranchesAndLoop()
+    {
+        SmeltAndShape();
+        Recipe("Sample_Recast", "Sample_Scrap", "Sample_Plate");
+        Recipe("Sample_Roll", "Sample_Plate", "Sample_Sheet");
+        var merger = Belt(20);
+        var outside = Belt(21, inArea: false);
+        var splitter = Belt(22, inArea: false);
+        var back = Belt(23);
+        Connect(Furnace(1), merger);
+        Connect(Furnace(2), merger);
+        Connect(Machine(3, "Sample_Caster", "Sample_Recast"), outside);
+        Connect(merger, outside);
+        Connect(outside, splitter);
+        Connect(splitter, back);
+        Connect(back, merger);
+        Connect(splitter, Press(11));
+        Connect(back, Machine(12, "Sample_Roller", "Sample_Roll"));
+
+        // Furnace 3 は，共用の道を通らず，別の行き先へ直につながる
+        Recipe("Sample_Pack", "Sample_Plate", "Sample_Box");
+        Connect(Furnace(4), Machine(13, "Sample_Packer", "Sample_Pack"));
+
+        var import = Assemble();
+
+        Assert.Equal(
+            [
+                "Sample_Caster/Sample_Recast×1", "Sample_Furnace/Sample_Smelt×3", "Sample_Packer/Sample_Pack×1",
+                "Sample_Press/Sample_Shape×1", "Sample_Roller/Sample_Roll×1",
+            ],
+            BoxesOf(import));
+        Assert.Equal(
+            [
+                "Sample_Recast>Sample_Shape:Sample_Plate",
+                "Sample_Recast>Sample_Roll:Sample_Plate",
+                "Sample_Smelt>Sample_Pack:Sample_Plate",
+                "Sample_Smelt>Sample_Shape:Sample_Plate",
+                "Sample_Smelt>Sample_Roll:Sample_Plate",
+            ],
+            LinksOf(import));
+    }
+
+    // 着いた機械の入口は，つながり 1 本ごとに確かめる．合わないつながりで先に着いても，合うつながりがあれば線になる．
+    // 同じ箱の別の機械の入口があっても，合わないつながりは線にならない
+    [Fact]
+    public void Links_ArrivalIsCheckedPerConnection()
+    {
+        SmeltAndShape();
+        Recipe("Sample_Roll", "Sample_Plate", "Sample_Sheet");
+        var first = Furnace(1);
+        var second = Furnace(2);
+        var press = Press(11);
+        var roller = Machine(12, "Sample_Roller", "Sample_Roll");
+        first.Ports.Add(new RawSelectionPort { Role = RawPortRole.Output, ConnectedEntityId = press.Id });
+        first.Ports.Add(new RawSelectionPort { Role = RawPortRole.Output, ConnectedEntityId = roller.Id });
+        Connect(second, press);
+        roller.Ports.Add(new RawSelectionPort { Role = RawPortRole.Input, ConnectedEntityId = 99 });
+
+        Assert.Equal([SmeltToShape], LinksOf(Assemble()));
+    }
+
+    // 手間が「出口の口の数 × 通すだけの建物の数」にならないこと（同じ箱の口は，まとめて 1 回たどる）．
+    // 口ごとにたどると 5000 万歩になって，時間の上限を大きく超える．まとめれば 5 万歩ほど
+    [Fact]
+    public void Links_ManyMachinesOnOneLongBus()
+    {
+        const int Machines = 1_000;
+        const int Belts = 50_000;
+        const int FirstBelt = 10_000;
+        SmeltAndShape();
+        var belts = Enumerable.Range(0, Belts).Select(i => Belt(FirstBelt + i)).ToList();
+        for (var i = 1; i < Belts; i++)
+        {
+            Connect(belts[i - 1], belts[i]);
+        }
+
+        for (var id = 1; id <= Machines; id++)
+        {
+            Connect(Furnace(id), belts[0]);
+        }
+
+        Connect(belts[^1], Press(Machines + 1));
+
+        var watch = Stopwatch.StartNew();
+        var import = Assemble();
+        watch.Stop();
+
+        Assert.Equal([SmeltToShape], LinksOf(import));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"時間がかかりすぎます: {watch.Elapsed}");
     }
 
     // まとめた結果は，書き手と読み手を通る
