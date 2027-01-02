@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 画面の文言（言語ごとに 1 ファイル）を EXE に入れる．名前は strings/<言語コード>.json． -->
+    <EmbeddedResource Include="Localization\Strings\*.json" LogicalName="strings/%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 見本のデータを EXE に入れる（データセットが無いときの「試す」用）．名前は sample/dataset.json，sample/icons\<名前>.png の形になる． -->
     <EmbeddedResource Include="..\..\tests\data\sample\**\*" LogicalName="sample/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

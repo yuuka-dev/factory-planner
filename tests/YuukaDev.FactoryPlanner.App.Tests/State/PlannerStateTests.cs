@@ -1,4 +1,5 @@
 using YuukaDev.FactoryPlanner.App.Localization;
+using YuukaDev.FactoryPlanner.App.Panels;
 using YuukaDev.FactoryPlanner.App.State;
 
 namespace YuukaDev.FactoryPlanner.App.Tests;
@@ -158,6 +159,58 @@ public sealed class PlannerStateTests
         Assert.Equal("Nope", state.ProductName("Nope"));
         Assert.Equal("Nope", state.BuildingName("Nope"));
     }
+
+    // データを選ぶと，そのデータの言語が Loc に伝わり，名前を引く言語が決まる．
+    [Fact]
+    public void SetDataset_TellsLocTheDatasetLanguages()
+    {
+        var state = Create();
+        state.Loc.Language = UiLanguage.FromCode("de")!;
+        Assert.Equal("en-US", state.Loc.DataLanguage);
+
+        state.SetDataset(WithLanguages(SampleData.Load(), "de-DE", "en-US"));
+
+        Assert.Equal("de-DE", state.Loc.DataLanguage);
+
+        // 見本の名前は ja-JP と en-US だけなので，英語の名前になる
+        Assert.Equal("Sample ore", state.ProductName("Sample_Ore"));
+
+        state.SetDataset(null);
+
+        Assert.Equal("en-US", state.Loc.DataLanguage);
+    }
+
+    // 言語が日本語で，データに日本語があれば，日本語の名前（今までどおり）．
+    [Fact]
+    public void SetDataset_Japanese_KeepsJapaneseNames()
+    {
+        var state = CreateWithSample();
+
+        Assert.Equal("ja-JP", state.Loc.DataLanguage);
+        Assert.Equal("見本の鉱石", state.ProductName("Sample_Ore"));
+    }
+
+    // データの言語の書き方がおかしくても，名前で並べる所は，例外を出さない．
+    [Fact]
+    public void InvalidDatasetLanguage_SortingByName_DoesNotThrow()
+    {
+        var state = Create();
+        state.Loc.Language = UiLanguage.FromCode("de")!;
+        state.SetDataset(WithLanguages(SampleData.Load(), "de-!!", "en-US"));
+        var chain = new ChainViewModel(state);
+
+        chain.IsPickerOpen = true;
+        var cost = DisplayText.BuildCostItems([("Sample_Ore", 1L), ("Sample_Fuel", 1L)], state);
+
+        Assert.Equal("de-!!", state.Loc.DataLanguage);
+        Assert.NotEmpty(chain.Matches);
+        Assert.Equal(2, cost.Length);
+    }
+
+    // 見本のデータの，言語の一覧だけを差し替えたもの
+    private static Dataset WithLanguages(Dataset source, params string[] languages) => new(
+        source.FolderPath, source.FormatVersion, source.ExportedAtUtc, source.GameName, source.GameVersion,
+        [.. languages], source.Mods, source.Products, source.Buildings, source.Warnings);
 
     // 「解放済みだけ」は，値が変わったときだけ，Filter の知らせが上がる．
     [Fact]

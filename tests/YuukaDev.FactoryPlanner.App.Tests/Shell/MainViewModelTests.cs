@@ -103,13 +103,68 @@ public sealed partial class MainViewModelTests : IDisposable
         Assert.Equal("Untitled — Factory Planner", viewModel.Title);
     }
 
-    // 設定に言語が無ければ，OS の表示の言語から選ぶ（ja は日本語，ほかは英語）．
-    [Theory]
-    [InlineData("ja-JP", UiLanguage.Japanese)]
-    [InlineData("en-US", UiLanguage.English)]
-    [InlineData("de-DE", UiLanguage.English)]
-    public void Start_NoLanguageInSettings_UsesTheUiCulture(string culture, UiLanguage expected)
+    // 言語の一覧は 22 個で，その言語での名前を出す．
+    [Fact]
+    public void Languages_ListsAll22_WithNativeNames()
     {
+        var viewModel = Create();
+
+        Assert.Equal(22, viewModel.Languages.Count);
+        Assert.Equal(UiLanguage.All, viewModel.Languages.Select(option => option.Language));
+        Assert.All(viewModel.Languages, option => Assert.Equal(option.Language.NativeName, option.Label));
+    }
+
+    // 設定の言語を知らなければ，落ちずに，OS の表示の言語で始める．
+    [Fact]
+    public void Start_UnknownLanguageInSettings_UsesTheUiCulture()
+    {
+        WriteSettings(new AppSettings("xx", null, [], null));
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fr-CA");
+            var viewModel = Create();
+
+            viewModel.Start(null);
+
+            Assert.Equal("fr", viewModel.State.Loc.Language.Code);
+            Assert.Equal("fr", viewModel.SelectedLanguage.Language.Code);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    // 選んだ言語は設定に覚え，次の起動もその言語になる．
+    [Fact]
+    public void SelectLanguage_IsRemembered_ForTheNextStart()
+    {
+        WriteSettings(new AppSettings("ja", null, [], null));
+        var viewModel = Create();
+        viewModel.Start(null);
+
+        viewModel.SelectedLanguage = viewModel.Languages.Single(option => option.Language.Code == "de");
+
+        Assert.Equal("de", new SettingsStore(_paths, _log).Load().Language);
+
+        var next = Create();
+        next.Start(null);
+
+        Assert.Equal("de", next.State.Loc.Language.Code);
+        Assert.Equal("Deutsch", next.SelectedLanguage.Label);
+    }
+
+    // 設定に言語が無ければ，OS の表示の言語から選ぶ（合うものが無ければ英語）．
+    [Theory]
+    [InlineData("ja-JP", "ja")]
+    [InlineData("en-US", "en")]
+    [InlineData("de-DE", "de")]
+    [InlineData("zh-TW", "zh-Hant")]
+    [InlineData("fi-FI", "en")]
+    public void Start_NoLanguageInSettings_UsesTheUiCulture(string culture, string code)
+    {
+        var expected = UiLanguage.FromCode(code)!;
         WriteSettings(new AppSettings(null, null, [], null));
         var previous = CultureInfo.CurrentUICulture;
         try

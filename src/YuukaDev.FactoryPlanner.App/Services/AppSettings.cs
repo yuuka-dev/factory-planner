@@ -39,7 +39,7 @@ internal sealed record WindowPlacement(double Left, double Top, double Width, do
 }
 
 /// <summary>次の起動のために覚えておくもの．</summary>
-/// <param name="Language">言語（<c>ja</c> / <c>en</c>）．決めていなければ null．</param>
+/// <param name="Language">言語のコード（<see cref="Localization.UiLanguage.Code"/>．<c>ja</c>，<c>en</c>，<c>zh-Hans</c> など）．決めていなければ null．</param>
 /// <param name="LastDatasetFolder">最後に使ったデータセットのフォルダ．</param>
 /// <param name="RecentFiles">最近開いたファイル（新しい順）．</param>
 /// <param name="Window">窓の位置と大きさ．</param>

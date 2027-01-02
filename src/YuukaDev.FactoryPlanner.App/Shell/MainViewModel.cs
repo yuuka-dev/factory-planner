@@ -299,7 +299,7 @@ internal sealed partial class MainViewModel : ObservableObject
 
     /// <summary>選べる言語．</summary>
     public IReadOnlyList<LanguageOption> Languages { get; } =
-        [new(UiLanguage.Japanese, "日本語"), new(UiLanguage.English, "English")];
+        [.. UiLanguage.All.Select(language => new LanguageOption(language, language.NativeName))];
 
     /// <summary>いまの言語．変えると，画面の文言が変わり，設定に覚える．</summary>
     public LanguageOption SelectedLanguage
@@ -367,6 +367,12 @@ internal sealed partial class MainViewModel : ObservableObject
     /// <param name="fileToOpen">開くファイル．無ければ null．</param>
     public void Start(string? fileToOpen)
     {
+        // 読めなかった言語のファイルがあれば，残しておく（その言語は英語で出る）
+        foreach (var error in Texts.LoadErrors)
+        {
+            _log.Error($"言語のファイルが読めません: {error}");
+        }
+
         _settings = _settingsStore.Load();
         ShowLanguage(Loc.FromCode(_settings.Language) ?? Loc.FromCulture(CultureInfo.CurrentUICulture));
         ShowTheme(AppTheme.Find(_settings.Theme));

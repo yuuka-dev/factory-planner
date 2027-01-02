@@ -105,7 +105,7 @@ internal static class DisplayText
     public static ImmutableArray<BuildCostView> BuildCostItems(IEnumerable<(string ProductId, long Quantity)> items,
         PlannerState state)
     {
-        var names = StringComparer.Create(CultureInfo.GetCultureInfo(state.Loc.DataLanguage), ignoreCase: true);
+        var names = StringComparer.Create(state.Loc.DataCulture, ignoreCase: true);
         return
         [
             .. items.Select(item => (item.ProductId, item.Quantity, Name: state.ProductName(item.ProductId)))

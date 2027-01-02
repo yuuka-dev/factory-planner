@@ -605,10 +605,13 @@ public sealed class MainWindowTests
             Assert.Equal(folder, fixture.ViewModel.SelectedDataset!.Choice.FolderPath);
             Assert.Same(fixture.ViewModel.SelectedDataset, window.DatasetList.SelectedItem);
 
-            ComboClick.Select(window.LanguageList, 1, fixture.Flush);
+            // いまと違う言語を押す（先頭は英語．英語で始まった PC では，次の項目）
+            var target = fixture.ViewModel.SelectedLanguage.Language == UiLanguage.English ? 1 : 0;
 
-            Assert.Equal(UiLanguage.English, fixture.ViewModel.SelectedLanguage.Language);
-            Assert.Equal(1, window.LanguageList.SelectedIndex);
+            ComboClick.Select(window.LanguageList, target, fixture.Flush);
+
+            Assert.Equal(UiLanguage.All[target], fixture.ViewModel.SelectedLanguage.Language);
+            Assert.Equal(target, window.LanguageList.SelectedIndex);
             Assert.Empty(watch.Messages);
         });
     }
