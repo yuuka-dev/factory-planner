@@ -605,8 +605,8 @@ public sealed class MainWindowTests
             Assert.Equal(folder, fixture.ViewModel.SelectedDataset!.Choice.FolderPath);
             Assert.Same(fixture.ViewModel.SelectedDataset, window.DatasetList.SelectedItem);
 
-            // いまと違う言語を押す（先頭は英語．英語で始まった PC では，次の項目）
-            var target = fixture.ViewModel.SelectedLanguage.Language == UiLanguage.English ? 1 : 0;
+            // いまと違う言語を押す（設定は日本語なので，先頭の英語）
+            const int target = 0;
 
             ComboClick.Select(window.LanguageList, target, fixture.Flush);
 

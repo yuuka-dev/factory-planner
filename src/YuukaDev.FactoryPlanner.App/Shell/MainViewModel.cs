@@ -367,12 +367,7 @@ internal sealed partial class MainViewModel : ObservableObject
     /// <param name="fileToOpen">開くファイル．無ければ null．</param>
     public void Start(string? fileToOpen)
     {
-        // 読めなかった言語のファイルがあれば，残しておく（その言語は英語で出る）
-        foreach (var error in Texts.LoadErrors)
-        {
-            _log.Error($"言語のファイルが読めません: {error}");
-        }
-
+        LogLoadErrors(_log, Texts.LoadErrors);
         _settings = _settingsStore.Load();
         ShowLanguage(Loc.FromCode(_settings.Language) ?? Loc.FromCulture(CultureInfo.CurrentUICulture));
         ShowTheme(AppTheme.Find(_settings.Theme));
@@ -389,6 +384,17 @@ internal sealed partial class MainViewModel : ObservableObject
 
         // 開くと計画を入れ替えるので，取り込みは開いたあと
         CheckImports();
+    }
+
+    /// <summary>読めなかった言語のファイルがあれば，ログに残す（その言語は英語で出る）．</summary>
+    /// <param name="log">書く先．</param>
+    /// <param name="errors">読めなかったファイルごとの 1 行（<see cref="Texts.LoadErrors"/>）．</param>
+    internal static void LogLoadErrors(AppLog log, IEnumerable<string> errors)
+    {
+        foreach (var error in errors)
+        {
+            log.Error($"言語のファイルが読めません: {error}");
+        }
     }
 
     /// <summary>設定を書く（閉じるとき）．</summary>

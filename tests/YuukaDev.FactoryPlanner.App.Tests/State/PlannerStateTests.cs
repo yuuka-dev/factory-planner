@@ -190,6 +190,52 @@ public sealed class PlannerStateTests
         Assert.Equal("見本の鉱石", state.ProductName("Sample_Ore"));
     }
 
+    // 名前が日本語だけのデータをドイツ語の画面で開くと，引く言語は en-US になり，日本語の名前が出る．
+    [Fact]
+    public void JapaneseOnlyDataset_GermanUi_ShowsJapaneseNames()
+    {
+        var state = Create();
+        state.Loc.Language = UiLanguage.FromCode("de")!;
+
+        state.SetDataset(WithNames(SampleData.Load(), ["ja-JP"],
+            names => new LocalizedNames(names.ByLanguage.Where(pair => pair.Key == "ja-JP"))));
+
+        Assert.Equal("en-US", state.Loc.DataLanguage);
+        Assert.Equal("見本の鉱石", state.ProductName("Sample_Ore"));
+        Assert.Equal("見本の炉", state.BuildingName("SampleSmelter"));
+    }
+
+    // ドイツ語と英語のデータは，ドイツ語の画面ではドイツ語，日本語の画面では英語の名前．
+    [Fact]
+    public void GermanAndEnglishDataset_NamesFollowTheUi()
+    {
+        var state = Create();
+        state.Loc.Language = UiLanguage.FromCode("de")!;
+
+        state.SetDataset(WithNames(SampleData.Load(), ["de-DE", "en-US"], names => new LocalizedNames(
+        [
+            .. names.ByLanguage.Where(pair => pair.Key == "en-US"),
+            KeyValuePair.Create("de-DE", "de: " + names.ByLanguage.GetValueOrDefault("en-US")),
+        ])));
+
+        Assert.Equal("de: Sample ore", state.ProductName("Sample_Ore"));
+        Assert.Equal("de: Sample smelter", state.BuildingName("SampleSmelter"));
+
+        state.Loc.Language = UiLanguage.Japanese;
+
+        Assert.Equal("en-US", state.Loc.DataLanguage);
+        Assert.Equal("Sample ore", state.ProductName("Sample_Ore"));
+        Assert.Equal("Sample smelter", state.BuildingName("SampleSmelter"));
+    }
+
+    // 見本のデータの，言語の一覧と，製品・建物の名前を差し替えたもの
+    private static Dataset WithNames(Dataset source, string[] languages, Func<LocalizedNames, LocalizedNames> rename) => new(
+        source.FolderPath, source.FormatVersion, source.ExportedAtUtc, source.GameName, source.GameVersion,
+        [.. languages], source.Mods,
+        [.. source.Products.Select(product => product with { Names = rename(product.Names) })],
+        [.. source.Buildings.Select(building => building with { Names = rename(building.Names) })],
+        source.Warnings);
+
     // データの言語の書き方がおかしくても，名前で並べる所は，例外を出さない．
     [Fact]
     public void InvalidDatasetLanguage_SortingByName_DoesNotThrow()

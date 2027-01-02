@@ -11,7 +11,7 @@ namespace YuukaDev.FactoryPlanner.App.Localization;
 internal static class Texts
 {
     // 起動のときに 1 回だけ読む．書き換えないので，どのスレッドから引いてもよい
-    private static readonly Catalog Loaded = Load();
+    private static readonly Catalog Loaded = Load(typeof(Texts).Assembly.GetManifestResourceStream);
 
     /// <summary>鍵の全部（英語のファイルの鍵．ファイルの順）．</summary>
     public static IReadOnlyList<string> Keys => Loaded.Keys;
@@ -79,16 +79,19 @@ internal static class Texts
         return table;
     }
 
-    private static Catalog Load()
+    /// <summary>
+    /// 全部の言語のファイルを読んで，表にする．ファイルが無い言語は空の表．壊れたファイルの言語も空の表で，1 行を残す．
+    /// </summary>
+    /// <param name="open">ファイルの名前（<c>strings/{コード}.json</c>）から中身を開く．無ければ null（テストで差し替える）．</param>
+    internal static Catalog Load(Func<string, Stream?> open)
     {
-        var assembly = typeof(Texts).Assembly;
         var tables = new Dictionary<UiLanguage, IReadOnlyDictionary<string, string>>();
         var errors = new List<string>();
         foreach (var language in UiLanguage.All)
         {
             var name = $"strings/{language.Code}.json";
             IReadOnlyDictionary<string, string> table = new OrderedDictionary<string, string>();
-            using var stream = assembly.GetManifestResourceStream(name);
+            using var stream = open(name);
             if (stream is not null)
             {
                 try
@@ -109,8 +112,11 @@ internal static class Texts
         return new Catalog(tables, [.. tables[UiLanguage.English].Keys], errors);
     }
 
-    // 読んだ結果
-    private sealed record Catalog(
+    /// <summary>読んだ結果．</summary>
+    /// <param name="Tables">言語ごとの表．</param>
+    /// <param name="Keys">鍵の全部（英語の表の鍵）．</param>
+    /// <param name="Errors">読めなかったファイルごとの 1 行．</param>
+    internal sealed record Catalog(
         IReadOnlyDictionary<UiLanguage, IReadOnlyDictionary<string, string>> Tables,
         IReadOnlyList<string> Keys,
         IReadOnlyList<string> Errors);

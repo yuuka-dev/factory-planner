@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Markup;
 using YuukaDev.FactoryPlanner.App.Localization;
+using YuukaDev.FactoryPlanner.App.Shell;
+using YuukaDev.FactoryPlanner.App.Services;
 
 namespace YuukaDev.FactoryPlanner.App.Tests;
 
@@ -293,6 +295,54 @@ public sealed class LocTests
         Assert.Equal(["z", "a", "m"], Texts.Parse("""{"z":"1","a":"2","m":""}""").Keys);
         Assert.Empty(Texts.Parse("{}"));
     }
+
+    // 壊れたファイルの言語は空の表になり（英語で出る），ファイルの名前が入った 1 行が残る．
+    [Fact]
+    public void Load_BrokenFile_EmptyTable_EnglishShown_OneError()
+    {
+        var catalog = Texts.Load(name => name switch
+        {
+            "strings/en.json" => Utf8Stream("""{"a":"en-a"}"""),
+            "strings/de.json" => Utf8Stream("{"),
+            "strings/fr.json" => Utf8Stream("""{"a":"fr-a"}"""),
+            _ => null,
+        });
+
+        var german = catalog.Tables[UiLanguage.FromCode("de")!];
+        Assert.Empty(german);
+        Assert.Equal("en-a", Texts.Lookup(german, catalog.Tables[UiLanguage.English], "a"));
+        Assert.Equal("fr-a", catalog.Tables[UiLanguage.FromCode("fr")!]["a"]);
+        Assert.StartsWith("strings/de.json: ", Assert.Single(catalog.Errors), StringComparison.Ordinal);
+        Assert.Equal(["a"], catalog.Keys);
+    }
+
+    // ファイルが無い言語は空の表で，失敗には数えない．
+    [Fact]
+    public void Load_MissingFile_EmptyTable_NoError()
+    {
+        var catalog = Texts.Load(name => name == "strings/en.json" ? Utf8Stream("""{"a":"en-a"}""") : null);
+
+        Assert.Empty(catalog.Tables[UiLanguage.Japanese]);
+        Assert.Equal(UiLanguage.All.Count, catalog.Tables.Count);
+        Assert.Empty(catalog.Errors);
+    }
+
+    // 起動のときに，読めなかったファイルの行をログに残す．
+    [Fact]
+    public void LogLoadErrors_WritesEachLine()
+    {
+        using var temp = new TempFolder();
+        var log = new AppLog(new AppPaths(temp.Path));
+
+        MainViewModel.LogLoadErrors(log, ["strings/de.json: x", "strings/fr.json: y"]);
+
+        var lines = File.ReadAllLines(log.CurrentFile);
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("[ERROR] 言語のファイルが読めません: strings/de.json: x", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith("strings/fr.json: y", lines[1], StringComparison.Ordinal);
+    }
+
+    private static MemoryStream Utf8Stream(string text) => new(System.Text.Encoding.UTF8.GetBytes(text));
 
     // 形の違うファイルは，FormatException．
     [Theory]
