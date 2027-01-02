@@ -226,7 +226,7 @@ public sealed class ExportPump
     {
         var watch = Stopwatch.StartNew();
         var assembled = DatasetAssembler.Assemble(snapshot, exportedAtUtc);
-        var folder = Path.Combine(_root, ExportNames.FolderNameFor(snapshot.GameName));
+        var folder = ExportNames.DatasetFolderFor(_root, snapshot.GameName);
         WriteText(Path.Combine(folder, DatasetFields.FileName), DatasetJsonWriter.Write(assembled.Dataset));
         var summary = new ExportSummary(assembled, snapshot.Notes.ToArray(), readMilliseconds, watch.ElapsedMilliseconds);
 

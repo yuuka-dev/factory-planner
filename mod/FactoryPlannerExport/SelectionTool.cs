@@ -1,0 +1,383 @@
+using System;
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using Mafi;
+using Mafi.Core;
+using Mafi.Core.GameLoop;
+using Mafi.Core.Terrain;
+using Mafi.Localization;
+using Mafi.Unity.InputControl;
+using Mafi.Unity.Terrain;
+using Mafi.Unity.Ui;
+using Mafi.Unity.Ui.Hud;
+using Mafi.Unity.UiStatic.Toolbar;
+using Mafi.Unity.UiToolkit;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using YuukaDev.FactoryPlanner.Export;
+
+namespace YuukaDev.FactoryPlanner.ExportMod;
+
+/// <summary>
+/// 左下の道具の並びのボタンと，範囲を選ぶモード．左ボタンを押した所から離した所までの四角の工場を書き出す．
+/// 右クリックか Esc でやめる．ゲームの値を読むのはメインスレッドだけで，まとめと書き込みは裏の係に任せる．
+/// </summary>
+/// <remarks>ゲームから呼ばれる入口は，どれも例外を外へ出さない．ゲームの状態は変えず，セーブにも何も残さない．</remarks>
+internal sealed class SelectionTool : IToolbarItemController, IDisposable
+{
+    private const string IconPath = Mafi.Unity.Assets.Unity.UserInterface.Toolbox.SelectArea_svg;
+
+    // 道具の並びの中の順．本体の道具の後ろに置く
+    private const float ButtonOrder = 900f;
+
+    private static readonly Color OutlineColor = new Color(0.2f, 0.8f, 1f, 1f);
+
+    private readonly DependencyResolver _resolver;
+    private readonly IBackgroundWorker _worker;
+
+    // 裏の仕事の結果の知らせ．メインスレッドの入力の更新で取り出して実行する
+    private readonly ConcurrentQueue<Action> _notices = new ConcurrentQueue<Action>();
+
+    private UiContext? _context;
+    private TerrainCursor? _cursor;
+    private TerrainAreaOutlineRenderer? _outline;
+    private IGameLoopEvents? _loop;
+    private SelectionReader? _reader;
+
+    private bool _active;
+    private bool _disposed;
+    private bool _failureLogged;
+    private Tile2i? _dragOrigin;
+    private Tile2i _dragEnd;
+
+    public SelectionTool(DependencyResolver resolver, IBackgroundWorker worker)
+    {
+        _resolver = resolver;
+        _worker = worker;
+    }
+
+    public ControllerConfig Config => ControllerConfig.Tool;
+
+    public bool IsVisible => !_disposed;
+
+    public bool DeactivateShortcutsIfNotVisible => true;
+
+    // 見える・見えないは変わらないので，知らせない
+    public event Action<IToolbarItemController> VisibilityChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <summary>必要な部品を取り出して，ボタンを足す．失敗すれば例外を出す（呼ぶ側で受けて，<see cref="Dispose"/> する）．</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public void Register()
+    {
+        _context = Require<UiContext>();
+        _cursor = Require<NewInstanceOf<TerrainCursor>>().Instance;
+        _outline = Require<NewInstanceOf<TerrainAreaOutlineRenderer>>().Instance;
+        ToolbarHud toolbar = Require<ToolbarHud>();
+        _reader = new SelectionReader(_resolver);
+
+        // セーブに残らない形で受ける
+        _loop = _resolver.Resolve<IGameLoopEvents>();
+        _loop.InputUpdate.AddNonSaveable(this, OnInputUpdate);
+
+        toolbar.AddToolButton(
+            new LocStrFormatted(Text("Export to Factory Planner", "Factory Planner へ書き出す")), this, IconPath, ButtonOrder);
+        Log.Info("FactoryPlannerExport: ボタンを足しました（ToolbarHud.AddToolButton）．");
+    }
+
+    private T Require<T>()
+        where T : class
+    {
+        if (!_resolver.TryResolve(out T part))
+        {
+            throw new InvalidOperationException("ゲームの部品を取り出せません: " + typeof(T).Name);
+        }
+
+        return part;
+    }
+
+    public void Activate()
+    {
+        try
+        {
+            _active = true;
+            _failureLogged = false;
+            _dragOrigin = null;
+            _cursor?.Activate();
+        }
+        catch (Exception ex)
+        {
+            LogOnce(ex, "FactoryPlannerExport: 範囲を選ぶモードに入れませんでした．");
+        }
+    }
+
+    public void Deactivate()
+    {
+        _active = false;
+        _dragOrigin = null;
+        try
+        {
+            _outline?.ClearArea();
+        }
+        catch (Exception ex)
+        {
+            Log.Exception(ex, "FactoryPlannerExport: 四角の表示を消せませんでした．");
+        }
+
+        try
+        {
+            _cursor?.Deactivate();
+        }
+        catch (Exception ex)
+        {
+            Log.Exception(ex, "FactoryPlannerExport: 地面のカーソルを止められませんでした．");
+        }
+    }
+
+    // モードの間，毎フレーム，メインスレッドで呼ばれる
+    public bool InputUpdate()
+    {
+        try
+        {
+            return UpdateSelection();
+        }
+        catch (Exception ex)
+        {
+            LogOnce(ex, "FactoryPlannerExport: 範囲を選ぶ途中で失敗しました．モードを抜けます．");
+            Leave();
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        try
+        {
+            _loop?.InputUpdate.RemoveNonSaveable(this, OnInputUpdate);
+        }
+        catch (Exception)
+        {
+            // 終了の途中の後始末なので，捨てる
+        }
+
+        Leave();
+        try
+        {
+            _outline?.Dispose();
+        }
+        catch (Exception)
+        {
+            // 同上
+        }
+
+        _loop = null;
+        _outline = null;
+        _cursor = null;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool UpdateSelection()
+    {
+        if (!_active || _disposed || _context == null || _cursor == null || _outline == null)
+        {
+            return false;
+        }
+
+        ShortcutsManager shortcuts = _context.ShortcutsManager;
+        if (Input.GetKeyDown(KeyCode.Escape) || shortcuts.IsSecondaryActionUp)
+        {
+            Leave();
+            return true;
+        }
+
+        if (!_dragOrigin.HasValue)
+        {
+            // 画面の部品（ボタンなど）の上で押したものは，始まりにしない
+            bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+            if (overUi || !_cursor.HasValue || !shortcuts.IsPrimaryActionDown)
+            {
+                return false;
+            }
+
+            _dragOrigin = _cursor.Tile2iClampedToLimits;
+            _dragEnd = _dragOrigin.Value;
+            ShowOutline(_outline, AreaOf(_dragOrigin.Value, _dragEnd));
+            return true;
+        }
+
+        if (_cursor.HasValue)
+        {
+            _dragEnd = _cursor.Tile2iClampedToLimits;
+            ShowOutline(_outline, AreaOf(_dragOrigin.Value, _dragEnd));
+        }
+
+        if (shortcuts.IsPrimaryActionUp)
+        {
+            SelectionArea area = AreaOf(_dragOrigin.Value, _dragEnd);
+            Leave();
+            Export(area);
+        }
+
+        return true;
+    }
+
+    private static SelectionArea AreaOf(Tile2i from, Tile2i to) => new SelectionArea(from.X, from.Y, to.X, to.Y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ShowOutline(TerrainAreaOutlineRenderer outline, SelectionArea area) =>
+        outline.SetArea(
+            new RectangleTerrainArea2i(new Tile2i(area.MinX, area.MinY), new RelTile2i(area.Width, area.Height)), OutlineColor);
+
+    // モードを抜ける
+    private void Leave()
+    {
+        if (!_active)
+        {
+            return;
+        }
+
+        try
+        {
+            _context?.InputMgr.DeactivateController(this);
+        }
+        catch (Exception ex)
+        {
+            LogOnce(ex, "FactoryPlannerExport: 範囲を選ぶモードを抜けられませんでした．");
+        }
+    }
+
+    // 建物はここ（メインスレッド）で読み切る．まとめと書き込みは，ゲームの型に触らないので，裏の係に任せる
+    private void Export(SelectionArea area)
+    {
+        try
+        {
+            Log.Info($"FactoryPlannerExport: 四角を取りました（{area.MinX}, {area.MinY}）〜（{area.MaxX}, {area.MaxY}）");
+            SelectionReader reader = _reader!;
+            RawSelection selection = reader.Read(area.MinX, area.MinY, area.MaxX, area.MaxY);
+            int failures = reader.Failures;
+
+            // データの書き出し（ExportPump）と同じフォルダにする
+            string folder = ExportNames.DatasetFolderFor(
+                ExportNames.DefaultDatasetsRoot(), GameReader.GameNameOf(_resolver) ?? "");
+            DateTime utcNow = DateTime.UtcNow;
+            _worker.Post(() =>
+            {
+                try
+                {
+                    FactoryImportResult result = FactoryImportFiles.Export(selection, folder, utcNow);
+                    _notices.Enqueue(() => Report(result, failures));
+                }
+                catch (Exception ex)
+                {
+                    _notices.Enqueue(() => ReportFailure(ex));
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            ReportFailure(ex);
+        }
+    }
+
+    // 裏の仕事の知らせを実行する．毎フレーム，メインスレッドで呼ばれる
+    private void OnInputUpdate(GameTime time)
+    {
+        try
+        {
+            while (_notices.TryDequeue(out Action notice))
+            {
+                notice();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Exception(ex, "FactoryPlannerExport: 書き出しの結果を知らせられませんでした．");
+        }
+    }
+
+    private void Report(FactoryImportResult result, int failures)
+    {
+        if (result.Path != null)
+        {
+            Log.Info($"FactoryPlannerExport: 範囲を書き出しました（機械 {result.Machines}・箱 {result.Boxes}・線 {result.Links}）: {result.Path}");
+            Notify(toasts => toasts.ShowSuccess(new LocStrFormatted(Text(
+                $"Exported to Factory Planner (machines: {result.Machines}, links: {result.Links})",
+                $"機械 {result.Machines} 台・線 {result.Links} 本を書き出しました"))));
+        }
+        else if (failures > 0)
+        {
+            Log.Warning($"FactoryPlannerExport: 建物を {failures} 件読めず，箱が 0 個なので，ファイルは書きません．");
+            NotifyFailed();
+        }
+        else
+        {
+            Log.Info("FactoryPlannerExport: 箱にできる機械がありません（箱 0・線 0）．ファイルは書きません．");
+            Notify(toasts => toasts.ShowGeneral(new LocStrFormatted(Text(
+                "No machine with a recipe in the selected area", "箱にできる機械がありません"))));
+        }
+    }
+
+    private void ReportFailure(Exception exception)
+    {
+        Log.Exception(exception, "FactoryPlannerExport: 範囲の書き出しに失敗しました．");
+        NotifyFailed();
+    }
+
+    private void NotifyFailed() =>
+        Notify(toasts => toasts.ShowFailure(new LocStrFormatted(Text(
+            "Export to Factory Planner failed. See the game log.",
+            "Factory Planner への書き出しに失敗しました．ゲームのログを見てください．"))));
+
+    // ゲームの画面に短い知らせを出す．出せなくても，ログには結果が残っている
+    private void Notify(Action<ToastNotificationProvider> show)
+    {
+        try
+        {
+            ShowToast(show);
+        }
+        catch (Exception ex)
+        {
+            Log.Exception(ex, "FactoryPlannerExport: 画面に知らせを出せませんでした．");
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ShowToast(Action<ToastNotificationProvider> show)
+    {
+        ToastNotificationProvider? toasts = _context?.UiRoot.ToastNotifProvider;
+        if (toasts != null)
+        {
+            show(toasts);
+        }
+    }
+
+    // ゲームの言語が日本語なら日本語，ほかは英語
+    private static string Text(string english, string japanese)
+    {
+        try
+        {
+            return IsJapanese() ? japanese : english;
+        }
+        catch (Exception)
+        {
+            return english;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsJapanese() =>
+        (LocalizationManager.CurrentLangInfo.CultureInfoId ?? "").StartsWith("ja", StringComparison.OrdinalIgnoreCase);
+
+    private void LogOnce(Exception exception, string message)
+    {
+        if (!_failureLogged)
+        {
+            _failureLogged = true;
+            Log.Exception(exception, message);
+        }
+    }
+}

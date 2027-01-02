@@ -37,6 +37,14 @@ public class ExportNamesTests
     public void FolderNameFor_MakesSafeFolderName(string gameName, string expected) =>
         Assert.Equal(expected, ExportNames.FolderNameFor(gameName));
 
+    // データセットのフォルダは，置き場所の下の，ゲームの名前を使える形にしたフォルダ
+    [Theory]
+    [InlineData("Sample_game", "Sample_game")]
+    [InlineData("Sample:game", "Sample_game")]
+    [InlineData("..", "unknown")]
+    public void DatasetFolderFor_CombinesRootAndSafeName(string gameName, string expected) =>
+        Assert.Equal(Path.Combine("Sample_root", expected), ExportNames.DatasetFolderFor("Sample_root", gameName));
+
     // U+007F も置き換える．予約名かどうかは，最初のドットより前の，末尾の空白を除いた部分で見る
     [Theory]
     [InlineData("a\u007fb", "a_b")]
