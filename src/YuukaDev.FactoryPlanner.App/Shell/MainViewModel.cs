@@ -489,6 +489,7 @@ internal sealed partial class MainViewModel : ObservableObject
     private void ShowLanguage(UiLanguage language)
     {
         _selectedLanguage = OptionFor(language);
+        AppFont.Apply(language);
         State.Loc.Language = language;
         Raise(nameof(SelectedLanguage));
     }

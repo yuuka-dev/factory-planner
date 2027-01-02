@@ -618,6 +618,65 @@ public sealed class MainWindowTests
 
     // ----- 言語 -----
 
+    // 言語を変えると，窓の中の文字のフォントが，その言語のものになる（出したまま替わる）．
+    [Fact]
+    public void Language_SwitchesTheFont()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            fixture.ViewModel.State.Apply(ViewPlans.P().Plan);
+            var window = fixture.Show();
+            AssertFont(window, "Noto Sans JP");
+
+            foreach (var (code, font) in new[]
+                     {
+                         ("ko", "Malgun Gothic"), ("zh-Hans", "Microsoft YaHei UI"),
+                         ("zh-Hant", "Microsoft JhengHei UI"), ("de", "Segoe UI"), ("ja", "Noto Sans JP"),
+                     })
+            {
+                fixture.ViewModel.SelectedLanguage =
+                    fixture.ViewModel.Languages.Single(option => option.Language.Code == code);
+                fixture.Flush();
+
+                AssertFont(window, font);
+            }
+
+            Assert.Empty(watch.Messages);
+        });
+    }
+
+    // 起動のときから，設定の言語のフォントで出る（あとから作る画面も）．
+    [Fact]
+    public void Start_UsesTheFontOfTheSavedLanguage()
+    {
+        Run(fixture =>
+        {
+            fixture.Settings.Save(new AppSettings("ko", null, [], null));
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            AssertFont(window, "Malgun Gothic");
+        });
+    }
+
+    // 窓の文字，上の帯のメニュー，線のラベルのフォントが，どれも font で始まる．
+    private static void AssertFont(MainWindow window, string font)
+    {
+        var families = VisualTree.Descendants<TextBlock>(window).Where(text => text.IsVisible)
+            .Select(text => text.FontFamily)
+            .Concat(VisualTree.Descendants<Menu>(window).Select(menu => menu.FontFamily))
+            .Concat(VisualTree.Descendants<LabeledConnection>(window).Select(wire => wire.FontFamily))
+            .Select(family => family.Source)
+            .Distinct()
+            .ToArray();
+
+        Assert.NotEmpty(VisualTree.Descendants<Menu>(window));
+        var source = Assert.Single(families);
+        Assert.StartsWith(font, source, StringComparison.Ordinal);
+    }
+
     // 英語に切り替えると，全部の文字が英語になる．
     [Fact]
     public void English_SwitchesAllTexts()

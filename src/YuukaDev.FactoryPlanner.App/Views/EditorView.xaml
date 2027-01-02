@@ -263,7 +263,7 @@
                 <!-- 丸からすぐ曲がり始める（まっすぐな足を付けると，近い箱の間で線がくねる） -->
                 <Setter Property="Spacing" Value="0" />
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+                <Setter Property="FontFamily" Value="{DynamicResource AppFont}" />
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="TextBackground" Value="{DynamicResource WireLabelBrush}" />
                 <Setter Property="TextBorderBrush" Value="{DynamicResource WireLabelEdgeBrush}" />
