@@ -275,6 +275,98 @@ public sealed class SettlementTests
         Assert.Equal("12", settlement.PopulationText);
     }
 
+    // ----- 人口の上下のボタン -----
+
+    // 10 の倍数にそろえて上下する．1 回押すごとに履歴が 1 つ．
+    [Theory]
+    [InlineData(true, 1240L)]
+    [InlineData(false, 1230L)]
+    public void PopulationStep_SnapsToTens_WithOneHistoryEntry(bool up, long expected)
+    {
+        var (state, settlement) = Create();
+        Population(settlement, "1234");
+        var before = state.Plan;
+
+        Step(settlement, up);
+
+        Assert.Equal(expected, state.Plan.Settlement.Population);
+        Assert.Equal(expected.ToString(CultureInfo.InvariantCulture), settlement.PopulationText);
+        state.History.Undo();
+        Assert.Same(before, state.Plan);
+    }
+
+    // 下限と上限では，計画も履歴も変えない．
+    [Theory]
+    [InlineData("0", false)]
+    [InlineData("1000000000", true)]
+    public void PopulationStep_AtTheLimit_KeepsPlan(string population, bool up)
+    {
+        var (state, settlement) = Create();
+        Population(settlement, population);
+        var plan = state.Plan;
+        var canUndo = state.History.CanUndo;
+
+        Step(settlement, up);
+
+        Assert.Same(plan, state.Plan);
+        Assert.Equal(canUndo, state.History.CanUndo);
+        Assert.Equal(population, settlement.PopulationText);
+    }
+
+    // もとにするのは，打ちかけが読めればその値，読めなければ計画の値．
+    [Theory]
+    [InlineData("95", false, 90L)]
+    [InlineData("９５", true, 100L)]
+    [InlineData("abc", true, 310L)]
+    [InlineData("-1", false, 290L)]
+    [InlineData("301", false, 300L)]
+    public void PopulationStep_UsesTheTypedValue(string typed, bool up, long expected)
+    {
+        var (state, settlement) = Create();
+        Population(settlement, "300");
+        settlement.PopulationText = typed;
+
+        Step(settlement, up);
+
+        Assert.Equal(expected, state.Plan.Settlement.Population);
+        Assert.Equal(expected.ToString(CultureInfo.InvariantCulture), settlement.PopulationText);
+    }
+
+    // 空の計画では，今の人口から上下して，その値が計画に入る．
+    [Theory]
+    [InlineData(true, 1240L)]
+    [InlineData(false, 1230L)]
+    public void PopulationStep_FromTheCurrentPopulation(bool up, long expected)
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, 1234);
+
+        Step(settlement, up);
+
+        Assert.Equal(SettlementInput.Empty with { Population = expected }, state.Plan.Settlement);
+        state.History.Undo();
+        Assert.True(state.Plan.Settlement.IsEmpty);
+        Assert.False(state.History.CanUndo);
+        Assert.Equal("1234", settlement.PopulationText);
+    }
+
+    // 今の人口が上限のときに上を押しても，計画に入れない．下を押して 0 になると入力が空に戻るので，また今の人口が出る．
+    [Theory]
+    [InlineData(1_000_000_000L, true)]
+    [InlineData(5L, false)]
+    public void PopulationStep_NoChangeFromTheCurrentPopulation_LeavesThePlan(long current, bool up)
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, current);
+        var plan = state.Plan;
+
+        Step(settlement, up);
+
+        Assert.Same(plan, state.Plan);
+        Assert.False(state.History.CanUndo);
+        Assert.Equal(current.ToString(CultureInfo.InvariantCulture), settlement.PopulationText);
+    }
+
     // ----- 集落の情報なし -----
 
     // データを選んでいなければ，入力も結果も出さない．計画の中身は残る．
@@ -1110,6 +1202,9 @@ public sealed class SettlementTests
         settlement.PopulationText = typed;
         settlement.CommitPopulationCommand.Execute(null);
     }
+
+    private static void Step(SettlementViewModel settlement, bool up) =>
+        (up ? settlement.IncreasePopulationCommand : settlement.DecreasePopulationCommand).Execute(null);
 
     private static void AssertNoData(SettlementViewModel settlement)
     {

@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using YuukaDev.FactoryPlanner.App.Localization;
 using YuukaDev.FactoryPlanner.App.Panels;
 using YuukaDev.FactoryPlanner.App.State;
+using YuukaDev.FactoryPlanner.App.Themes;
 using YuukaDev.FactoryPlanner.App.Views;
 using YuukaDev.FactoryPlanner.Core.Settlements;
 
@@ -205,6 +206,43 @@ public sealed class SettlementViewTests
             Assert.Empty(watch.Messages);
         }, state => state.SetDataset(SettlementTests.LoadChanged(temp,
             root => root["settlement"]!["currentPopulation"] = 1234)));
+    }
+
+    // テーマごとの，人口の欄と上下のボタンの見た目（人が目で見るための写し）．ボタンは入力の欄からはみ出さない．
+    [Theory]
+    [InlineData("dark")]
+    [InlineData("white")]
+    [InlineData("menhera-pink")]
+    [InlineData("jirai")]
+    public void PopulationSpin_FitsInTheInputs_InEveryTheme(string id)
+    {
+        OnScreen(Filled(), (view, _, watch, host) =>
+        {
+            try
+            {
+                AppTheme.Apply(AppTheme.Find(id));
+                host.Flush();
+
+                var box = view.PopulationBox;
+                var boxRight = box.TranslatePoint(new Point(box.ActualWidth, 0), view.Inputs).X;
+                foreach (var button in new[] { view.PopulationUp, view.PopulationDown })
+                {
+                    var area = button.TransformToAncestor(view.Inputs).TransformBounds(new Rect(button.RenderSize));
+                    Assert.True(area.Width >= 10 && area.Height >= 8, $"{button.Name}: {area}");
+                    Assert.True(area.Left >= boxRight, $"{button.Name} が欄に重なる: {area.Left} < {boxRight}");
+                    Assert.True(area.Right <= view.Inputs.ActualWidth, $"{button.Name}: {area}");
+                    Assert.False(button.Focusable);
+                    Assert.Equal((400, 80), (button.Delay, button.Interval));
+                }
+
+                Assert.Empty(watch.Messages);
+                WindowShot.Save(view, "spin-population-" + id);
+            }
+            finally
+            {
+                AppTheme.Apply(AppTheme.Default);
+            }
+        });
     }
 
     // 閉じた選ぶ欄の上で車輪を回しても，選択（計画）は変えず，ページを送る．

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using YuukaDev.FactoryPlanner.App.Mvvm;
@@ -312,6 +313,19 @@ internal sealed class EditorViewModel : ObservableObject
         node.RevertCount();
     }
 
+    // 台数の上下のボタン．欄の打ちかけが読めればその値，読めなければ計画の値から 1 つ動かし，欄の確定と同じ道を通す
+    private void StepCount(NodeViewModel node, int direction)
+    {
+        if (!node.IsCountEditable || _state.Plan.FindNode(node.Id) is not MachineNode machine)
+        {
+            return;
+        }
+
+        var current = AmountText.TryParseCount(node.CountText, out var typed) ? typed : machine.Count;
+        node.CountText = SpinStep.Count(current, direction).ToString(CultureInfo.InvariantCulture);
+        CommitCount(node);
+    }
+
     // 手入力の箱の中身を聞いて，入れ替える．行を消した口の線は，Core が同じ操作の中で消す．
     private void EditManualNode(NodeViewModel node)
     {
@@ -378,7 +392,7 @@ internal sealed class EditorViewModel : ObservableObject
         {
             var node = previous.TryGetValue(planNode.Id, out var old) && old.CanShow(planNode)
                 ? old
-                : new NodeViewModel(planNode, CommitCount, EditManualNode);
+                : new NodeViewModel(planNode, CommitCount, StepCount, EditManualNode);
             node.Update(planNode, _state, linkEnds);
             nodes.Add(node);
         }

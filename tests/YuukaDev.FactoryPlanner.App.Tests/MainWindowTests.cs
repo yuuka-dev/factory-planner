@@ -378,6 +378,61 @@ public sealed class MainWindowTests
         });
     }
 
+    // ----- 上下のボタン -----
+
+    // 打ちかけたまま箱の台数のボタンを押すと，打ちかけをもとに 1 回だけ確定する（先に打ちかけを確定しない）．欄のフォーカスは残る．
+    [Theory]
+    [InlineData("CountUp", 8)]
+    [InlineData("CountDown", 6)]
+    public void SpinClick_OnTheCount_StepsFromTheTypedValue_Once(string name, int expected)
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            fixture.Show();
+            var box = TypeCount(fixture, "7");
+
+            PressByMouse(Spin(fixture.Editor, name));
+            fixture.Flush();
+
+            Assert.Equal(expected, Count(fixture));
+            Assert.Equal(expected.ToString(CultureInfo.InvariantCulture), box.Text);
+            Assert.Same(box, Keyboard.FocusedElement);
+            fixture.ViewModel.State.History.Undo();
+            Assert.Equal(1, Count(fixture));
+        });
+    }
+
+    // 人口の欄も同じ．打ちかけの "95" で下を押すと 90 になり，元に戻すと，打つ前の人口に戻る．
+    [Theory]
+    [InlineData("PopulationUp", 100L)]
+    [InlineData("PopulationDown", 90L)]
+    public void SpinClick_OnThePopulation_StepsFromTheTypedValue_Once(string name, long expected)
+    {
+        Run(fixture =>
+        {
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+            var state = fixture.ViewModel.State;
+            state.Apply(PlanEdits.SetSettlement(state.Plan, SettlementInput.Empty with { Population = 1240 }));
+            window.SettlementTab.IsChecked = true;
+            fixture.Flush();
+            var view = VisualTree.Descendants<SettlementView>(window).Single();
+            var box = view.PopulationBox;
+            Assert.True(box.Focus());
+            box.Text = "95";
+
+            PressByMouse(Spin(view, name));
+            fixture.Flush();
+
+            Assert.Equal(expected, state.Plan.Settlement.Population);
+            Assert.Equal(expected.ToString(CultureInfo.InvariantCulture), box.Text);
+            Assert.Same(box, Keyboard.FocusedElement);
+            state.History.Undo();
+            Assert.Equal(1240, state.Plan.Settlement.Population);
+        });
+    }
+
     // ----- データの一覧 -----
 
     // 使えないデータは，一覧で押せない．
@@ -1373,6 +1428,20 @@ public sealed class MainWindowTests
         Assert.True(box.Focus());
         box.Text = text;
         return box;
+    }
+
+    // 名前で上下のボタンを 1 つ引く
+    private static RepeatButton Spin(DependencyObject root, string name) =>
+        VisualTree.Descendants<RepeatButton>(root).Single(button => button.Name == name);
+
+    // マウスの左ボタンで押して離したときと同じ道筋（窓と編集面が先に受ける PreviewMouseDown を含む）
+    private static void PressByMouse(UIElement target)
+    {
+        ThreadKeys.ReleaseAll();
+        foreach (var routed in new[] { Mouse.PreviewMouseDownEvent, Mouse.MouseDownEvent, Mouse.MouseUpEvent })
+        {
+            target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = routed });
+        }
     }
 
     private static int Count(Fixture fixture) =>

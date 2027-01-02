@@ -75,6 +75,8 @@ internal static class Texts
         ["node.disposal"] = ("{0}（捨てる）", "{0} (disposal)"),
         ["node.power"] = ("電力", "power"),
         ["node.count"] = ("台数", "Machines"),
+        ["spin.up"] = ("増やす", "Increase"),
+        ["spin.down"] = ("減らす", "Decrease"),
 
         ["badge.shortage"] = ("不足 −{0}", "short −{0}"),
         ["badge.external"] = ("外から", "external"),

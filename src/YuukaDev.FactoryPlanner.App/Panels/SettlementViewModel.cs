@@ -218,6 +218,8 @@ internal sealed class SettlementViewModel : ObservableObject
         _state = state;
         CommitPopulationCommand = new RelayCommand(CommitPopulation);
         RevertPopulationCommand = new RelayCommand(ShowPopulation);
+        IncreasePopulationCommand = new RelayCommand(() => StepPopulation(1));
+        DecreasePopulationCommand = new RelayCommand(() => StepPopulation(-1));
         _replaceFarm = new RelayCommand(ReplaceFarm, () => _canReplace);
         Chain = new ChainResultViewModel(state, Goals, "settlement.chain.empty", showsMissingRecipes: false);
         Sync();
@@ -239,6 +241,12 @@ internal sealed class SettlementViewModel : ObservableObject
 
     /// <summary>人口の欄を，使う入力の値に戻す．</summary>
     public ICommand RevertPopulationCommand { get; }
+
+    /// <summary>人口を，次に大きい 10 の倍数にして確定する．</summary>
+    public ICommand IncreasePopulationCommand { get; }
+
+    /// <summary>人口を，次に小さい 10 の倍数にして確定する．</summary>
+    public ICommand DecreasePopulationCommand { get; }
 
     /// <summary>住宅の選ぶ欄の項目．先頭は「なし」．</summary>
     public ObservableCollection<SettlementChoice> HousingChoices { get; } = [];
@@ -497,6 +505,14 @@ internal sealed class SettlementViewModel : ObservableObject
 
         // 読めなかったときと，書き方だけが違うとき（全角など）も，欄を整える
         ShowPopulation();
+    }
+
+    // 人口の上下のボタン．欄の打ちかけが読めればその値，読めなければ使う入力の値から動かし，欄の確定と同じ道を通す
+    private void StepPopulation(int direction)
+    {
+        var current = AmountText.TryParsePopulation(PopulationText, out var typed) ? typed : Input.Population;
+        PopulationText = SpinStep.Population(current, direction).ToString(CultureInfo.InvariantCulture);
+        CommitPopulation();
     }
 
     // 使う入力と同じなら何もしない（既定の人口の欄を出入りして確定しただけで，計画に入れない）
