@@ -107,9 +107,10 @@ internal sealed partial class MainViewModel
 
         if (FindUsableByGameName(gameName) is not { } match || !TryUse(match))
         {
-            Notice = State.HasDataset
+            _datasetWarning = State.HasDataset
                 ? State.Loc.Format("notice.dataset.fallback", gameName, State.Dataset.GameName)
                 : State.Loc.Format("notice.dataset.missing", gameName);
+            Notice = _datasetWarning;
         }
     }
 

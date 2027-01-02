@@ -131,7 +131,7 @@ public sealed class ImportInboxTests : IDisposable
         Assert.Equal(ImportTakeStatus.Gone, _inbox.Take(path).Status);
     }
 
-    // 書き手がまだ開いているファイルは，そのままにする（.bad にしない）．閉じたあとで取れる．
+    // ほかが開いているファイルは，Locked で，そのままにする（.bad にしない）．閉じたあとで取れる．
     [Fact]
     public void Take_LockedFile_IsLeftInPlace()
     {
@@ -140,11 +140,56 @@ public sealed class ImportInboxTests : IDisposable
         {
             var result = _inbox.Take(path);
 
-            Assert.Equal(ImportTakeStatus.Gone, result.Status);
+            Assert.Equal(ImportTakeStatus.Locked, result.Status);
         }
 
         Assert.Equal([path], _inbox.Pending(Dataset));
         Assert.Equal(ImportTakeStatus.Taken, _inbox.Take(path).Status);
+    }
+
+    // done が作れない（同じ名前のファイルがある）ときは Stuck で，ファイルはそのまま．
+    [Fact]
+    public void Take_DoneCannotBeCreated_IsStuck()
+    {
+        var path = ImportFiles.Write(Dataset, "a.json", ImportFiles.Chain());
+        File.WriteAllText(Done, "");
+
+        var result = _inbox.Take(path);
+
+        Assert.Equal(ImportTakeStatus.Stuck, result.Status);
+        Assert.Null(result.Import);
+        Assert.Equal([path], _inbox.Pending(Dataset));
+    }
+
+    // よけた .bad も，名前の新しい順に 20 個だけ残す．このアプリが付ける名前でないファイルは消さない．
+    [Fact]
+    public void Take_KeepsOnlyTheNewestTwentyBadFiles()
+    {
+        Directory.CreateDirectory(Imports);
+        File.WriteAllText(Path.Combine(Imports, "0.bad"), "");
+        File.WriteAllText(Path.Combine(Imports, "0.txt.bad"), "");
+        var names = Enumerable.Range(1, 22).Select(n => $"20270102-{n:D6}.json").ToList();
+
+        foreach (var name in names)
+        {
+            Assert.Equal(ImportTakeStatus.Bad, _inbox.Take(ImportFiles.WriteText(Dataset, name, "broken")).Status);
+        }
+
+        Assert.Equal(
+            ["0.bad", "0.txt.bad", .. names.Skip(2).Select(name => name + ".bad")],
+            Directory.GetFiles(Imports).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    // 同じ名前が重なって番号の付いた .bad も，数に入る．
+    [Fact]
+    public void Take_CountsNumberedBadFiles()
+    {
+        for (var n = 0; n < 22; n++)
+        {
+            _inbox.Take(ImportFiles.WriteText(Dataset, "a.json", "broken"));
+        }
+
+        Assert.Equal(20, Directory.GetFiles(Imports, "*.bad").Length);
     }
 
     // done に同じ名前があっても，上書きせず，重ならない名前で移す．

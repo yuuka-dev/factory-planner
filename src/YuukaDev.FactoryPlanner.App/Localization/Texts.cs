@@ -274,6 +274,9 @@ internal static class Texts
             "取り込める箱がありませんでした．MOD で書き出し直してください",
             "Nothing could be imported. Export again from the mod"),
         ["notice.import.bad"] = ("取り込みのファイルを読めませんでした: {0}", "Could not read the import file: {0}"),
+        ["notice.import.locked"] = (
+            "取り込みのファイルを開けませんでした（ほかのプログラムが使用中）: {0}",
+            "Could not open the import file (in use by another program): {0}"),
         ["notice.import.other"] = (
             "{0} の取り込みが届いています．データセットを切り替えると取り込みます",
             "An import for {0} has arrived. Switch the dataset to import it"),

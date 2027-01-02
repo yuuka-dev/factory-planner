@@ -661,7 +661,8 @@ public class FactoryImportAssemblerTests
     }
 
     // 手間が「出口の口の数 × 通すだけの建物の数」にならないこと（同じ箱の口は，まとめて 1 回たどる）．
-    // 口ごとにたどると 5000 万歩になって，時間の上限を大きく超える．まとめれば 5 万歩ほど
+    // 口ごとにたどると 5000 万歩になって，時間の上限を大きく超える．まとめれば 5 万歩ほど．
+    // 上限は，遅い CI の実行環境でも落ちないように 5 秒にする（口ごとにたどる前の作りは 8.7 秒かかるので，区別できる）
     [Fact]
     public void Links_ManyMachinesOnOneLongBus()
     {
@@ -687,7 +688,7 @@ public class FactoryImportAssemblerTests
         watch.Stop();
 
         Assert.Equal([SmeltToShape], LinksOf(import));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"時間がかかりすぎます: {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"時間がかかりすぎます: {watch.Elapsed}");
     }
 
     // まとめた結果は，書き手と読み手を通る

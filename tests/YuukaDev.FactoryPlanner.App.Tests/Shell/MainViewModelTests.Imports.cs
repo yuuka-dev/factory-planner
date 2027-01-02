@@ -298,6 +298,160 @@ public sealed partial class MainViewModelTests
         Assert.Equal("", viewModel.Notice);
     });
 
+    // ----- 使用中・移せない -----
+
+    // ほかが開いている間はタブを足さず，見張りのやり直しで，閉じたあとに取り込む．
+    [Fact]
+    public void WatchImports_LockedFile_IsImportedAfterRelease() => Sta.Run(() =>
+    {
+        var a = AddDataset("A-factory");
+        var viewModel = Launch();
+        viewModel.WatchImports();
+        try
+        {
+            var path = ImportFiles.Write(a, "a.json", ImportFiles.Chain());
+            using (Lock(path))
+            {
+                Pump.For(TimeSpan.FromMilliseconds(500));
+
+                Assert.Single(viewModel.State.Book.Tabs);
+                Assert.Equal("", viewModel.Notice);
+                Assert.True(File.Exists(path));
+            }
+
+            // 新しい知らせは無くても，やり直しで取り込む
+            Assert.True(Pump.Until(() => viewModel.State.Book.Tabs.Count == 2));
+            Assert.Equal(ImportDone, viewModel.Notice);
+        }
+        finally
+        {
+            viewModel.StopWatchingImports();
+        }
+    });
+
+    // ずっと開かれていれば，5 回で諦めて知らせ，ファイルは残す．次の確認で取り込む．
+    [Fact]
+    public void WatchImports_StillLocked_GivesUpAfterFiveAttempts() => Sta.Run(() =>
+    {
+        var a = AddDataset("A-factory");
+        var viewModel = Launch();
+        viewModel.WatchImports();
+        try
+        {
+            var path = ImportFiles.Write(a, "a.json", ImportFiles.Chain());
+            using (Lock(path))
+            {
+                Assert.True(Pump.Until(() => viewModel.Notice.Length > 0));
+                Pump.For(TimeSpan.FromMilliseconds(1000));
+
+                Assert.Equal("取り込みのファイルを開けませんでした（ほかのプログラムが使用中）: a.json", viewModel.Notice);
+                Assert.Equal(5, File.ReadAllLines(_log.CurrentFile)
+                    .Count(line => line.Contains("使用中", StringComparison.Ordinal)));
+                Assert.Single(viewModel.State.Book.Tabs);
+                Assert.True(File.Exists(path));
+            }
+
+            viewModel.CheckImports();
+
+            Assert.Equal(2, viewModel.State.Book.Tabs.Count);
+        }
+        finally
+        {
+            viewModel.StopWatchingImports();
+        }
+    });
+
+    // 起動のときに使用中だったものは，見張り始めたときにやり直す．
+    [Fact]
+    public void WatchImports_RetriesAFileLockedAtStartup() => Sta.Run(() =>
+    {
+        var a = AddDataset("A-factory");
+        var path = ImportFiles.Write(a, "a.json", ImportFiles.Chain());
+        var held = Lock(path);
+        var viewModel = Launch();
+        held.Dispose();
+        Assert.Single(viewModel.State.Book.Tabs);
+
+        viewModel.WatchImports();
+        try
+        {
+            Assert.True(Pump.Until(() => viewModel.State.Book.Tabs.Count == 2));
+        }
+        finally
+        {
+            viewModel.StopWatchingImports();
+        }
+    });
+
+    // 取り込めたものの知らせは残して，使用中の知らせを後ろに付ける（同じ文は重ねない）．
+    [Fact]
+    public void CheckImports_GoodAndLocked_KeepsTheImportNotice()
+    {
+        var a = AddDataset("A-factory");
+        var viewModel = Launch();
+        ImportFiles.Write(a, "a.json", ImportFiles.Chain());
+        var path = ImportFiles.Write(a, "b.json", ImportFiles.Chain());
+        using var held = Lock(path);
+        var locked = $"{ImportDone} 取り込みのファイルを開けませんでした（ほかのプログラムが使用中）: b.json";
+
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            viewModel.CheckImports();
+            Assert.Equal(ImportDone, viewModel.Notice);
+        }
+
+        viewModel.CheckImports();
+        Assert.Equal(locked, viewModel.Notice);
+
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            viewModel.CheckImports();
+        }
+
+        Assert.Equal(locked, viewModel.Notice);
+    }
+
+    // done へ移せないファイルは，1 回だけ知らせる（ファイルは残る）．
+    [Fact]
+    public void CheckImports_CannotMove_TellsOnce()
+    {
+        var a = AddDataset("A-factory");
+        var viewModel = Launch();
+        var path = ImportFiles.Write(a, "a.json", ImportFiles.Chain());
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, FactoryImportFields.DoneFolder), "");
+
+        viewModel.CheckImports();
+
+        Assert.Equal("取り込みのファイルを読めませんでした: a.json", viewModel.Notice);
+        Assert.Single(viewModel.State.Book.Tabs);
+        Assert.True(File.Exists(path));
+
+        AddBox(viewModel);
+        viewModel.CheckImports();
+
+        Assert.Equal("", viewModel.Notice);
+    }
+
+    // ----- データの知らせを残す -----
+
+    // 開いたファイルのデータが無いという知らせは，取り込みの知らせで消さず，後ろに付ける．
+    [Theory]
+    [InlineData("A-factory", ImportDone)]
+    [InlineData("B-factory", "別の工場 の取り込みが届いています．データセットを切り替えると取り込みます")]
+    public void Start_MissingDatasetWarning_IsKeptBeforeTheImportNotice(string arrivesIn, string importNotice)
+    {
+        var a = AddDataset("A-factory");
+        AddDataset("B-factory", gameName: "別の工場");
+        ImportFiles.Write(Path.Combine(_paths.DatasetsRoot, arrivesIn), "a.json", ImportFiles.Chain());
+
+        var viewModel = Launch(lastDataset: a, fileToOpen: PlanFileWith("c.fplan", gameName: "無い工場"));
+
+        Assert.Equal($"計画のデータ「無い工場」が無いので，「見本の工場」で開きました． {importNotice}", viewModel.Notice);
+    }
+
+    // ほかが開いているファイル（共有を許さない）
+    private static FileStream Lock(string path) => new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
     // ----- 見張りから -----
 
     // 起動している間に届いたファイルは，見張りが取り込む．

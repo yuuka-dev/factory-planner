@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using YuukaDev.FactoryPlanner.Core.Imports;
 using YuukaDev.FactoryPlanner.DatasetFormat;
 
@@ -14,8 +15,14 @@ internal enum ImportTakeStatus
     /// <summary>読めないファイルだったので，名前を変えてよけた．</summary>
     Bad,
 
-    /// <summary>もう無いか，ほかが開いているので取れなかった（開いているだけなら，ファイルはそのまま残る）．</summary>
+    /// <summary>もう無い（ほかが取った，消された）．</summary>
     Gone,
+
+    /// <summary>ほかが開いている（共有の違反）．ファイルはそのまま残るので，少し置けば取れることがある．</summary>
+    Locked,
+
+    /// <summary>ファイルはあるのに，<c>done</c> へ移せない（権限が無いなど）．ファイルはそのまま残る．</summary>
+    Stuck,
 }
 
 /// <summary>取り込みのファイル 1 つを取った結果．</summary>
@@ -27,10 +34,13 @@ internal sealed record ImportTakeResult(ImportTakeStatus Status, FactoryImport? 
 /// データセットの <c>imports</c> に届いた取り込みのファイルを受け取る．どのメソッドも例外を出さない（失敗はログに書く）．
 /// フォルダは，取るファイルがあるときのほかは作らない．
 /// </summary>
-internal sealed class ImportInbox
+internal sealed partial class ImportInbox
 {
     /// <summary><c>done</c> に残すファイルの数．</summary>
     public const int MaxDone = 20;
+
+    /// <summary><c>imports</c> に残す，よけた（<c>.bad</c> の）ファイルの数．</summary>
+    public const int MaxBad = 20;
 
     // 読めないファイルの名前の後ろに付ける
     private const string BadSuffix = ".bad";
@@ -57,6 +67,7 @@ internal sealed class ImportInbox
     public ImportTakeResult Take(string filePath)
     {
         var gone = new ImportTakeResult(ImportTakeStatus.Gone, null);
+        var locked = new ImportTakeResult(ImportTakeStatus.Locked, null);
         try
         {
             var imports = Path.GetDirectoryName(Path.GetFullPath(filePath))!;
@@ -81,17 +92,23 @@ internal sealed class ImportInbox
                 return new ImportTakeResult(ImportTakeStatus.Bad, null);
             }
 
-            TrimDone(done);
+            KeepNewest(Files(done), MaxDone);
             return new ImportTakeResult(ImportTakeStatus.Taken, import);
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
             return gone;
         }
+        catch (IOException e) when (IsSharingViolation(e))
+        {
+            // MOD が置いた直後は，ウイルス対策や同期のソフトが開いていることがある
+            _log.Info($"取り込みのファイルは，ほかのプログラムが使用中です: {filePath}");
+            return locked;
+        }
         catch (Exception e) when (IsFileFailure(e))
         {
             _log.Error($"取り込みのファイルを取れません: {filePath}", e);
-            return gone;
+            return File.Exists(filePath) ? new ImportTakeResult(ImportTakeStatus.Stuck, null) : gone;
         }
     }
 
@@ -126,7 +143,11 @@ internal sealed class ImportInbox
     }
 
     // フォルダの直下の *.json（名前の順）
-    private IReadOnlyList<string> Files(string folder)
+    private IReadOnlyList<string> Files(string folder) => Files(folder,
+        static file => file.EndsWith(FactoryImportFields.FileExtension, StringComparison.OrdinalIgnoreCase));
+
+    // フォルダの直下の，当てはまるファイル（名前の順）
+    private IReadOnlyList<string> Files(string folder, Func<string, bool> matches)
     {
         try
         {
@@ -138,7 +159,7 @@ internal sealed class ImportInbox
             return
             [
                 .. Directory.EnumerateFiles(folder)
-                    .Where(static file => file.EndsWith(FactoryImportFields.FileExtension, StringComparison.OrdinalIgnoreCase))
+                    .Where(matches)
                     .Order(StringComparer.OrdinalIgnoreCase),
             ];
         }
@@ -175,12 +196,15 @@ internal sealed class ImportInbox
         {
             _log.Error($"読めない取り込みのファイルをよけられません: {claimed}", e);
         }
+
+        // 消すのは，ここで付ける形の名前だけ
+        KeepNewest(Files(imports, static file => BadName().IsMatch(file)), MaxBad);
     }
 
-    // 名前の新しい順に MaxDone 個だけ残す
-    private void TrimDone(string done)
+    // 名前の順に並んだファイルを，新しい順に count 個だけ残す
+    private void KeepNewest(IReadOnlyList<string> files, int count)
     {
-        foreach (var file in Files(done).Reverse().Skip(MaxDone))
+        foreach (var file in files.Reverse().Skip(count))
         {
             try
             {
@@ -188,11 +212,18 @@ internal sealed class ImportInbox
             }
             catch (Exception e) when (IsFileFailure(e))
             {
-                _log.Error($"取り込み終えたファイルを消せません: {file}", e);
+                _log.Error($"取り込みの古いファイルを消せません: {file}", e);
             }
         }
     }
 
     private static bool IsFileFailure(Exception e) =>
         e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
+
+    // ほかが開いているための失敗（ERROR_SHARING_VIOLATION と ERROR_LOCK_VIOLATION）
+    private static bool IsSharingViolation(IOException e) => (e.HResult & 0xFFFF) is 32 or 33;
+
+    // よけたファイルの名前（a.json.bad と，重なったときの a.json-2.bad）
+    [GeneratedRegex(@"\.json(-\d+)?\.bad$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BadName();
 }

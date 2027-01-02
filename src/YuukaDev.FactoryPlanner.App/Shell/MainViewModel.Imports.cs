@@ -11,7 +11,20 @@ namespace YuukaDev.FactoryPlanner.App.Shell;
 // MainViewModel のうち，ゲームからの取り込み（届いたファイルを，新しいタブにする）
 internal sealed partial class MainViewModel
 {
+    // ほかが開いているファイルを，続けて取りに行く回数
+    private const int MaxLockedAttempts = 5;
+
+    // ほかが開いていて取れなかったファイル → 取りに行った回数
+    private readonly Dictionary<string, int> _lockedImports = new(StringComparer.OrdinalIgnoreCase);
+
+    // done へ移せないと知らせたファイル（同じものは，2 度知らせない）
+    private readonly HashSet<string> _stuckImports = new(StringComparer.OrdinalIgnoreCase);
+
     private ImportWatcher? _importWatcher;
+
+    // 最後に出した，データが無いという知らせと，取り込みの知らせ（次の知らせで消さないように，覚えておく）
+    private string _datasetWarning = "";
+    private string _importNotice = "";
 
     /// <summary>取り込みのフォルダを見張り始める．画面のスレッドから呼び，終わるときに <see cref="StopWatchingImports"/> を呼ぶ．</summary>
     public void WatchImports()
@@ -20,6 +33,12 @@ internal sealed partial class MainViewModel
         {
             _importWatcher = new ImportWatcher(_library.Paths.DatasetsRoot, _log);
             _importWatcher.Changed += OnImportsArrived;
+
+            // 起動のときに使用中だったものは，ここからやり直す
+            if (_lockedImports.Count > 0)
+            {
+                _importWatcher.Retry();
+            }
         }
     }
 
@@ -55,13 +74,33 @@ internal sealed partial class MainViewModel
             return true;
         }
 
-        // 知らせは，最後に取り込んだもの．読めなかったファイルがあれば，上書きされないように後ろに付ける
+        // タブを足すと知らせが消えるので，先に覚える
+        var before = Notice;
+
+        // 知らせは，最後に取り込んだもの．取り込めなかったファイルがあれば，上書きされないように後ろに付ける
         string? imported = null;
         string? unreadable = null;
+        string? locked = null;
         foreach (var file in files)
         {
             var taken = _inbox.Take(file);
+            if (taken.Status == ImportTakeStatus.Locked)
+            {
+                locked = RetryLocked(file) ?? locked;
+                continue;
+            }
+
+            _lockedImports.Remove(file);
             if (taken.Status == ImportTakeStatus.Gone)
+            {
+                continue;
+            }
+
+            if (taken.Status != ImportTakeStatus.Stuck)
+            {
+                _stuckImports.Remove(file);
+            }
+            else if (!_stuckImports.Add(file))
             {
                 continue;
             }
@@ -76,12 +115,41 @@ internal sealed partial class MainViewModel
             }
         }
 
-        if (imported is not null || unreadable is not null)
+        if (imported is not null || unreadable is not null || locked is not null)
         {
-            Notice = string.Join(" ", new[] { imported, unreadable }.OfType<string>());
+            // 使用中で諦めた知らせだけのときは，少し前に出した取り込みの知らせを残す
+            ShowImportNotice(before, keepImportNotice: imported is null && unreadable is null,
+                imported, unreadable, locked);
         }
 
         return true;
+    }
+
+    // 使用中のファイル: 少し置いてやり直す．MaxLockedAttempts 回目も使用中なら，知らせる文を返して数え直す
+    // （ファイルは残るので，次の確認でまた取りに行く）
+    private string? RetryLocked(string file)
+    {
+        var attempts = _lockedImports.GetValueOrDefault(file) + 1;
+        if (attempts < MaxLockedAttempts)
+        {
+            _lockedImports[file] = attempts;
+            _importWatcher?.Retry();
+            return null;
+        }
+
+        _lockedImports.Remove(file);
+        return State.Loc.Format("notice.import.locked", Path.GetFileName(file));
+    }
+
+    // 取り込みの知らせを出す．出ている知らせがデータが無いというものなら，消さずに後ろに付ける
+    private void ShowImportNotice(string before, bool keepImportNotice, params string?[] texts)
+    {
+        var kept = keepImportNotice && before == _importNotice ? before
+            : _datasetWarning.Length > 0 && before.StartsWith(_datasetWarning, StringComparison.Ordinal) ? _datasetWarning
+            : "";
+        var added = texts.OfType<string>().Where(text => !kept.Contains(text, StringComparison.Ordinal));
+        _importNotice = string.Join(" ", added.Prepend(kept).Where(static text => text.Length > 0));
+        Notice = _importNotice;
     }
 
     private bool HasPendingImports() =>
@@ -176,8 +244,8 @@ internal sealed partial class MainViewModel
         if (_inbox.OtherGamesWithPending(openFolder) is [var folder, ..])
         {
             var name = FindByFolder(folder)?.Choice.GameName;
-            Notice = State.Loc.Format("notice.import.other",
-                string.IsNullOrEmpty(name) ? Path.GetFileName(folder) : name);
+            ShowImportNotice(Notice, keepImportNotice: false, State.Loc.Format("notice.import.other",
+                string.IsNullOrEmpty(name) ? Path.GetFileName(folder) : name));
         }
     }
 }
