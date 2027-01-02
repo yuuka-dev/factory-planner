@@ -208,6 +208,43 @@ public sealed class MainWindowTests
         });
     }
 
+    // 「データ」の一覧は，選んでいるときは狭くまで縮み，吹き出しに選んでいるデータの名前が出る．
+    [Fact]
+    public void Bar_DatasetList_Selected_ShrinksAndShowsTooltip()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            Assert.Equal(60, window.DatasetList.MinWidth);
+            Assert.Equal(fixture.ViewModel.SelectedDataset!.Label, window.DatasetList.ToolTip);
+            Assert.Empty(watch.Messages);
+        });
+    }
+
+    // 項目があっても何も選んでいなければ（どれも使えないとき），一覧は広めの幅のままで，吹き出しは出ない．
+    [Fact]
+    public void Bar_DatasetList_NothingSelected_KeepsWidth_AndHasNoTooltip()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            var folder = Path.Combine(fixture.Paths.DatasetsRoot, "Broken");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "dataset.json"), "{");
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            Assert.NotEmpty(window.DatasetList.Items);
+            Assert.Null(window.DatasetList.SelectedItem);
+            Assert.Equal(140, window.DatasetList.MinWidth);
+            Assert.Null(window.DatasetList.ToolTip);
+            Assert.Empty(watch.Messages);
+        }, withDataset: false);
+    }
+
     // 上の帯の「整列」は，裏側の命令に結び付き，箱が 2 つ以上になると押せる．
     [Fact]
     public void ArrangeButton_IsBoundToArrangeCommand()

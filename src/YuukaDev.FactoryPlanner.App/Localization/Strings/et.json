@@ -38,7 +38,7 @@
   "left.tab.recipes": "Retseptid",
   "left.tab.products": "Tooted",
   "left.tab.buildings": "Ehitised",
-  "left.product.counts": "Toodab: {0} · Kasutab: {1}",
+  "left.product.counts": "Tootmine: {0} · Kasutus: {1}",
   "left.building.recipes": "Retseptid: {0}",
   "left.empty.products": "Sobivaid tooteid pole.",
   "left.empty.buildings": "Sobivaid ehitisi pole.",

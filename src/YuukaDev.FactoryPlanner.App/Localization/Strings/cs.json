@@ -38,7 +38,7 @@
   "left.tab.recipes": "Recepty",
   "left.tab.products": "Produkty",
   "left.tab.buildings": "Budovy",
-  "left.product.counts": "Vyrábí: {0} · Spotřebovává: {1}",
+  "left.product.counts": "Výroba: {0} · Spotřeba: {1}",
   "left.building.recipes": "Recepty: {0}",
   "left.empty.products": "Žádné odpovídající produkty.",
   "left.empty.buildings": "Žádné odpovídající budovy.",

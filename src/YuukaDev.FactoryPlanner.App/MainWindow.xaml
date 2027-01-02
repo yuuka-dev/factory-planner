@@ -104,13 +104,19 @@
                               ItemsSource="{Binding Datasets}" SelectedItem="{Binding SelectedDataset}"
                               SelectionChanged="OnDatasetSelectionChanged">
                         <!-- 上の帯の文言が長い言語で，窓が狭いときは，一覧が縮んで「…」になる（最小の幅を大きくすると，右端と ▾ が切れる）．
-                             項目が無いときは，中身から幅が決まらないので，広めの最小の幅を保つ -->
+                             項目が無いときと，何も選んでいないとき（どれも使えない）は，中身から幅が決まらないので，広めの最小の幅を保つ．
+                             閉じた一覧の表示の部分はマウスが当たらないので，「…」になった名前を読める吹き出しは，一覧そのものに付ける -->
                         <ComboBox.Style>
                             <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
                                 <Setter Property="MinWidth" Value="60" />
+                                <Setter Property="ToolTip" Value="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}" />
                                 <Style.Triggers>
                                     <Trigger Property="HasItems" Value="False">
                                         <Setter Property="MinWidth" Value="140" />
+                                    </Trigger>
+                                    <Trigger Property="SelectedItem" Value="{x:Null}">
+                                        <Setter Property="MinWidth" Value="140" />
+                                        <Setter Property="ToolTip" Value="{x:Null}" />
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>

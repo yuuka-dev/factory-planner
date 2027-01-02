@@ -38,7 +38,7 @@
   "left.tab.recipes": "Receptury",
   "left.tab.products": "Produkty",
   "left.tab.buildings": "Budynki",
-  "left.product.counts": "Wytwarza: {0} · Zużywa: {1}",
+  "left.product.counts": "Produkcja: {0} · Zużycie: {1}",
   "left.building.recipes": "Receptury: {0}",
   "left.empty.products": "Brak pasujących produktów.",
   "left.empty.buildings": "Brak pasujących budynków.",
