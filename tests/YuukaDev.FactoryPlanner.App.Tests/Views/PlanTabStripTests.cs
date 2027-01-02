@@ -259,6 +259,23 @@ public sealed class PlanTabStripTests
         });
     }
 
+    // 右クリックのメニュー（見た目の鍵で字を指定している）も，言語のフォントに付いてくる．
+    [Fact]
+    public void ContextMenu_FollowsTheLanguageFont()
+    {
+        OnScreen(screen =>
+        {
+            var menu = Menu(screen, 0);
+            Assert.StartsWith("Noto Sans JP", menu.FontFamily.Source, StringComparison.Ordinal);
+
+            AppFont.Apply(UiLanguage.FromCode("ko")!);
+            screen.Host.Flush();
+
+            Assert.StartsWith("Malgun Gothic", menu.FontFamily.Source, StringComparison.Ordinal);
+            Assert.Empty(screen.Watch.Messages);
+        });
+    }
+
     // ----- 長い名前と，多いタブ -----
 
     // 200 文字の名前（改行が混ざっていても）で，帯の高さは変わらず，名前は上限の幅で「…」になる．重ねると全部が出る．

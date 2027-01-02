@@ -49,6 +49,7 @@ internal sealed class PlannerState
         _book = History.Current;
         ActiveTabId = PlanBook.FirstTabId;
         Dataset = NoDataset;
+        loc.SetDatasetLanguages(Dataset.Languages);
         Recalculate();
         History.Changed += OnHistoryChanged;
         loc.LanguageChanged += () => Refreshed?.Invoke(RefreshReason.Language);
@@ -120,6 +121,8 @@ internal sealed class PlannerState
     public void SetDataset(Dataset? dataset)
     {
         Dataset = dataset ?? NoDataset;
+        // このあとの知らせで名前を引くので，先に，名前を引く言語を合わせる
+        Loc.SetDatasetLanguages(Dataset.Languages);
         _productIcons.Clear();
         _buildingIcons.Clear();
         _farmIcons.Clear();

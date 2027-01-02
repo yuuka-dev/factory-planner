@@ -263,7 +263,7 @@
                 <!-- 丸からすぐ曲がり始める（まっすぐな足を付けると，近い箱の間で線がくねる） -->
                 <Setter Property="Spacing" Value="0" />
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+                <Setter Property="FontFamily" Value="{DynamicResource AppFont}" />
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="TextBackground" Value="{DynamicResource WireLabelBrush}" />
                 <Setter Property="TextBorderBrush" Value="{DynamicResource WireLabelEdgeBrush}" />
@@ -453,7 +453,7 @@
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="2,0,2,4">
                             <ContentControl Style="{StaticResource IconBox}" Content="{Binding ProductIconPath}" Width="18" Height="18" />
-                            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Margin="5,0,0,0"
+                            <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontWeight="Bold" FontSize="12" Margin="5,0,0,0"
                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="2,4,2,0">

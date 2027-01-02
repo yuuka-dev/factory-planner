@@ -100,9 +100,27 @@
                 <!-- 見出しとデータの一覧（右に寄せる）．幅が足りないときは，一覧のほうが縮む（見出しは欠けない） -->
                 <DockPanel DockPanel.Dock="Right" Margin="12,0,0,0">
                     <TextBlock x:Name="DatasetLabel" DockPanel.Dock="Left" Text="{l:Text bar.dataset}" Style="{StaticResource BarLabel}" Margin="0,0,6,0" />
-                    <ComboBox x:Name="DatasetList" MinWidth="140" MaxWidth="360"
+                    <ComboBox x:Name="DatasetList" MaxWidth="360"
                               ItemsSource="{Binding Datasets}" SelectedItem="{Binding SelectedDataset}"
                               SelectionChanged="OnDatasetSelectionChanged">
+                        <!-- 上の帯の文言が長い言語で，窓が狭いときは，一覧が縮んで「…」になる（最小の幅を大きくすると，右端と ▾ が切れる）．
+                             項目が無いときと，何も選んでいないとき（どれも使えない）は，中身から幅が決まらないので，広めの最小の幅を保つ．
+                             閉じた一覧の表示の部分はマウスが当たらないので，「…」になった名前を読める吹き出しは，一覧そのものに付ける -->
+                        <ComboBox.Style>
+                            <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                                <Setter Property="MinWidth" Value="60" />
+                                <Setter Property="ToolTip" Value="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}" />
+                                <Style.Triggers>
+                                    <Trigger Property="HasItems" Value="False">
+                                        <Setter Property="MinWidth" Value="140" />
+                                    </Trigger>
+                                    <Trigger Property="SelectedItem" Value="{x:Null}">
+                                        <Setter Property="MinWidth" Value="140" />
+                                        <Setter Property="ToolTip" Value="{x:Null}" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ComboBox.Style>
                         <ComboBox.ItemContainerStyle>
                             <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
                                 <Setter Property="IsEnabled" Value="{Binding Choice.IsUsable}" />

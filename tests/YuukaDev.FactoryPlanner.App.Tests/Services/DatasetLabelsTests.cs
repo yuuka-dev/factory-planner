@@ -17,23 +17,23 @@ public sealed class DatasetLabelsTests
     private static DatasetChoice Unusable(string folder, DatasetEntryStatus status) =>
         new(Path.Combine(@"C:\datasets", folder), folder, 0, null, status, false);
 
-    private static string Label(DatasetChoice choice, UiLanguage language = UiLanguage.Japanese) =>
-        DatasetLabels.For(choice, new Loc(language), Zone);
+    private static string Label(DatasetChoice choice, string language = "ja") =>
+        DatasetLabels.For(choice, new Loc(UiLanguage.FromCode(language)!), Zone);
 
     // ゲーム名と，MOD の数と，その時差での書き出した時刻を出す．
     [Theory]
-    [InlineData(UiLanguage.Japanese, "見本の工場（MOD 1・1/1 09:00 書き出し）")]
-    [InlineData(UiLanguage.English, "見本の工場 (mods: 1, exported 1/1 09:00)")]
-    public void Ok_ShowsNameModsAndLocalTime(UiLanguage language, string expected)
+    [InlineData("ja", "見本の工場（MOD 1・1/1 09:00 書き出し）")]
+    [InlineData("en", "見本の工場 (mods: 1, exported 1/1 09:00)")]
+    public void Ok_ShowsNameModsAndLocalTime(string language, string expected)
     {
         Assert.Equal(expected, Label(Ok("見本の工場", 1, Exported), language));
     }
 
     // 時刻が分からなければ，出さない．
     [Theory]
-    [InlineData(UiLanguage.Japanese, "見本の工場（MOD 1）")]
-    [InlineData(UiLanguage.English, "見本の工場 (mods: 1)")]
-    public void Ok_NoTime(UiLanguage language, string expected)
+    [InlineData("ja", "見本の工場（MOD 1）")]
+    [InlineData("en", "見本の工場 (mods: 1)")]
+    public void Ok_NoTime(string language, string expected)
     {
         Assert.Equal(expected, Label(Ok("見本の工場", 1, null), language));
     }

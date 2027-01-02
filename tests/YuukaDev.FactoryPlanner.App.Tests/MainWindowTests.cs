@@ -208,6 +208,43 @@ public sealed class MainWindowTests
         });
     }
 
+    // 「データ」の一覧は，選んでいるときは狭くまで縮み，吹き出しに選んでいるデータの名前が出る．
+    [Fact]
+    public void Bar_DatasetList_Selected_ShrinksAndShowsTooltip()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            Assert.Equal(60, window.DatasetList.MinWidth);
+            Assert.Equal(fixture.ViewModel.SelectedDataset!.Label, window.DatasetList.ToolTip);
+            Assert.Empty(watch.Messages);
+        });
+    }
+
+    // 項目があっても何も選んでいなければ（どれも使えないとき），一覧は広めの幅のままで，吹き出しは出ない．
+    [Fact]
+    public void Bar_DatasetList_NothingSelected_KeepsWidth_AndHasNoTooltip()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            var folder = Path.Combine(fixture.Paths.DatasetsRoot, "Broken");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "dataset.json"), "{");
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            Assert.NotEmpty(window.DatasetList.Items);
+            Assert.Null(window.DatasetList.SelectedItem);
+            Assert.Equal(140, window.DatasetList.MinWidth);
+            Assert.Null(window.DatasetList.ToolTip);
+            Assert.Empty(watch.Messages);
+        }, withDataset: false);
+    }
+
     // 上の帯の「整列」は，裏側の命令に結び付き，箱が 2 つ以上になると押せる．
     [Fact]
     public void ArrangeButton_IsBoundToArrangeCommand()
@@ -605,15 +642,77 @@ public sealed class MainWindowTests
             Assert.Equal(folder, fixture.ViewModel.SelectedDataset!.Choice.FolderPath);
             Assert.Same(fixture.ViewModel.SelectedDataset, window.DatasetList.SelectedItem);
 
-            ComboClick.Select(window.LanguageList, 1, fixture.Flush);
+            // いまと違う言語を押す（設定は日本語なので，先頭の英語）
+            const int target = 0;
 
-            Assert.Equal(UiLanguage.English, fixture.ViewModel.SelectedLanguage.Language);
-            Assert.Equal(1, window.LanguageList.SelectedIndex);
+            ComboClick.Select(window.LanguageList, target, fixture.Flush);
+
+            Assert.Equal(UiLanguage.All[target], fixture.ViewModel.SelectedLanguage.Language);
+            Assert.Equal(target, window.LanguageList.SelectedIndex);
             Assert.Empty(watch.Messages);
         });
     }
 
     // ----- 言語 -----
+
+    // 言語を変えると，窓の中の文字のフォントが，その言語のものになる（出したまま替わる）．
+    [Fact]
+    public void Language_SwitchesTheFont()
+    {
+        Run(fixture =>
+        {
+            using var watch = new BindingErrorWatch();
+            fixture.ViewModel.Start(null);
+            fixture.ViewModel.State.Apply(ViewPlans.P().Plan);
+            var window = fixture.Show();
+            AssertFont(window, "Noto Sans JP");
+
+            foreach (var (code, font) in new[]
+                     {
+                         ("ko", "Malgun Gothic"), ("zh-Hans", "Microsoft YaHei UI"),
+                         ("zh-Hant", "Microsoft JhengHei UI"), ("de", "Segoe UI"), ("ja", "Noto Sans JP"),
+                     })
+            {
+                fixture.ViewModel.SelectedLanguage =
+                    fixture.ViewModel.Languages.Single(option => option.Language.Code == code);
+                fixture.Flush();
+
+                AssertFont(window, font);
+            }
+
+            Assert.Empty(watch.Messages);
+        });
+    }
+
+    // 起動のときから，設定の言語のフォントで出る（あとから作る画面も）．
+    [Fact]
+    public void Start_UsesTheFontOfTheSavedLanguage()
+    {
+        Run(fixture =>
+        {
+            fixture.Settings.Save(new AppSettings("ko", null, [], null));
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            AssertFont(window, "Malgun Gothic");
+        });
+    }
+
+    // 窓の文字，上の帯のメニュー，線のラベルのフォントが，どれも font で始まる．
+    private static void AssertFont(MainWindow window, string font)
+    {
+        var families = VisualTree.Descendants<TextBlock>(window).Where(text => text.IsVisible)
+            .Select(text => text.FontFamily)
+            .Concat(VisualTree.Descendants<Menu>(window).Select(menu => menu.FontFamily))
+            .Concat(VisualTree.Descendants<LabeledConnection>(window).Select(wire => wire.FontFamily))
+            .Select(family => family.Source)
+            .Distinct()
+            .ToArray();
+
+        Assert.NotEmpty(VisualTree.Descendants<Menu>(window));
+        var source = Assert.Single(families);
+        Assert.StartsWith(font, source, StringComparison.Ordinal);
+    }
 
     // 英語に切り替えると，全部の文字が英語になる．
     [Fact]

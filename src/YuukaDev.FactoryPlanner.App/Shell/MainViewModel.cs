@@ -299,7 +299,7 @@ internal sealed partial class MainViewModel : ObservableObject
 
     /// <summary>選べる言語．</summary>
     public IReadOnlyList<LanguageOption> Languages { get; } =
-        [new(UiLanguage.Japanese, "日本語"), new(UiLanguage.English, "English")];
+        [.. UiLanguage.All.Select(language => new LanguageOption(language, language.NativeName))];
 
     /// <summary>いまの言語．変えると，画面の文言が変わり，設定に覚える．</summary>
     public LanguageOption SelectedLanguage
@@ -367,6 +367,7 @@ internal sealed partial class MainViewModel : ObservableObject
     /// <param name="fileToOpen">開くファイル．無ければ null．</param>
     public void Start(string? fileToOpen)
     {
+        LogLoadErrors(_log, Texts.LoadErrors);
         _settings = _settingsStore.Load();
         ShowLanguage(Loc.FromCode(_settings.Language) ?? Loc.FromCulture(CultureInfo.CurrentUICulture));
         ShowTheme(AppTheme.Find(_settings.Theme));
@@ -383,6 +384,17 @@ internal sealed partial class MainViewModel : ObservableObject
 
         // 開くと計画を入れ替えるので，取り込みは開いたあと
         CheckImports();
+    }
+
+    /// <summary>読めなかった言語のファイルがあれば，ログに残す（その言語は英語で出る）．</summary>
+    /// <param name="log">書く先．</param>
+    /// <param name="errors">読めなかったファイルごとの 1 行（<see cref="Texts.LoadErrors"/>）．</param>
+    internal static void LogLoadErrors(AppLog log, IEnumerable<string> errors)
+    {
+        foreach (var error in errors)
+        {
+            log.Error($"言語のファイルが読めません: {error}");
+        }
     }
 
     /// <summary>設定を書く（閉じるとき）．</summary>
@@ -483,6 +495,7 @@ internal sealed partial class MainViewModel : ObservableObject
     private void ShowLanguage(UiLanguage language)
     {
         _selectedLanguage = OptionFor(language);
+        AppFont.Apply(language);
         State.Loc.Language = language;
         Raise(nameof(SelectedLanguage));
     }

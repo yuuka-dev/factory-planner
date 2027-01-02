@@ -465,9 +465,9 @@ public sealed class ManualEditorTests
     }
 
     // 見本のデータを選んだ状態で，窓の裏側を作る．
-    private static ManualEditorViewModel Create(ManualNode? node = null, UiLanguage language = UiLanguage.Japanese)
+    private static ManualEditorViewModel Create(ManualNode? node = null, UiLanguage? language = null)
     {
-        var state = new PlannerState(new Loc(language));
+        var state = new PlannerState(new Loc(language ?? UiLanguage.Japanese));
         state.SetDataset(SampleData.Load());
         return new ManualEditorViewModel(state, node);
     }

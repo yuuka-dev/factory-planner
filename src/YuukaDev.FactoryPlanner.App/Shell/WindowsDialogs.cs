@@ -19,7 +19,7 @@ internal sealed class WindowsDialogs(Func<Window?> owner, Loc loc) : IDialogs
     /// <inheritdoc />
     public string? PickOpenFile()
     {
-        var dialog = new OpenFileDialog { Filter = loc["file.filter"] };
+        var dialog = new OpenFileDialog { Filter = FileDialogFilter.For(loc) };
         return Show(dialog) ? dialog.FileName : null;
     }
 
@@ -28,7 +28,7 @@ internal sealed class WindowsDialogs(Func<Window?> owner, Loc loc) : IDialogs
     {
         var dialog = new SaveFileDialog
         {
-            Filter = loc["file.filter"],
+            Filter = FileDialogFilter.For(loc),
             DefaultExt = PlanFile.Extension,
             AddExtension = true,
             FileName = suggestedName,

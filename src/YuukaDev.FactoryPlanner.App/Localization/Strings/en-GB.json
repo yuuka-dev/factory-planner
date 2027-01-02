@@ -1,0 +1,8 @@
+{
+  "settlement.fertilizer": "Fertiliser",
+  "settlement.fertilizer.none": "No fertiliser",
+  "settlement.farm.left": "{0} crop(s) cannot be grown with the chosen farm and fertiliser, so they were left as they are.",
+  "chain.rotation.group": "{0} (fertiliser: {1})",
+  "chain.rotation.group.none": "{0} (no fertiliser)",
+  "chain.rotation.fertilizer": "Fertiliser {0}/month"
+}

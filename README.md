@@ -40,10 +40,19 @@ Target game version: Captain of Industry v0.8.9 (Update 4).
 - **Balance**: the panel on the right shows, for the plan in the selected tab, shortages, required imports, surpluses and discarded amounts, plus total machines, workers and electricity.
 - **Saving**: save the plans to a file (`*.fplan`) and open it later. One save writes every tab. Undo and redo are supported, with one history per file: deleting a tab can be undone, and undoing an edit made in another tab switches to that tab. A file with two or more tabs, or with a renamed tab, cannot be opened by version 1.2.2 or earlier (it says the file is from a newer version; nothing is damaged). A file with a single unnamed tab is written exactly as before.
 - **Switching datasets**: choose the dataset of each save. Machines that are missing from the current dataset stay in the plan.
-- **Japanese and English**: switch the UI text and the product and building names at any time.
+- **22 languages**: the same languages as the game. Switch at any time from the top bar. See [Languages](#languages).
 - **Themes**: Dark, White, Menhera Pink and Jirai, under Settings → Theme.
 
 Amounts are per month.
+
+### Languages
+
+English, English (UK), Català, Čeština, Deutsch, Español, Eesti, Français, Magyar, Italiano, 日本語, 한국어, Norsk bokmål, Nederlands, Polski, Português (Brasil), Русский, Svenska, Türkçe, Українська, 简体中文, 繁體中文.
+
+- On the first start the app picks your Windows display language, and uses English if there is no match. You can change it in the top bar at any time, and the choice is remembered.
+- Product, recipe and building names come from your exported data, which holds them in the language the game was using at export time and in English. If the data has no names for the UI language, the English names are shown. To see them in another language, change the game's language and export again.
+- The export mod's button and messages in the game follow the game's language.
+- **Translations other than English and Japanese are machine translations.** Fixes are welcome: edit `src/YuukaDev.FactoryPlanner.App/Localization/Strings/<code>.json` (for example `de.json`; `en.json` is the source, and placeholders such as `{0}` must stay) and send a pull request, or open an [issue](https://github.com/yuuka-dev/factory-planner/issues). The mod's in-game text is in `src/YuukaDev.FactoryPlanner.Export/ModTexts.cs`.
 
 ### Getting started
 
@@ -178,10 +187,19 @@ Without the game or any data, click "Try the sample data" in the guide shown aft
 - **収支**: 右の欄に，選んでいるタブの計画の不足・外から要る量・余る量・捨てる量と，機械の台数・労働者・電力の合計が出ます．
 - **保存**: 計画をファイル（`*.fplan`）に保存して，あとで開けます．1 回の保存で，全部のタブを書きます．元に戻す・やり直しは，ファイルに 1 本です（消したタブも戻せます．別のタブの編集を元に戻すと，そのタブへ切り替わります）．タブが 2 つ以上ある計画と，タブに名前を付けた計画は，1.2.2 以前では開けません（「新しい版」と出ます．中身は壊れません）．タブが 1 つで名前を付けていなければ，これまでと同じ形で保存します．
 - **データの切り替え**: セーブごとのデータを選べます．計画の中に，いまのデータに無い機械があっても，計画からは消えません．
-- **日本語と英語**: 画面の文字と，製品・建物の名前を，その場で切り替えられます．
+- **22 の言語**: ゲームと同じ言語に対応します．上の帯で，その場で切り替えられます（[対応する言語](#対応する言語)）．
 - **テーマ**: ダーク・ホワイト・メンヘラピンク・地雷系を，「設定」→「テーマ」で選べます．
 
 量の単位は，月あたりです．
+
+### 対応する言語
+
+English, English (UK), Català, Čeština, Deutsch, Español, Eesti, Français, Magyar, Italiano, 日本語, 한국어, Norsk bokmål, Nederlands, Polski, Português (Brasil), Русский, Svenska, Türkçe, Українська, 简体中文, 繁體中文．
+
+- はじめて起動するときは，Windows の表示言語に合う言語を選びます．合うものが無ければ英語です．上の帯でいつでも変えられ，選んだ言語は覚えます．
+- 製品・レシピ・建物の名前は，書き出したデータのものです．データには，書き出したときのゲームの言語と，英語の名前が入っています．画面の言語の名前がデータに無ければ，英語の名前を出します．ほかの言語で見たいときは，ゲームの言語を変えて書き出し直してください．
+- 書き出し MOD のゲーム内のボタンと知らせは，ゲームの言語で出ます．
+- **英語と日本語のほかの訳は，機械翻訳です．** 直しは歓迎します．`src/YuukaDev.FactoryPlanner.App/Localization/Strings/<コード>.json`（例: `de.json`．元は `en.json` で，`{0}` などの差し込みは残してください）を直してプルリクエストを送るか，[issue](https://github.com/yuuka-dev/factory-planner/issues) で知らせてください．MOD のゲーム内の文言は `src/YuukaDev.FactoryPlanner.Export/ModTexts.cs` にあります．
 
 ### はじめ方
 

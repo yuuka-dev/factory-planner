@@ -78,7 +78,20 @@ public sealed class SettingsStoreTests
     {
         using var temp = new TempFolder();
 
-        Assert.Null(LoadJson(temp, """{"language":"fr"}""").Language);
+        Assert.Null(LoadJson(temp, """{"language":"xx"}""").Language);
+    }
+
+    // 対応している言語は，そのまま読む．
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    [InlineData("fr")]
+    [InlineData("zh-Hans")]
+    public void Load_KnownLanguage_IsKept(string code)
+    {
+        using var temp = new TempFolder();
+
+        Assert.Equal(code, LoadJson(temp, $$"""{"language":"{{code}}"}""").Language);
     }
 
     // テーマは，一覧にある ID だけを覚える（大文字・小文字は区別せず，一覧の書き方にそろえる）．ほかは，決めていない扱い．

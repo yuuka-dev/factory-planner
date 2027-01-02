@@ -357,7 +357,7 @@ internal sealed class ChainViewModel : ObservableObject
 
     private ImmutableArray<ChainProductOption> MakeProducts()
     {
-        var names = StringComparer.Create(CultureInfo.GetCultureInfo(_state.Loc.DataLanguage), ignoreCase: true);
+        var names = StringComparer.Create(_state.Loc.DataCulture, ignoreCase: true);
         return
         [
             .. _state.Dataset.Products.Select(product => product.Id).Append(ChainProducts.Electricity)
