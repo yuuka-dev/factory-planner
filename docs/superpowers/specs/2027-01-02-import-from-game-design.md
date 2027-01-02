@@ -157,12 +157,14 @@ SelectionTool（ボタン・範囲）             datasets\<ゲーム名>\import
 どの段でだめだったかが分かるように，MOD は，ボタンを足した・四角が取れた・建物を読んだ・ファイルを書いた，をログに出す．
 
 1. `ToolbarHud.AddToolButton(name, controller, iconAssetPath, order, shortcut, tutorialId)` で足したボタンが，左下の道具の並びに出るか．
-2. `AreaSelectionToolFactory.CreateInstance(terrainOutlineRenderer, onSelectionChangedSync, onSelectionDone, onSelfDeactivated, onEmptyRightClick)` で，四角（`RectangleTerrainArea2i`）が取れるか．
+2. 地面のカーソル（`TerrainCursor`）と，左ボタンの押し・離し（`ShortcutsManager`）から，四角が取れるか．四角の表示（`TerrainAreaOutlineRenderer`）が出るか．
 3. `IoPort.OwnerEntity`・`ConnectedPort`・`IsConnectedAsInput`・`IsConnectedAsOutput` で，口のつながりと向きが読めるか．
 4. 口から出られる製品の種類を，口の形などから取れるか．
 5. ゲームの画面に，短い知らせを出す手段があるか．
 
-1 がだめなら，`AddMainMenuButton`（下の中央の並び）に出す．2 がだめなら，地面のカーソルと左ボタンの押し・離しから，自前で四角を作る．
+1 がだめなら，`AddMainMenuButton`（下の中央の並び）に出す．
+2 は，はじめは本体の範囲選択の部品（`AreaSelectionToolFactory`）を使うつもりだったが，実機で試せないので，
+この版のゲームで動いている別の MOD が使っている組み合わせ（カーソルと押し・離し）にした（2027-01-02，Claude の判断）．
 4 がだめなら，製品は「出力と入力の両方にあるもの」だけで決める．5 がだめなら，ログだけにする．
 
 ## テストと確認
