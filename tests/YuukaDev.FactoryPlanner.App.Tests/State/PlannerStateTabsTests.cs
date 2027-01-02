@@ -67,6 +67,28 @@ public sealed class PlannerStateTabsTests
         Assert.False(state.History.CanUndo);
     }
 
+    // 計画つきのタブは，履歴 1 つで足して選ぶ．元に戻すと，タブが消える．
+    [Fact]
+    public void AddTab_WithPlan_IsOneHistoryStep()
+    {
+        var state = CreateWithSample();
+        state.History.MarkSaved();
+        var plan = Plans.Machine(Plan.Empty, "SampleSmelter", "SampleSmeltOre", 3).Plan;
+        var events = Watch(state);
+
+        var id = state.AddTab("取り込み", plan);
+
+        Assert.Equal(["Tab", "Tabs"], events);
+        Assert.Equal(id, state.ActiveTabId);
+        Assert.Same(plan, state.Plan);
+        Assert.Equal(3, state.Result.Totals.Machines);
+        Assert.True(state.History.IsDirty);
+        Assert.True(state.History.Undo());
+        Assert.False(state.History.CanUndo);
+        Assert.Equal([First], state.Book.Tabs.Select(tab => tab.Id));
+        Assert.Equal(First, state.ActiveTabId);
+    }
+
     // 切り替えると Result が替わる．編集ではないので，未保存の印も，元に戻す・やり直しの履歴も変わらない．
     [Fact]
     public void SelectTab_SwitchesResult_WithoutTouchingHistory()

@@ -79,6 +79,12 @@ public static class ExportNames
         return safe.Length > 0 ? safe : UnknownGameFolder;
     }
 
+    /// <summary>ゲームのデータセットを書くフォルダ．データの書き出しと取り込みの書き出しで，同じものを使う．作りはしない．</summary>
+    /// <param name="datasetsRoot">データセットを置くフォルダ．</param>
+    /// <param name="gameName">ゲームの名前．</param>
+    public static string DatasetFolderFor(string datasetsRoot, string gameName) =>
+        Path.Combine(datasetsRoot, FolderNameFor(gameName));
+
     // 末尾の空白とドットを，無くなるまで落とす（「..」のような名前も，ここで空になる）
     private static string TrimTrailingDotsAndSpaces(string name)
     {

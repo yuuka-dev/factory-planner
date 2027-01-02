@@ -72,6 +72,22 @@ public class PlanBookEditsTests
         Assert.Equal(3, book.Tabs.Count);
     }
 
+    // 計画を指定すると，その計画（同じインスタンス）のタブが足される
+    [Fact]
+    public void AddTab_WithPlan_AppendsThatPlan()
+    {
+        var book = Three();
+        var plan = PlanOf(4);
+
+        var (added, id) = PlanBookEdits.AddTab(book, "Sample_D", plan);
+
+        Assert.Equal(["a", "b", "c", id], Ids(added));
+        Assert.Equal("Sample_D", added.Tabs[3].Name);
+        Assert.Same(plan, added.Tabs[3].Plan);
+        Assert.All(book.Tabs, (tab, i) => Assert.Same(tab.Plan, added.Tabs[i].Plan));
+        Assert.Equal(3, book.Tabs.Count);
+    }
+
     [Fact]
     public void AddTab_Twice_GivesDifferentIds()
     {

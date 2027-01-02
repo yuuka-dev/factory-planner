@@ -10,10 +10,13 @@ public static class PlanBookEdits
     /// 右の端に，空の計画のタブを足す．
     /// ID は，消したタブのものを使い回さないように，毎回新しく作る（ファイルには書かない）．
     /// </summary>
-    public static (PlanBook Book, string TabId) AddTab(PlanBook book, string name)
+    public static (PlanBook Book, string TabId) AddTab(PlanBook book, string name) => AddTab(book, name, Plan.Empty);
+
+    /// <summary>右の端に，<paramref name="plan"/> を中身にしたタブを足す．ID の決まりは，空のタブを足すときと同じ．</summary>
+    public static (PlanBook Book, string TabId) AddTab(PlanBook book, string name, Plan plan)
     {
         var id = "t" + Guid.NewGuid().ToString("N");
-        return (new PlanBook(book.Tabs.Add(new PlanTab(id, name, Plan.Empty))), id);
+        return (new PlanBook(book.Tabs.Add(new PlanTab(id, name, plan))), id);
     }
 
     /// <summary>タブを消す．無い ID と，最後の 1 つは，何もしない．</summary>

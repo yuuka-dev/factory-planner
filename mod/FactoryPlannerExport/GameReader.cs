@@ -133,13 +133,21 @@ internal sealed class GameReader
     [MethodImpl(MethodImplOptions.NoInlining)]
     private ProtosDb ResolveProtos() => _resolver.Resolve<ProtosDb>();
 
+    // ゲームの名前．取れなければ null．取り込みの書き出し（SelectionTool）も同じ取り方をする（フォルダをずらさないため）
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static string? GameNameOf(DependencyResolver resolver)
+    {
+        Option<GameNameConfig> config = resolver.TryResolve<GameNameConfig>();
+        return config.HasValue ? config.Value.GameName ?? "" : null;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ReadGameName()
     {
-        Option<GameNameConfig> config = _resolver.TryResolve<GameNameConfig>();
-        if (config.HasValue)
+        string? gameName = GameNameOf(_resolver);
+        if (gameName != null)
         {
-            _snapshot.GameName = config.Value.GameName ?? "";
+            _snapshot.GameName = gameName;
         }
         else
         {
@@ -200,16 +208,16 @@ internal sealed class GameReader
 
         foreach (RecipeInput input in recipe.AllInputs)
         {
-            if (!input.HideInUi)
+            if (IsShownInput(input))
             {
                 raw.Inputs.Add(Item(input.Product, (long)input.Quantity.Value * binding.Multiplier));
             }
         }
 
-        ProductProto? recyclables = recipe.RecyclablesOutput.ValueOrNull?.Product;
+        ProductProto? recyclables = RecyclablesOf(recipe);
         foreach (RecipeOutput output in recipe.AllOutputs)
         {
-            if (!output.HideInUi && output.Product != recyclables)
+            if (IsShownOutput(output, recyclables))
             {
                 raw.Outputs.Add(Item(output.Product, (long)output.Quantity.Value * binding.Multiplier));
             }
@@ -217,6 +225,17 @@ internal sealed class GameReader
 
         return raw;
     }
+
+    // データセットに入れる入出力の決まり．取り込みの書き出し（SelectionReader）も同じものを使う（アプリで ID が合うように）
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static bool IsShownInput(RecipeInput input) => !input.HideInUi;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static ProductProto? RecyclablesOf(RecipeProto recipe) => recipe.RecyclablesOutput.ValueOrNull?.Product;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static bool IsShownOutput(RecipeOutput output, ProductProto? recyclables) =>
+        !output.HideInUi && output.Product != recyclables;
 
     // 発電まわりは，型ごとにメソッドを分ける．1 つのメソッドに型への参照が並ぶと，
     // 本体の更新で型が 1 つ無くなっただけで，JIT の時点でまとめて失敗するため

@@ -2,15 +2,17 @@
 
 ## Unreleased
 
-Both the app and the export mod changed. Install the new mod and load your save again to get the population into the data.
+Both the app and the export mod changed. Install the new mod and load your save again to get the population into the data and the export button into the game.
 
+- Import from the game: the mod adds an "Export to Factory Planner" button at the bottom left of the game screen. Drag over a factory, and the app opens it as a new plan tab, with one node per building and recipe and lines that follow the belts and pipes. Truck transport does not become a line, buildings other than machines do not become nodes, and a machine with several recipes is divided among them.
 - Settlement page: the population now starts at the population your game had at export time (the total of all settlements). It is only a default: opening the page does not change the plan, and it is stored in the plan when you change any settlement input.
 - Up and down buttons: on the machine count of each node (1 per press) and on the settlement population (to the next multiple of 10). Hold to repeat. Each press is one undo step.
 
 ---
 
-アプリと書き出し MOD の両方が変わりました．新しい MOD を入れてセーブを読み込み直すと，人口がデータに入ります．
+アプリと書き出し MOD の両方が変わりました．新しい MOD を入れてセーブを読み込み直すと，人口がデータに入り，ゲームに書き出しのボタンが出ます．
 
+- ゲームからの取り込み: MOD が，ゲームの画面の左下に「Factory Planner へ書き出す」ボタンを足します．工場をドラッグして囲むと，アプリが新しい計画のタブにします（建物とレシピごとの箱と，コンベア・パイプをたどった線）．トラックで運ぶ分は線にならず，機械のほかの建物は箱にならず，複数レシピの機械は割って数えます．
 - 「集落」のページ: 人口の欄のはじめの値が，書き出したときのゲームの人口（全集落の合計）になりました．既定の値なので，ページを開いただけでは計画は変わりません．集落の入力を何か変えたときに，人口も計画に入ります．
 - 上下のボタン: 箱の台数の欄（1 ずつ）と，集落の人口の欄（次の 10 の倍数へ）に付けました．押し続けると続けて動きます．1 回押すごとに，元に戻すの 1 回分です．
 

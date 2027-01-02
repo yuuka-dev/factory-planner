@@ -13,6 +13,24 @@ internal sealed partial class MainViewModel
     /// <returns>開けたら true．</returns>
     public bool OpenFile(string path)
     {
+        var folder = State.Dataset.FolderPath;
+        if (!LoadFile(path))
+        {
+            return false;
+        }
+
+        // データセットが替わったら，そのゲームに届いている取り込みをする
+        if (State.Dataset.FolderPath != folder)
+        {
+            CheckImports();
+        }
+
+        return true;
+    }
+
+    // 開くところまで（取り込みは，呼んだ側がする）
+    private bool LoadFile(string path)
+    {
         var fullPath = path;
         PlanDocument document;
         try

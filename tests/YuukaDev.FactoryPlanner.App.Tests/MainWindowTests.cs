@@ -105,6 +105,30 @@ public sealed class MainWindowTests
 
     // ----- 作る・出す -----
 
+    // 窓を出している間は取り込みのフォルダを見張り，閉じたらやめる．
+    [Fact]
+    public void Window_WatchesImports_UntilClosed()
+    {
+        Run(fixture =>
+        {
+            var dataset = Path.Combine(fixture.Paths.DatasetsRoot, "A-factory");
+            fixture.ViewModel.Start(null);
+            var window = fixture.Show();
+
+            var first = ImportFiles.Write(dataset, "a.json", ImportFiles.Chain());
+            Assert.True(Pump.Until(() => fixture.ViewModel.State.Book.Tabs.Count == 2));
+            Assert.False(File.Exists(first));
+
+            fixture.Dialogs.NextSaveChoice = SaveChoice.Discard;
+            window.Close();
+            var second = ImportFiles.Write(dataset, "b.json", ImportFiles.Chain());
+            Pump.For(TimeSpan.FromMilliseconds(1000));
+
+            Assert.Equal(2, fixture.ViewModel.State.Book.Tabs.Count);
+            Assert.True(File.Exists(second));
+        });
+    }
+
     // 窓は，Application なしでも作れる（見せはしない）．
     [Fact]
     public void Window_CanBeCreated()

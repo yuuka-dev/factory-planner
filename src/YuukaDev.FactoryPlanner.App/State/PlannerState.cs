@@ -143,9 +143,13 @@ internal sealed class PlannerState
 
     /// <summary>右の端に，空の計画のタブを足して選ぶ（元に戻す 1 回ぶん）．</summary>
     /// <returns>足したタブの ID．</returns>
-    public string AddTab(string name)
+    public string AddTab(string name) => AddTab(name, Plan.Empty);
+
+    /// <summary>右の端に，<paramref name="plan"/> を中身にしたタブを足して選ぶ（元に戻す 1 回ぶん）．</summary>
+    /// <returns>足したタブの ID．</returns>
+    public string AddTab(string name, Plan plan)
     {
-        var (book, tabId) = PlanBookEdits.AddTab(Book, name);
+        var (book, tabId) = PlanBookEdits.AddTab(Book, name, plan);
         History.Apply(book);
         return tabId;
     }

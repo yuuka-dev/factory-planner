@@ -6,14 +6,31 @@ namespace YuukaDev.FactoryPlanner.App.Shell;
 // MainViewModel のうち，データの操作（一覧・選択・読み直し・見本・窓が前に出たとき）
 internal sealed partial class MainViewModel
 {
-    /// <summary>窓が前に出たときに呼ぶ．置いてあるデータセットが変わっていたら，読み直す．</summary>
+    /// <summary>
+    /// 窓が前に出たときに呼ぶ．置いてあるデータセットが変わっていたら，読み直す．
+    /// 見張りが知らせなかった取り込み（起動の直後や，あとからできた置き場所のもの）が残っていれば，取り込む．
+    /// </summary>
     public void OnActivated()
     {
-        // 起動の前（一覧をまだ作っていない）は，比べるものが無い
-        if (_signature is not null && _library.Signature() != _signature)
+        ReloadIfChanged();
+        _importWatcher?.Ensure();
+        if (HasPendingImports())
         {
-            Reload();
+            OnImportsArrived();
         }
+    }
+
+    // 置いてあるデータセットが変わっていたら読み直して true
+    private bool ReloadIfChanged()
+    {
+        // 起動の前（一覧をまだ作っていない）は，比べるものが無い
+        if (_signature is null || _library.Signature() == _signature)
+        {
+            return false;
+        }
+
+        Reload();
+        return true;
     }
 
     // ----- データセット -----
@@ -90,9 +107,10 @@ internal sealed partial class MainViewModel
 
         if (FindUsableByGameName(gameName) is not { } match || !TryUse(match))
         {
-            Notice = State.HasDataset
+            _datasetWarning = State.HasDataset
                 ? State.Loc.Format("notice.dataset.fallback", gameName, State.Dataset.GameName)
                 : State.Loc.Format("notice.dataset.missing", gameName);
+            Notice = _datasetWarning;
         }
     }
 
@@ -116,6 +134,7 @@ internal sealed partial class MainViewModel
         }
 
         Notice = State.Loc["notice.reloaded"];
+        CheckImports();
     }
 
     // 何も選んでいなかったときの読み直し．計画のゲーム名と同じデータを選ぶ．
@@ -142,7 +161,10 @@ internal sealed partial class MainViewModel
         {
             // 一覧を作り直したので，画面の選択は入れ直させる
             Raise(nameof(SelectedDataset));
+            return;
         }
+
+        CheckImports();
     }
 
     // フォルダは，フルパスに直し，大文字・小文字を区別せずに比べる．直せないものは，違うとする

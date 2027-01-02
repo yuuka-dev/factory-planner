@@ -34,6 +34,7 @@ Target game version: Captain of Industry v0.8.9 (Update 4).
 - **Settlement needs**: on the "Settlement" page, enter the population (it starts at the population your game had at export time; the up and down buttons move it in steps of 10), housing, foods and services, and see what the settlement uses per month, what it gives back (waste water, waste), an estimate of Unity, and the production line that supplies it.
 - **Farms and crops**: farms and animal farms are part of the line, with yield, water and fertilizer per field. The app also suggests a crop rotation for the fields.
 - **Manual nodes**: place nodes with a fixed amount, such as "brought in from outside" or "sent elsewhere".
+- **Import from the game**: drag a rectangle over a factory in the game, and its machines and their belt and pipe connections appear in the app as a new plan tab.
 - **Plan tabs**: keep several independent plans in one file, as tabs under the top bar (for example iron, food, building materials). Each tab has its own nodes and lines, Line and Settlement inputs, balance and view. Add a tab with `+`, rename it by double-clicking, delete it with `×`, and switch with a click or Ctrl+Tab.
 - **Arrange**: click "Arrange" at the top to line up the nodes of the selected tab along the lines (makers on the left, users on the right). Only positions change, and one Ctrl+Z puts every node back.
 - **Balance**: the panel on the right shows, for the plan in the selected tab, shortages, required imports, surpluses and discarded amounts, plus total machines, workers and electricity.
@@ -106,6 +107,20 @@ There is no live demo (this is a Windows desktop app).
 7. To start another plan in the same file, click `+` next to the tabs under the top bar. Double-click a tab to rename it.
 8. Save the plans from "File".
 
+#### Import a factory from the game
+
+1. With the export mod installed and enabled, load your save.
+2. Click the "Export to Factory Planner" button in the tool buttons at the bottom left of the game screen.
+3. Drag over the factory and release the mouse button. The selected area is exported. To cancel, right-click or press Esc.
+4. In the app, with the dataset of that save selected, a new tab ("Import" and the date and time) appears with the machines and lines, already arranged. Your other tabs are not changed. If the app is closed, the file waits and is imported the next time that dataset is open.
+
+What is imported:
+
+- Machines with at least one recipe assigned. Machines with the same building and recipe are merged into one node. A machine that touches the rectangle counts as inside it.
+- A machine with several recipes is divided evenly among them (two recipes count as 0.5 each), and each node is rounded up.
+- Lines follow belts and pipes only, including splitters, sorters, lifts and storages, even where they run outside the rectangle. **Truck transport does not become a line**; connect those by hand after importing.
+- Buildings other than machines (power generators, reactors, farms, settlement buildings and so on) do not become nodes. Only those with belt or pipe ports are counted and reported; buildings without ports are not counted. Belts, pipes, splitters, storages and the like are only used to follow the lines and are not counted either.
+
 Without the game or any data, click "Try the sample data" in the guide shown after startup to try the app with a small fictional dataset.
 
 ### About this project
@@ -157,6 +172,7 @@ Without the game or any data, click "Try the sample data" in the guide shown aft
 - **集落の必要量**: 「集落」のページで，人口（はじめは，書き出したときのゲームの人口．上下のボタンで 10 単位）・住宅・食料・施設を入れると，集落が月あたりに使う量，出てくる物（下水・ごみ），Unity の目安，それをまかなう生産ラインが出ます．
 - **農場と作物**: 農場と畜産もラインに入ります（1 面あたりの収量・水・肥料）．畑の作付け（輪作）の一例も出します．
 - **手入力の箱**: 「外から持ってくる」「ほかへ出す」のように，量を手で決める箱を置けます．
+- **ゲームからの取り込み**: ゲームの中で工場をドラッグして囲むと，機械と，コンベア・パイプのつながりが，アプリの新しい計画のタブになります．
 - **計画のタブ**: 1 つのファイルの中に，独立した計画をタブでいくつも持てます（鉄，食料，建材のように）．タブは上の帯のすぐ下に並び，タブごとに，箱と線・ラインと集落の入力・収支・見え方が別々です．`+` で足し，ダブルクリックで名前を変え，`×` で消し，押すか Ctrl+Tab で切り替えます．
 - **整列**: 上の「整列」を押すと，選んでいるタブの箱を，線の向きに沿って並べ直します（作る箱が左，使う箱が右）．変わるのは位置だけで，Ctrl+Z の 1 回で全部の箱が元の位置に戻ります．
 - **収支**: 右の欄に，選んでいるタブの計画の不足・外から要る量・余る量・捨てる量と，機械の台数・労働者・電力の合計が出ます．
@@ -228,6 +244,20 @@ MOD を外すときは，そのフォルダを消します．書き出したデ�
    箱が散らかってきたら，上の「整列」を押すと，並べ直せます．
 7. 同じファイルの中に別の計画を立てるときは，上の帯のすぐ下のタブの並びにある `+` を押します．タブをダブルクリックすると，名前を変えられます．
 8. 「ファイル」から，計画を保存します．
+
+#### ゲームの工場を取り込む
+
+1. 書き出し MOD を入れて有効にした状態で，セーブを読み込みます．
+2. ゲームの画面の左下の道具の並びにある，「Factory Planner へ書き出す」ボタンを押します．
+3. 工場をドラッグして囲み，左ボタンを離すと，その範囲を書き出します．やめるときは，右クリックか Esc です．
+4. そのセーブのデータを開いているアプリに，新しいタブ（「取り込み」と日時）ができ，機械の箱と線が，整列した状態で置かれます．ほかのタブは変わりません．アプリを閉じているときは，ファイルが残り，次にそのデータを開いたときに取り込みます．
+
+取り込まれるもの:
+
+- レシピを 1 つ以上割り当てた機械．建物とレシピが同じ機械は，1 つの箱にまとめます．四角に少しでも掛かっていれば，中とみなします．
+- 複数のレシピを割り当てた機械は，1 台をレシピの数で割って数え（2 つなら 0.5 台ずつ），箱ごとに切り上げます．
+- 線になるのは，コンベアとパイプのつながりだけです（分岐，ソーター，リフト，倉庫をはさむ道と，四角の外を回る道もたどります）．**トラックで運ぶ分は線になりません**．取り込んだあと，手でつないでください．
+- 機械のほかの建物（発電機，原子炉，農場，集落の建物など）は，箱になりません．数を知らせるのは，コンベアやパイプの口がある建物だけです（口が無い建物は数えません）．コンベア，パイプ，分岐，倉庫などは，線をたどるのに使うだけで，これも数えません．
 
 ゲームやデータが無いときは，起動したあとの案内にある「見本のデータで試す」を押すと，架空の小さなデータで試せます．
 

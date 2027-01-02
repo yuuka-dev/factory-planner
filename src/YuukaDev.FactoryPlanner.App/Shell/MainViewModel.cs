@@ -82,7 +82,8 @@ internal sealed partial class MainViewModel : ObservableObject
     private readonly SettingsStore _settingsStore;
     private readonly IconCache _icons;
     private readonly AppLog _log;
-    private readonly IDialogs _dialogs;
+    private readonly CountingDialogs _dialogs;
+    private readonly ImportInbox _inbox;
     private readonly RelayCommand _undoCommand;
     private readonly RelayCommand _redoCommand;
     private readonly RelayCommand _arrangeCommand;
@@ -118,7 +119,8 @@ internal sealed partial class MainViewModel : ObservableObject
         _settingsStore = settings;
         _icons = icons;
         _log = log;
-        _dialogs = dialogs;
+        _dialogs = new CountingDialogs(dialogs);
+        _inbox = new ImportInbox(library.Paths, log);
         _selectedLanguage = OptionFor(state.Loc.Language);
         Themes = [.. AppTheme.All.Select(theme => new ThemeOption(theme, state.Loc, SelectTheme))];
         MarkTheme(AppTheme.Current);
@@ -277,6 +279,7 @@ internal sealed partial class MainViewModel : ObservableObject
             {
                 // 前に選べなかったときの知らせを残さない
                 Notice = "";
+                CheckImports();
             }
             else
             {
@@ -357,7 +360,10 @@ internal sealed partial class MainViewModel : ObservableObject
     /// <summary>設定にあった，窓の位置と大きさ．無ければ null．</summary>
     public WindowPlacement? InitialPlacement { get; private set; }
 
-    /// <summary>起動のときに 1 回呼ぶ．設定を読み，言語とデータセットを選び，<paramref name="fileToOpen"/> があれば開く．</summary>
+    /// <summary>
+    /// 起動のときに 1 回呼ぶ．設定を読み，言語とデータセットを選び，<paramref name="fileToOpen"/> があれば開いて，
+    /// 届いている取り込みを新しいタブにする．
+    /// </summary>
     /// <param name="fileToOpen">開くファイル．無ければ null．</param>
     public void Start(string? fileToOpen)
     {
@@ -372,8 +378,11 @@ internal sealed partial class MainViewModel : ObservableObject
 
         if (!string.IsNullOrEmpty(fileToOpen))
         {
-            OpenFile(fileToOpen);
+            LoadFile(fileToOpen);
         }
+
+        // 開くと計画を入れ替えるので，取り込みは開いたあと
+        CheckImports();
     }
 
     /// <summary>設定を書く（閉じるとき）．</summary>
