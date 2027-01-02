@@ -119,7 +119,7 @@ What is imported:
 - Machines with at least one recipe assigned. Machines with the same building and recipe are merged into one node. A machine that touches the rectangle counts as inside it.
 - A machine with several recipes is divided evenly among them (two recipes count as 0.5 each), and each node is rounded up.
 - Lines follow belts and pipes only, including splitters, sorters, lifts and storages, even where they run outside the rectangle. **Truck transport does not become a line**; connect those by hand after importing.
-- Buildings other than machines (power generators, reactors, farms, settlement buildings and so on) do not become nodes. Their number is reported.
+- Buildings other than machines (power generators, reactors, farms, settlement buildings and so on) do not become nodes. Only those with belt or pipe ports are counted and reported; buildings without ports are not counted. Belts, pipes, splitters, storages and the like are only used to follow the lines and are not counted either.
 
 Without the game or any data, click "Try the sample data" in the guide shown after startup to try the app with a small fictional dataset.
 
@@ -257,7 +257,7 @@ MOD を外すときは，そのフォルダを消します．書き出したデ�
 - レシピを 1 つ以上割り当てた機械．建物とレシピが同じ機械は，1 つの箱にまとめます．四角に少しでも掛かっていれば，中とみなします．
 - 複数のレシピを割り当てた機械は，1 台をレシピの数で割って数え（2 つなら 0.5 台ずつ），箱ごとに切り上げます．
 - 線になるのは，コンベアとパイプのつながりだけです（分岐，ソーター，リフト，倉庫をはさむ道と，四角の外を回る道もたどります）．**トラックで運ぶ分は線になりません**．取り込んだあと，手でつないでください．
-- 機械のほかの建物（発電機，原子炉，農場，集落の建物など）は，箱になりません．数を知らせます．
+- 機械のほかの建物（発電機，原子炉，農場，集落の建物など）は，箱になりません．数を知らせるのは，コンベアやパイプの口がある建物だけです（口が無い建物は数えません）．コンベア，パイプ，分岐，倉庫などは，線をたどるのに使うだけで，これも数えません．
 
 ゲームやデータが無いときは，起動したあとの案内にある「見本のデータで試す」を押すと，架空の小さなデータで試せます．
 

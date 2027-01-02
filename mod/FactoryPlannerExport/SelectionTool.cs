@@ -49,6 +49,7 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
     private bool _active;
     private bool _disposed;
     private bool _failureLogged;
+    private bool _blockedStartLogged;
     private Tile2i? _dragOrigin;
     private Tile2i _dragEnd;
 
@@ -113,8 +114,10 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         {
             _active = true;
             _failureLogged = false;
+            _blockedStartLogged = false;
             _dragOrigin = null;
             _cursor?.Activate();
+            Log.Info("FactoryPlannerExport: 範囲を選ぶモードに入りました．");
         }
         catch (Exception ex)
         {
@@ -216,13 +219,28 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         {
             // 画面の部品（ボタンなど）の上で押したものは，始まりにしない
             bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-            if (overUi || !_cursor.HasValue || !shortcuts.IsPrimaryActionDown)
+            if (!shortcuts.IsPrimaryActionDown)
             {
+                return false;
+            }
+
+            bool hasCursor = _cursor.HasValue;
+            if (overUi || !hasCursor)
+            {
+                // 実機で原因を切り分けるためのログ．モードに入るたびに 1 回だけ
+                if (!_blockedStartLogged)
+                {
+                    _blockedStartLogged = true;
+                    Log.Info("FactoryPlannerExport: 左ボタンは押されましたが，ドラッグを始めていません（画面の部品の上: "
+                        + (overUi ? "はい" : "いいえ") + "・地面のカーソルの位置: " + (hasCursor ? "あり" : "なし") + "）．");
+                }
+
                 return false;
             }
 
             _dragOrigin = _cursor.Tile2iClampedToLimits;
             _dragEnd = _dragOrigin.Value;
+            Log.Info($"FactoryPlannerExport: ドラッグを始めました（{_dragEnd.X}, {_dragEnd.Y}）．");
             ShowOutline(_outline, AreaOf(_dragOrigin.Value, _dragEnd));
             return true;
         }
@@ -311,13 +329,14 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
             SelectionReader reader = _reader!;
             RawSelection selection = reader.Read(area.MinX, area.MinY, area.MaxX, area.MaxY);
             int failures = reader.Failures;
+            bool truncated = selection.Truncated;
             DateTime utcNow = DateTime.UtcNow;
             _worker.Post(() =>
             {
                 try
                 {
                     FactoryImportResult result = FactoryImportFiles.Export(selection, folder, utcNow);
-                    _notices.Enqueue(() => Report(result, failures));
+                    _notices.Enqueue(() => Report(result, failures, truncated));
                 }
                 catch (Exception ex)
                 {
@@ -361,14 +380,28 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         }
     }
 
-    private void Report(FactoryImportResult result, int failures)
+    private void Report(FactoryImportResult result, int failures, bool truncated)
     {
         if (result.Path != null)
         {
             Log.Info($"FactoryPlannerExport: 範囲を書き出しました（機械 {result.Machines}・箱 {result.Boxes}・線 {result.Links}）: {result.Path}");
-            Notify(toasts => toasts.ShowSuccess(new LocStrFormatted(Text(
-                $"Exported to Factory Planner (machines: {result.Machines}, links: {result.Links})",
-                $"機械 {result.Machines} 台・線 {result.Links} 本を書き出しました"))));
+            string english = $"Exported to Factory Planner (machines: {result.Machines}, links: {result.Links})";
+            string japanese = $"機械 {result.Machines} 台・線 {result.Links} 本を書き出しました";
+
+            // 欠けがあるときは，成功の文のあとに足す
+            if (failures > 0)
+            {
+                english += ". Some buildings could not be read";
+                japanese += "．一部の建物を読めませんでした";
+            }
+
+            if (truncated)
+            {
+                english += ". Reading stopped at the limit";
+                japanese += "．上限で打ち切りました";
+            }
+
+            Notify(toasts => toasts.ShowSuccess(new LocStrFormatted(Text(english, japanese))));
         }
         else if (failures > 0)
         {
