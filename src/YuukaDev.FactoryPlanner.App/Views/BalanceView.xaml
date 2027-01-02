@@ -87,7 +87,7 @@
             <WrapPanel>
                 <TextBlock Text="{l:Text right.title}" FontWeight="Bold" />
                 <TextBlock Text="{l:Text right.subtitle}" FontSize="11" Margin="6,0,0,1" VerticalAlignment="Bottom"
-                           Foreground="{DynamicResource MutedBrush}" />
+                           TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
             </WrapPanel>
 
             <!-- 箱が無いときは，欄の代わりに案内の文 -->

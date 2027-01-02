@@ -171,7 +171,7 @@
   "chain.rotation.crop": "Plodina",
   "chain.rotation.needed": "Potřebná pole",
   "chain.rotation.actual": "Využitá pole",
-  "chain.rotation.demand": "Požadováno",
+  "chain.rotation.demand": "Poptávka",
   "chain.rotation.output": "Výnos",
   "chain.rotation.fertilizer": "Hnojivo: {0}/měs.",
   "chain.rotation.water": "Voda: {0}/měs.",

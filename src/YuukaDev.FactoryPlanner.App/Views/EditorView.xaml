@@ -453,7 +453,7 @@
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="2,0,2,4">
                             <ContentControl Style="{StaticResource IconBox}" Content="{Binding ProductIconPath}" Width="18" Height="18" />
-                            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Margin="5,0,0,0"
+                            <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontWeight="Bold" FontSize="12" Margin="5,0,0,0"
                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="2,4,2,0">
