@@ -66,6 +66,8 @@ internal static class Texts
         ["tab.rename"] = ("名前を変える", "Rename"),
         ["tab.close"] = ("消す", "Delete"),
 
+        ["import.tab"] = ("取り込み {0}", "Import {0}"),
+
         ["editor.empty"] = ("左の一覧から選ぶと，ここに箱が足されます．", "Pick a recipe on the left to add a box here."),
 
         ["node.missing"] = ("このデータに無い", "Not in this data"),
@@ -259,6 +261,22 @@ internal static class Texts
         ["notice.link.unknown"] = ("量が決まっていない口には，つなげません．", "A port with an unknown amount cannot be connected."),
         ["notice.link.exists"] = ("もうつながっています．", "Already connected."),
         ["notice.link.noPort"] = ("この口には，つなげません．", "This port cannot be connected."),
+        ["notice.import.done"] = ("ゲームから取り込みました（箱 {0}・線 {1}）", "Imported from the game ({0} boxes, {1} links)"),
+        ["notice.import.dropped"] = (
+            "データに無い箱 {0} 個と線 {1} 本は，除きました",
+            "{0} boxes and {1} links not in the dataset were left out"),
+        ["notice.import.report"] = (
+            "箱にしなかったもの: レシピなしの機械 {0}，ほかの建物 {1}．複数レシピの機械 {2} 台は，割って数えました",
+            "Not imported: {0} machines without a recipe, {1} other buildings. {2} multi-recipe machines were split"),
+        ["notice.import.truncated"] = (
+            "建物が多すぎたので，途中までを取り込みました", "Too many buildings; only part was imported"),
+        ["notice.import.empty"] = (
+            "取り込める箱がありませんでした．MOD で書き出し直してください",
+            "Nothing could be imported. Export again from the mod"),
+        ["notice.import.bad"] = ("取り込みのファイルを読めませんでした: {0}", "Could not read the import file: {0}"),
+        ["notice.import.other"] = (
+            "{0} の取り込みが届いています．データセットを切り替えると取り込みます",
+            "An import for {0} has arrived. Switch the dataset to import it"),
 
         ["error.open.broken"] = (
             "計画ファイルを読めません（中身が壊れています）．\n{0}",

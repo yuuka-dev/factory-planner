@@ -67,6 +67,22 @@ public partial class MainWindow : Window
     }
 
     /// <inheritdoc />
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+
+        // ゲームからの取り込みは，窓を出している間だけ見張る
+        _viewModel.WatchImports();
+    }
+
+    /// <inheritdoc />
+    protected override void OnClosed(EventArgs e)
+    {
+        _viewModel.StopWatchingImports();
+        base.OnClosed(e);
+    }
+
+    /// <inheritdoc />
     protected override void OnActivated(EventArgs e)
     {
         base.OnActivated(e);

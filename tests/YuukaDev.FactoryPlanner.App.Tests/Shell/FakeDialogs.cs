@@ -19,6 +19,9 @@ internal sealed class FakeDialogs : IDialogs
     /// <summary>未保存の確認の答え．</summary>
     public SaveChoice NextSaveChoice { get; set; } = SaveChoice.Cancel;
 
+    /// <summary>未保存の確認を出している間（答えを返す前）に呼ぶ．</summary>
+    public Action? WhileConfirmingSave { get; set; }
+
     /// <summary>手入力の箱の窓の結果．null は取り消し．</summary>
     public ManualEdit? NextManualEdit { get; set; }
 
@@ -52,6 +55,7 @@ internal sealed class FakeDialogs : IDialogs
     public SaveChoice ConfirmSave(string documentName)
     {
         ConfirmSaveCalls.Add(documentName);
+        WhileConfirmingSave?.Invoke();
         return NextSaveChoice;
     }
 

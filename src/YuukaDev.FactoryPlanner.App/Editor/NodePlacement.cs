@@ -1,4 +1,5 @@
 using System.Windows;
+using YuukaDev.FactoryPlanner.Core.Calculation;
 using YuukaDev.FactoryPlanner.Core.Plans;
 
 namespace YuukaDev.FactoryPlanner.App.Editor;
@@ -39,6 +40,14 @@ internal static class NodePlacement
     /// <param name="hints">ヒントのある口の数．</param>
     public static Size EstimateSize(int inputs, int outputs, int hints) =>
         new(NodeMaxWidth, HeaderHeight + PortsPadding + (RowHeight * (inputs + outputs)) + (HintHeight * hints));
+
+    /// <summary>
+    /// まだ画面に無い箱の大きさの見積もり．画面に出したとき（「整列」が使う <see cref="NodeViewModel.EstimatedSize"/>）と同じ数え方で，
+    /// 口の数とヒントの数を，計算の結果から数える（線の端が，箱に無い口を指していない計画のとき）．
+    /// </summary>
+    /// <param name="result">その箱の計算の結果．</param>
+    public static Size EstimateSize(NodeResult result) => EstimateSize(result.Inputs.Length, result.Outputs.Length,
+        result.Inputs.Concat(result.Outputs).Count(port => port.Hint is not null));
 
     /// <summary>見えている範囲のまん中に置く．ほかの箱と重なる間，右下へ <see cref="Shift"/> ずつずらす．</summary>
     /// <param name="viewportLocation">見えている範囲の左上．</param>

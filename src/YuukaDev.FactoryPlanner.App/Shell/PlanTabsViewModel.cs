@@ -124,12 +124,15 @@ internal sealed class PlanTabsViewModel : ObservableObject
         return name.Length > 0 ? name : loc.Format("tab.defaultName", index + 1);
     }
 
+    // いま出している名前の全部
+    private static HashSet<string> DisplayNames(PlanBook book, Loc loc) => Enumerable.Range(0, book.Tabs.Count)
+        .Select(index => DisplayName(book, index, loc))
+        .ToHashSet(StringComparer.Ordinal);
+
     /// <summary>足すタブに付ける名前．いま出しているどの名前とも重ならない，最小の番号の「計画 N」．</summary>
     internal static string NewTabName(PlanBook book, Loc loc)
     {
-        var used = Enumerable.Range(0, book.Tabs.Count)
-            .Select(index => DisplayName(book, index, loc))
-            .ToHashSet(StringComparer.Ordinal);
+        var used = DisplayNames(book, loc);
         var number = 1;
         while (used.Contains(loc.Format("tab.defaultName", number)))
         {
@@ -137,6 +140,25 @@ internal sealed class PlanTabsViewModel : ObservableObject
         }
 
         return loc.Format("tab.defaultName", number);
+    }
+
+    /// <summary>
+    /// ゲームからの取り込みの計画を，右の端の新しいタブにして選ぶ（元に戻す 1 回ぶん）．
+    /// 利用者の操作で足すときと同じように，打ちかけは前のタブへ確定する．
+    /// </summary>
+    /// <param name="name">タブの名前．出している名前と重なるときは，後ろに「(2)」から順に番号を付ける．</param>
+    /// <param name="plan">タブの中身の計画．</param>
+    public void AddImported(string name, Plan plan)
+    {
+        Switching?.Invoke();
+        var used = DisplayNames(_state.Book, _state.Loc);
+        var unused = name;
+        for (var number = 2; used.Contains(unused); number++)
+        {
+            unused = $"{name} ({number})";
+        }
+
+        _state.AddTab(unused, plan);
     }
 
     /// <summary>

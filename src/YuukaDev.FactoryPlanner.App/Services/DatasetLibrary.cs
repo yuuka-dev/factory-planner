@@ -36,6 +36,9 @@ internal sealed class DatasetLibrary
         _log = log;
     }
 
+    /// <summary>置き場所．</summary>
+    public AppPaths Paths => _paths;
+
     /// <summary><see cref="AppPaths.DatasetsRoot"/> の下（名前の順）．取り出してあれば，最後に見本．</summary>
     public ImmutableArray<DatasetChoice> List() =>
         [.. ListRoot(_paths.DatasetsRoot, isSample: false), .. ListRoot(_paths.SampleRoot, isSample: true)];
