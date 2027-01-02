@@ -32,6 +32,9 @@ public sealed class SettlementDto
 
     /// <summary>1 人あたり月あたりの，基本のごみの量．分からなければ null（<c>landfillPerPopPerMonth</c> を書かない）．</summary>
     public decimal? LandfillPerPopPerMonth { get; set; }
+
+    /// <summary>書き出したときの人口（全集落の合計）．分からなければ null（<c>currentPopulation</c> を書かない）．</summary>
+    public long? CurrentPopulation { get; set; }
 }
 
 /// <summary>需要の 1 つ．</summary>

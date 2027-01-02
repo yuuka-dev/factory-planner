@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using YuukaDev.FactoryPlanner.Core.Datasets;
 
 namespace YuukaDev.FactoryPlanner.App.State;
 
@@ -15,7 +16,7 @@ internal static class AmountText
     public const decimal MaxAmount = 999999999m;
 
     /// <summary>人口の上限．</summary>
-    public const long MaxPopulation = 1_000_000_000;
+    public const long MaxPopulation = SettlementData.MaxPopulation;
 
     /// <summary>人口を読む．数字だけ（符号・小数点・指数は不可）で，0〜<see cref="MaxPopulation"/>．</summary>
     /// <returns>読めたら true．読めなければ false（<paramref name="population"/> は 0）．</returns>

@@ -27,18 +27,24 @@ internal sealed class NodeViewModel : ObservableObject
     private bool _hasCount;
     private bool _isCountEditable;
     private string _countText = "";
+    private readonly RelayCommand _increaseCount;
+    private readonly RelayCommand _decreaseCount;
     private Point _location;
     private Size _estimatedSize;
 
     /// <param name="node">出す計画の箱．</param>
     /// <param name="commitCount">台数の欄が確定されたときの処理．</param>
+    /// <param name="stepCount">台数の上下のボタンが押されたときの処理．第 2 引数は，上が +1，下が −1．</param>
     /// <param name="editManual">手入力の箱の中身を変えたいときの処理．</param>
-    internal NodeViewModel(PlanNode node, Action<NodeViewModel> commitCount, Action<NodeViewModel> editManual)
+    internal NodeViewModel(PlanNode node, Action<NodeViewModel> commitCount, Action<NodeViewModel, int> stepCount,
+        Action<NodeViewModel> editManual)
     {
         _node = node;
         Id = node.Id;
         CommitCountCommand = new RelayCommand(() => commitCount(this));
         RevertCountCommand = new RelayCommand(RevertCount);
+        _increaseCount = new RelayCommand(() => stepCount(this, 1), () => IsCountEditable);
+        _decreaseCount = new RelayCommand(() => stepCount(this, -1), () => IsCountEditable);
         EditCommand = new RelayCommand(() => editManual(this));
     }
 
@@ -104,7 +110,14 @@ internal sealed class NodeViewModel : ObservableObject
     public bool IsCountEditable
     {
         get => _isCountEditable;
-        private set => Set(ref _isCountEditable, value);
+        private set
+        {
+            if (Set(ref _isCountEditable, value))
+            {
+                _increaseCount.RaiseCanExecuteChanged();
+                _decreaseCount.RaiseCanExecuteChanged();
+            }
+        }
     }
 
     /// <summary>台数の欄の文字．打っている間は，計画を変えない．</summary>
@@ -119,6 +132,12 @@ internal sealed class NodeViewModel : ObservableObject
 
     /// <summary>台数の欄を，計画の値に戻す．</summary>
     public ICommand RevertCountCommand { get; }
+
+    /// <summary>台数を 1 増やして確定する．台数を打ち替えられる箱だけ押せる．</summary>
+    public ICommand IncreaseCountCommand => _increaseCount;
+
+    /// <summary>台数を 1 減らして確定する．台数を打ち替えられる箱だけ押せる．</summary>
+    public ICommand DecreaseCountCommand => _decreaseCount;
 
     /// <summary>手入力の箱の中身を変える（手入力の箱だけ動く）．</summary>
     public ICommand EditCommand { get; }

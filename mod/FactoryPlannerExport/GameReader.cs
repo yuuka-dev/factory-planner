@@ -464,6 +464,7 @@ internal sealed class GameReader
         Step("病院", () => ReadHospitals(protos, settlement));
         Step("住宅", () => ReadHousing(protos, settlement));
         Step("集落のごみ", () => ReadLandfill(settlement));
+        Step("集落の今の人口", () => ReadCurrentPopulation(settlement));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -708,6 +709,11 @@ internal sealed class GameReader
             return;
         }
     }
+
+    // 書き出すときの，全集落の人口の合計
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReadCurrentPopulation(RawSettlement settlement) =>
+        settlement.CurrentPopulation = _resolver.Resolve<SettlementsManager>().GetTotalPopulation();
 
     // ----- 農場・作物・畜産 -----
 

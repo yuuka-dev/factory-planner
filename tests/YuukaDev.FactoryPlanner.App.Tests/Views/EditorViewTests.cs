@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -7,6 +8,7 @@ using Nodify;
 using YuukaDev.FactoryPlanner.App.Editor;
 using YuukaDev.FactoryPlanner.App.Localization;
 using YuukaDev.FactoryPlanner.App.State;
+using YuukaDev.FactoryPlanner.App.Themes;
 using YuukaDev.FactoryPlanner.App.Views;
 using Path = System.IO.Path;
 
@@ -247,6 +249,98 @@ public sealed class EditorViewTests
             Assert.False(box.IsEnabled);
             Assert.Equal("3", box.Text);
             Assert.Empty(screen.Watch.Messages);
+        });
+    }
+
+    // 上下のボタンは，フォーカスを取らず，押し続けると続けて効く．データに無い箱では押せない．
+    [Fact]
+    public void SpinButtons_RepeatWithoutTakingFocus_AndAreLockedForMissingNodes()
+    {
+        var (plan, known) = Plans.Machine(Plan.Empty, "SampleCaster", "SampleCastPlate", count: 2, x: 100, y: 100);
+        var (both, missing) = Plans.Machine(plan, "Nope", "NopeRecipe", count: 3, x: 500, y: 100);
+        OnScreen(both, screen =>
+        {
+            foreach (var name in new[] { "CountUp", "CountDown" })
+            {
+                var button = Spin(screen.Container(known), name);
+                Assert.True(button.IsEnabled);
+                Assert.False(button.Focusable);
+                Assert.Equal((400, 80), (button.Delay, button.Interval));
+                Assert.NotNull(button.ToolTip);
+                Assert.False(Spin(screen.Container(missing), name).IsEnabled);
+            }
+
+            Assert.Empty(screen.Watch.Messages);
+        });
+    }
+
+    // 別の箱に打ちかけたまま，ある箱のボタンを押すと，打ちかけは確定して（欄の外を押したのと同じ），押した箱が 1 つ増える．
+    [Fact]
+    public void SpinClick_OnAnotherNode_CommitsTheTypedBox()
+    {
+        var (plan, typed) = Plans.Machine(Plan.Empty, "SampleCaster", "SampleCastPlate", count: 2, x: 100, y: 100);
+        var (both, other) = Plans.Machine(plan, "SampleSmelter", "SampleSmeltOre", count: 5, x: 500, y: 100);
+        OnScreen(both, screen =>
+        {
+            var box = screen.CountBox(typed);
+            Assert.True(box.Focus());
+            box.Text = "9";
+
+            PressByMouse(Spin(screen.Container(other), "CountUp"));
+            screen.Flush();
+
+            Assert.Equal(9, Assert.IsType<MachineNode>(screen.State.Plan.FindNode(typed)).Count);
+            Assert.Equal(6, Assert.IsType<MachineNode>(screen.State.Plan.FindNode(other)).Count);
+        });
+    }
+
+    // テーマごとの，箱の台数の欄と上下のボタンの見た目（人が目で見るための写し）．ボタンは箱の中に収まり，名前の欄は残る．
+    [Theory]
+    [InlineData("dark")]
+    [InlineData("white")]
+    [InlineData("menhera-pink")]
+    [InlineData("jirai")]
+    public void SpinButtons_FitInTheNode_InEveryTheme(string id)
+    {
+        var (plan, narrow) = Plans.Machine(Plan.Empty, "SampleCaster", "SampleCastPlate", count: 2, x: 40, y: 40);
+        var (wide, big) = Plans.Machine(plan, "SampleSmelter", "SampleSmeltOre", count: 999999, x: 440, y: 40);
+        var (all, missing) = Plans.Machine(wide, "Nope", "NopeRecipe", count: 3, x: 40, y: 320);
+        OnScreen(all, screen =>
+        {
+            try
+            {
+                AppTheme.Apply(AppTheme.Find(id));
+                screen.Flush();
+
+                foreach (var node in new[] { narrow, big, missing })
+                {
+                    var container = screen.Container(node);
+                    Assert.InRange(container.ActualWidth, NodePlacement.NodeWidth - 2, NodePlacement.NodeMaxWidth + 2);
+                    var box = screen.CountBox(node);
+                    var boxRight = box.TranslatePoint(new Point(box.ActualWidth, 0), container).X;
+                    foreach (var name in new[] { "CountUp", "CountDown" })
+                    {
+                        var button = Spin(container, name);
+                        var area = button.TransformToAncestor(container)
+                            .TransformBounds(new Rect(button.RenderSize));
+                        Assert.True(area.Width >= 10 && area.Height >= 8, $"{name}: {area}");
+                        Assert.True(area.Left >= boxRight, $"{name} が欄に重なる: {area.Left} < {boxRight}");
+                        Assert.True(area.Right <= container.ActualWidth && area.Top >= 0
+                            && area.Bottom <= NodePlacement.HeaderHeight + 2, $"{name}: {area}");
+                    }
+
+                    var title = VisualTree.Descendants<TextBlock>(container)
+                        .First(text => text.Text == screen.Node(node).Title);
+                    Assert.True(title.ActualWidth >= 60, $"名前の幅 {title.ActualWidth}");
+                }
+
+                Assert.Empty(screen.Watch.Messages);
+                WindowShot.Save(screen.View, "spin-node-" + id);
+            }
+            finally
+            {
+                AppTheme.Apply(AppTheme.Default);
+            }
         });
     }
 
@@ -1043,6 +1137,19 @@ public sealed class EditorViewTests
         {
             RoutedEvent = UIElement.PreviewMouseDownEvent,
         });
+    }
+
+    private static RepeatButton Spin(DependencyObject root, string name) =>
+        VisualTree.Descendants<RepeatButton>(root).Single(button => button.Name == name);
+
+    // マウスの左ボタンで押して離したときと同じ道筋（編集面が先に受ける PreviewMouseDown を含む）
+    private static void PressByMouse(UIElement target)
+    {
+        ThreadKeys.ReleaseAll();
+        foreach (var routed in new[] { Mouse.PreviewMouseDownEvent, Mouse.MouseDownEvent, Mouse.MouseUpEvent })
+        {
+            target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = routed });
+        }
     }
 
     private static void PressKey(UIElement target, Key key)

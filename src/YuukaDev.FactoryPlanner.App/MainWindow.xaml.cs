@@ -100,8 +100,9 @@ public partial class MainWindow : Window
         base.OnPreviewMouseDown(e);
 
         // 収支の文字や下の知らせのようなフォーカスを取らない所を押しても，打ちかけの台数を確定する
-        // （確定の命令の無い欄には，何もしない）
-        if (Keyboard.FocusedElement is TextBox box && IsElsewhere(e.OriginalSource as DependencyObject, box))
+        // （確定の命令の無い欄には，何もしない．その欄の上下のボタンは，外に数えない）
+        if (Keyboard.FocusedElement is TextBox box && IsElsewhere(e.OriginalSource as DependencyObject, box)
+            && !TextBoxCommit.IsInCompanion(e.OriginalSource as DependencyObject, box))
         {
             TextBoxCommit.CommitAndLeave(box);
         }

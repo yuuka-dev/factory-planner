@@ -58,6 +58,7 @@ public static partial class DatasetAssembler
         AddHospitals(result, raw.Hospitals, needIds, rawProducts, language, notes);
         AddHousing(result, raw.Housing, needIds, language, notes);
         AddLandfill(settlement, raw, rawProducts, notes);
+        settlement.CurrentPopulation = raw.CurrentPopulation is >= 0 ? raw.CurrentPopulation : null;
         var isEmpty = settlement.Needs.Count == 0 && settlement.Foods.Count == 0 && settlement.Modules.Count == 0
             && settlement.Hospitals.Count == 0 && settlement.Housing.Count == 0;
         return isEmpty ? null : result;

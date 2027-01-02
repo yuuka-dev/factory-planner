@@ -100,6 +100,12 @@ public sealed record Housing(string Id, LocalizedNames Names, string? ModId, str
 /// <param name="Housing">住宅の段階．</param>
 /// <param name="LandfillProductId">ごみの製品の ID．分からなければ null．</param>
 /// <param name="LandfillPerPopPerMonth">1 人あたり月あたりのごみの量．分からなければ null．</param>
+/// <param name="CurrentPopulation">書き出したときの人口（全集落の合計．0〜<see cref="MaxPopulation"/>）．分からなければ null．</param>
 public sealed record SettlementData(ImmutableArray<PopNeed> Needs, ImmutableArray<FoodCategory> FoodCategories,
     ImmutableArray<Food> Foods, ImmutableArray<SettlementModule> Modules, ImmutableArray<Hospital> Hospitals,
-    ImmutableArray<Housing> Housing, string? LandfillProductId, Rational? LandfillPerPopPerMonth);
+    ImmutableArray<Housing> Housing, string? LandfillProductId, Rational? LandfillPerPopPerMonth,
+    long? CurrentPopulation = null)
+{
+    /// <summary>扱う人口の上限．</summary>
+    public const long MaxPopulation = 1_000_000_000;
+}

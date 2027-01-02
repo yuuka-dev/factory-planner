@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -25,6 +26,14 @@ public static class TextBoxCommit
     public static readonly DependencyProperty SelectAllOnFocusProperty = DependencyProperty.RegisterAttached(
         "SelectAllOnFocus", typeof(bool), typeof(TextBoxCommit), new PropertyMetadata(false, OnSelectAllChanged));
 
+    /// <summary>
+    /// 指定の欄の値を自分で使う部品（上下のボタン）に付ける．その欄に打ちかけたまま押しても，欄の外を押した扱いにしない
+    /// （先に確定すると，1 回の操作で履歴が 2 つになる）．
+    /// 欄にフォーカスがあるまま，中のボタンを押したら，新しい値の全部を選び直す（続けて打つと，置き換わる）．
+    /// </summary>
+    public static readonly DependencyProperty CompanionOfProperty = DependencyProperty.RegisterAttached(
+        "CompanionOf", typeof(TextBox), typeof(TextBoxCommit), new PropertyMetadata(null, OnCompanionOfChanged));
+
     // 次にフォーカスが外れたときは確定しない（Enter で確定した直後と，Esc で取り消した直後）
     private static readonly DependencyProperty SkipNextCommitProperty = DependencyProperty.RegisterAttached(
         "SkipNextCommit", typeof(bool), typeof(TextBoxCommit), new PropertyMetadata(false));
@@ -46,6 +55,26 @@ public static class TextBoxCommit
 
     /// <summary><see cref="SelectAllOnFocusProperty"/> を書く．</summary>
     public static void SetSelectAllOnFocus(TextBox box, bool value) => box.SetValue(SelectAllOnFocusProperty, value);
+
+    /// <summary><see cref="CompanionOfProperty"/> を読む．</summary>
+    public static TextBox? GetCompanionOf(DependencyObject part) => (TextBox?)part.GetValue(CompanionOfProperty);
+
+    /// <summary><see cref="CompanionOfProperty"/> を書く．</summary>
+    public static void SetCompanionOf(DependencyObject part, TextBox? value) => part.SetValue(CompanionOfProperty, value);
+
+    /// <summary>押した所（<paramref name="source"/>）が，<paramref name="box"/> の値を使う部品の中か．</summary>
+    public static bool IsInCompanion(DependencyObject? source, TextBox box)
+    {
+        for (var node = source; node is not null; node = VisualParent(node) ?? LogicalTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(GetCompanionOf(node), box))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// 欄に打ちかけがあれば，確定する（フォーカスはそのまま．ファイルの操作や，窓を閉じる前に呼ぶ）．
@@ -69,6 +98,37 @@ public static class TextBoxCommit
         {
             Commit(box);
             Leave(box);
+        }
+    }
+
+    private static void OnCompanionOfChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not UIElement part)
+        {
+            return;
+        }
+
+        // 同じ部品に 2 度付けない
+        part.RemoveHandler(ButtonBase.ClickEvent, (RoutedEventHandler)OnCompanionClick);
+        if (e.NewValue is not null)
+        {
+            part.AddHandler(ButtonBase.ClickEvent, (RoutedEventHandler)OnCompanionClick);
+        }
+    }
+
+    // ボタンの Click は，命令を実行する前に起きる．欄の文字が替わると選択が外れるので，替わったあとで選び直す．
+    // 欄にフォーカスが無ければ，何もしない
+    private static void OnCompanionClick(object sender, RoutedEventArgs e)
+    {
+        if (GetCompanionOf((DependencyObject)sender) is { } box)
+        {
+            box.Dispatcher.BeginInvoke(() =>
+            {
+                if (box.IsKeyboardFocused)
+                {
+                    box.SelectAll();
+                }
+            });
         }
     }
 

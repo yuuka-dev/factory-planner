@@ -144,6 +144,11 @@ public static class DatasetJsonWriter
             json.Property(DatasetFields.LandfillPerPopPerMonth, landfillPerPop);
         }
 
+        if (settlement.CurrentPopulation is { } currentPopulation)
+        {
+            json.Property(DatasetFields.CurrentPopulation, currentPopulation);
+        }
+
         json.EndObject();
     }
 

@@ -128,6 +128,13 @@
                         <TextBlock Text="{l:Text settlement.input}" FontWeight="Bold" Margin="0,0,0,6" />
                         <DockPanel Margin="0,3">
                             <TextBlock Text="{l:Text settlement.population}" Style="{StaticResource FieldLabel}" />
+                            <StackPanel DockPanel.Dock="Right" Margin="3,0,0,0" VerticalAlignment="Center"
+                                        v:TextBoxCommit.CompanionOf="{Binding ElementName=PopulationBox}">
+                                <RepeatButton x:Name="PopulationUp" Style="{StaticResource SpinUpButton}"
+                                              Command="{Binding IncreasePopulationCommand}" ToolTip="{l:Text spin.up}" />
+                                <RepeatButton x:Name="PopulationDown" Style="{StaticResource SpinDownButton}"
+                                              Command="{Binding DecreasePopulationCommand}" ToolTip="{l:Text spin.down}" />
+                            </StackPanel>
                             <TextBox x:Name="PopulationBox" Text="{Binding PopulationText, UpdateSourceTrigger=PropertyChanged}"
                                      Padding="7,3" TextAlignment="Right"
                                      v:TextBoxCommit.CommitCommand="{Binding CommitPopulationCommand}"
