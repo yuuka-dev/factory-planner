@@ -34,6 +34,11 @@ public class LanguageMatchTests
     [InlineData("no", "nb, en", "nb")]
     [InlineData("nb-NO", "nb, en", "nb")]
     [InlineData("nb", "nb-NO, en-US", "nb-NO")]
+    // 別名は，候補の側にも当てる（返すのは，候補の書き方のまま）
+    [InlineData("nb", "no-NO, en-US", "no-NO")]
+    [InlineData("no", "no", "no")]
+    [InlineData("nn-NO", "nn, en", "nn")]
+    [InlineData("nb", "nn-NO, en", "nn-NO")]
     // 地域を落とす順と，地域の無い候補の優先
     [InlineData("en-GB", "en, en-GB", "en-GB")]
     [InlineData("en-AU", "en, en-GB", "en")]

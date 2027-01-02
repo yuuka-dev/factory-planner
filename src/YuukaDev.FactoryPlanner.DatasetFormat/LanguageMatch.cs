@@ -16,7 +16,7 @@ public static class LanguageMatch
     /// <remarks>
     /// <para>
     /// <c>_</c> は <c>-</c> と同じで，大文字と小文字は区別しない．言語の部分が英字 2〜3 文字でないものは無視する．
-    /// 欲しい言語の <c>no</c>・<c>nn</c> は <c>nb</c> として扱う．
+    /// <c>no</c>・<c>nn</c> は，欲しい言語でも候補でも，<c>nb</c> として比べる（返すのは，候補の書き方のまま）．
     /// </para>
     /// <para>
     /// 中国語の文字の種類は，書いてあればそれ，無ければ地域が <c>TW</c>・<c>HK</c>・<c>MO</c> なら <c>Hant</c>，ほかは <c>Hans</c>．
@@ -41,9 +41,13 @@ public static class LanguageMatch
         string? sameLanguage = null;
         foreach (var candidate in candidates)
         {
-            if (!TryParse(candidate, out var tag)
-                || !SameText(tag.Language, want.Language)
-                || !SameText(tag.ChineseScript, want.ChineseScript))
+            if (!TryParse(candidate, out var tag))
+            {
+                continue;
+            }
+
+            tag = tag.ResolveAlias();
+            if (!SameText(tag.Language, want.Language) || !SameText(tag.ChineseScript, want.ChineseScript))
             {
                 continue;
             }
@@ -146,7 +150,7 @@ public static class LanguageMatch
         /// <summary>中国語の文字の種類．中国語でなければ <c>null</c>．</summary>
         public string? ChineseScript { get; }
 
-        /// <summary>ノルウェー語の別名（<c>no</c>・<c>nn</c>）を <c>nb</c> にする．欲しい言語の側だけで使う．</summary>
+        /// <summary>ノルウェー語の別名（<c>no</c>・<c>nn</c>）を <c>nb</c> にする．比べるためだけに使う．</summary>
         public Tag ResolveAlias() =>
             SameText(Language, "no") || SameText(Language, "nn")
                 ? new Tag("nb" + Text.Substring(Language.Length), "nb", ChineseScript)
