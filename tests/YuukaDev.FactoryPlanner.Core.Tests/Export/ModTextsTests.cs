@@ -100,9 +100,105 @@ public class ModTextsTests
         }));
     }
 
+    // アプリと同じ 22 言語
+    [Fact]
+    public void Languages_AreThe22OfTheGame() =>
+        Assert.Equal(
+            [
+                "en", "en-GB", "ca", "cs", "de", "es", "et", "fr", "hu", "it", "ja", "ko", "nb", "nl", "pl", "pt-BR",
+                "ru", "sv", "tr", "uk", "zh-Hans", "zh-Hant",
+            ],
+            ModTexts.Languages);
+
+    // en-GB は英語と違う文言が無く，ほかの言語は全部の鍵を持つ
+    [Fact]
+    public void Tables_ExceptBritishEnglish_HaveEveryKey()
+    {
+        Assert.Empty(ModTexts.Table("en-GB"));
+        Assert.All(ModTexts.Languages.Where(language => language != "en-GB"), language => Assert.Equal(
+            (language, Joined(ModTexts.Keys)),
+            (language, Joined(ModTexts.Table(language).Keys))));
+
+        static string Joined(IEnumerable<string> keys) => string.Join(" ", keys.Order(StringComparer.Ordinal));
+    }
+
+    // 空の文言は無く，前後に空白が無い（文と文の間に置くものは，空白を含んでよい）．改行の数は英語と同じで，
+    // アプリ名はそのまま．差し込みのある文は string.Format に通る
+    [Fact]
+    public void Tables_AreWellFormed()
+    {
+        var english = ModTexts.Table("en");
+
+        Assert.All(ModTexts.Languages, language => Assert.All(ModTexts.Table(language), pair =>
+        {
+            var where = $"{language} {pair.Key}";
+            Assert.NotEmpty(pair.Value);
+            if (pair.Key != ModTexts.Separator)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(pair.Value), where);
+                Assert.Equal(pair.Value.Trim(), pair.Value);
+            }
+
+            Assert.Equal((where, Count(english[pair.Key], "\n")), (where, Count(pair.Value, "\n")));
+            // 日本語の「書き出せた」の文は，表にする前からアプリ名を含まないので，そのまま
+            if ((language, pair.Key) != ("ja", ModTexts.Exported))
+            {
+                Assert.Equal(
+                    (where, Count(english[pair.Key], "Factory Planner")),
+                    (where, Count(pair.Value, "Factory Planner")));
+            }
+
+            var error = Record.Exception(() => string.Format(CultureInfo.InvariantCulture, pair.Value, 3, 2));
+            Assert.True(error is null, $"{where}: {error?.Message}");
+        }));
+    }
+
+    // ゲームの言語の書き方（地域つき）から，その言語の表を引く
+    [Theory]
+    [InlineData("de-DE", "de")]
+    [InlineData("fr-FR", "fr")]
+    [InlineData("ko-KR", "ko")]
+    [InlineData("pt-BR", "pt-BR")]
+    [InlineData("pt-PT", "pt-BR")]
+    [InlineData("nb-NO", "nb")]
+    [InlineData("no", "nb")]
+    [InlineData("zh-CN", "zh-Hans")]
+    [InlineData("zh-TW", "zh-Hant")]
+    [InlineData("uk-UA", "uk")]
+    public void Get_UsesTheTableOfTheGameLanguage(string cultureId, string language)
+    {
+        var expected = ModTexts.Table(language)[ModTexts.Failed];
+
+        Assert.NotEqual(ModTexts.Table("en")[ModTexts.Failed], expected);
+        Assert.Equal(expected, ModTexts.Get(cultureId, ModTexts.Failed));
+    }
+
+    // en-GB は表が空なので，英語で出る
+    [Fact]
+    public void Get_BritishEnglish_UsesEnglish() =>
+        Assert.All(ModTexts.Keys, key => Assert.Equal(ModTexts.Table("en")[key], ModTexts.Get("en-GB", key)));
+
+    // どの言語でも，知らせは，その言語の文と区切りだけで組み立てる
+    [Fact]
+    public void ExportedNotice_JoinsWithTheSeparatorOfTheLanguage()
+    {
+        Assert.All(ModTexts.Languages.Where(language => language != "en-GB"), language =>
+        {
+            var table = ModTexts.Table(language);
+            var expected = string.Format(CultureInfo.InvariantCulture, table[ModTexts.Exported], 3, 2)
+                + table[ModTexts.Separator] + table[ModTexts.PartlyUnread]
+                + table[ModTexts.Separator] + table[ModTexts.Truncated];
+
+            Assert.Equal(expected, ModTexts.ExportedNotice(language, 3, 2, partlyUnread: true, truncated: true));
+        });
+    }
+
     // 表に無い言語の表は空（例外にしない）
     [Fact]
     public void Table_UnknownLanguage_IsEmpty() => Assert.Empty(ModTexts.Table("xx"));
+
+    // text の中に part が出てくる回数
+    private static int Count(string text, string part) => text.Split(part, StringSplitOptions.None).Length - 1;
 
     // 差し込みの番号の集まり（{{ は差し込みではない）
     private static string Placeholders(string text)
