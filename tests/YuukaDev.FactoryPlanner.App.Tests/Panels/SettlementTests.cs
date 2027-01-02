@@ -367,6 +367,56 @@ public sealed class SettlementTests
         Assert.Equal(current.ToString(CultureInfo.InvariantCulture), settlement.PopulationText);
     }
 
+    // 下のボタンは，入力が空に戻って既定の人口がまた出る所では，何もしない（押し続けると，輪になって履歴が増え続ける）．
+    [Theory]
+    [InlineData(10L)]
+    [InlineData(5L)]
+    public void PopulationDown_ThatWouldBringBackTheDefault_DoesNothing(long population)
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, 1234);
+        state.Apply(PlanEdits.SetSettlement(state.Plan, SettlementInput.Empty with { Population = population }));
+        var book = state.Book;
+
+        Step(settlement, up: false);
+
+        Assert.Same(book, state.Book);
+        Assert.Equal(population.ToString(CultureInfo.InvariantCulture), settlement.PopulationText);
+
+        // 履歴も増えていない（1 回戻すと，空になる）
+        state.History.Undo();
+        Assert.True(state.Plan.Settlement.IsEmpty);
+        Assert.False(state.History.CanUndo);
+    }
+
+    // 今の人口の無いデータでは，下のボタンで 0 まで下がる．
+    [Fact]
+    public void PopulationDown_WithoutCurrentPopulation_ReachesZero()
+    {
+        var (state, settlement) = Create();
+        Population(settlement, "10");
+
+        Step(settlement, up: false);
+
+        Assert.Equal(0, state.Plan.Settlement.Population);
+        Assert.Equal("0", settlement.PopulationText);
+    }
+
+    // 住宅なども入れてあれば，入力は空にならないので，下のボタンで 0 まで下がる．
+    [Fact]
+    public void PopulationDown_WithOtherInputs_ReachesZero()
+    {
+        using var temp = new TempFolder();
+        var (state, settlement) = CreateWithCurrent(temp, 1234);
+        state.Apply(PlanEdits.SetSettlement(state.Plan,
+            SettlementInput.Empty with { Population = 10, HousingId = "SampleHouse" }));
+
+        Step(settlement, up: false);
+
+        Assert.Equal(SettlementInput.Empty with { HousingId = "SampleHouse" }, state.Plan.Settlement);
+        Assert.Equal("0", settlement.PopulationText);
+    }
+
     // ----- 集落の情報なし -----
 
     // データを選んでいなければ，入力も結果も出さない．計画の中身は残る．

@@ -511,7 +511,15 @@ internal sealed class SettlementViewModel : ObservableObject
     private void StepPopulation(int direction)
     {
         var current = AmountText.TryParsePopulation(PopulationText, out var typed) ? typed : Input.Population;
-        PopulationText = SpinStep.Population(current, direction).ToString(CultureInfo.InvariantCulture);
+        var next = SpinStep.Population(current, direction);
+
+        // 入力が空に戻って，既定の人口がまた出る所では，何もしない（下を押し続けると，輪になって履歴が増え続ける）
+        if (Data?.CurrentPopulation is >= 1 && (Input with { Population = next }).IsEmpty)
+        {
+            return;
+        }
+
+        PopulationText = next.ToString(CultureInfo.InvariantCulture);
         CommitPopulation();
     }
 
