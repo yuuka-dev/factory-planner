@@ -99,16 +99,94 @@ public sealed class LocTests
 
     // ----- 文言のファイル -----
 
-    // 英語と日本語は，全部の鍵を持つ．
-    [Theory]
-    [InlineData("en")]
-    [InlineData("ja")]
-    public void Table_EnglishAndJapanese_HaveEveryKey(string code)
+    // en-GB（英語と違う文言だけを持つ）のほかの言語は，英語の鍵を全部持つ．順も同じ．
+    [Fact]
+    public void Tables_ExceptBritishEnglish_HaveEveryKey()
     {
-        var table = Texts.Table(Language(code));
-
         Assert.NotEmpty(Texts.Keys);
-        Assert.Equal(Texts.Keys, table.Keys);
+        Assert.All(UiLanguage.All.Where(language => language.Code != "en-GB"), language =>
+        {
+            var table = Texts.Table(language);
+            Assert.Equal((language.Code, string.Join(" ", Texts.Keys)), (language.Code, string.Join(" ", table.Keys)));
+        });
+    }
+
+    // 言語の一覧と，EXE に入っている文言のファイルは，1 対 1．
+    [Fact]
+    public void EmbeddedFiles_MatchLanguages_OneToOne()
+    {
+        var expected = UiLanguage.All.Select(language => $"strings/{language.Code}.json")
+            .Order(StringComparer.Ordinal);
+
+        var embedded = typeof(Texts).Assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith("strings/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(expected, embedded);
+    }
+
+    // 改行の数は，英語と同じ．
+    [Fact]
+    public void Tables_LineBreaksMatchEnglish()
+    {
+        var english = Texts.Table(UiLanguage.English);
+
+        Assert.All(UiLanguage.All, language => Assert.All(Texts.Table(language), pair => Assert.Equal(
+            (language.Code, pair.Key, Count(english[pair.Key], "\n")),
+            (language.Code, pair.Key, Count(pair.Value, "\n")))));
+    }
+
+    // 訳さない名前（アプリ名・拡張子・スクリプト・MOD の名前）は，英語と同じ回数だけ出てくる．
+    [Theory]
+    [InlineData("Factory Planner")]
+    [InlineData(".fplan")]
+    [InlineData(@"tools\install.ps1")]
+    [InlineData("FactoryPlannerExport")]
+    public void Tables_KeepNamesAsInEnglish(string name)
+    {
+        var english = Texts.Table(UiLanguage.English);
+
+        // 見落とし（名前の打ち間違い）で素通りしないように，英語に 1 つはあることを先に確かめる
+        Assert.Contains(english.Values, value => value.Contains(name, StringComparison.Ordinal));
+        Assert.All(UiLanguage.All, language => Assert.All(Texts.Table(language), pair => Assert.Equal(
+            (language.Code, pair.Key, Count(english[pair.Key], name)),
+            (language.Code, pair.Key, Count(pair.Value, name)))));
+    }
+
+    // 波かっこのある文言は，どれも string.Format に通る（対になっていない { や } を見つける）．
+    [Fact]
+    public void Tables_FormatWithDummyArguments()
+    {
+        var english = Texts.Table(UiLanguage.English);
+        object[] args = [.. Enumerable.Range(0, 10).Select(number => (object)number)];
+
+        Assert.All(UiLanguage.All, language => Assert.All(
+            Texts.Table(language).Where(pair => (pair.Value + english[pair.Key]).AsSpan().IndexOfAny('{', '}') >= 0),
+            pair =>
+            {
+                var error = Record.Exception(() => string.Format(CultureInfo.InvariantCulture, pair.Value, args));
+                Assert.True(error is null, $"{language.Code} {pair.Key}: {error?.Message}");
+            }));
+    }
+
+    // ファイルの窓の絞り込みは，どの言語も，区切りの数とパターン（偶数番目）が英語と同じ．
+    [Fact]
+    public void Tables_FileFilterKeepsShape()
+    {
+        var english = Texts.Table(UiLanguage.English)["file.filter"].Split('|');
+        Assert.Equal(["*.fplan", "*.*"], english.Where((_, index) => index % 2 == 1));
+
+        Assert.All(UiLanguage.All, language =>
+        {
+            if (!Texts.Table(language).TryGetValue("file.filter", out var filter))
+            {
+                return;
+            }
+
+            var parts = filter.Split('|');
+            Assert.Equal((language.Code, english.Length), (language.Code, parts.Length));
+            Assert.Equal(english.Where((_, index) => index % 2 == 1), parts.Where((_, index) => index % 2 == 1));
+        });
     }
 
     // 読めなかったファイルは，無い．
@@ -178,9 +256,11 @@ public sealed class LocTests
         Assert.Equal("File", Texts.Get(UiLanguage.English, "menu.file"));
         Assert.Equal("ファイル", Texts.Get(UiLanguage.Japanese, "menu.file"));
 
-        // de.json が無い間は英語．入ったあとは，その文言
-        var german = Language("de");
-        Assert.Equal(Texts.Table(german).GetValueOrDefault("menu.file", "File"), Texts.Get(german, "menu.file"));
+        // en-GB は英語と違う文言だけを持つので，ほかの鍵は英語で出る
+        var british = Language("en-GB");
+        Assert.False(Texts.Table(british).ContainsKey("menu.file"));
+        Assert.Equal("File", Texts.Get(british, "menu.file"));
+        Assert.Equal("Datei", Texts.Get(Language("de"), "menu.file"));
     }
 
     // 引く順は，その言語 → 英語 → 鍵．空文字は，無いと同じ．
@@ -431,6 +511,9 @@ public sealed class LocTests
             }
         });
     }
+
+    // text の中に part が出てくる回数
+    private static int Count(string text, string part) => text.Split(part, StringSplitOptions.None).Length - 1;
 
     // 差し込みの番号の集まり（{{ は差し込みではない）
     private static string Placeholders(string text)
