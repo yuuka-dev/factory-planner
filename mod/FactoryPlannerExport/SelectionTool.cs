@@ -93,7 +93,7 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         _loop.SyncUpdate.AddNonSaveable(this, OnSyncUpdate);
 
         toolbar.AddToolButton(
-            new LocStrFormatted(Text("Export to Factory Planner", "Factory Planner へ書き出す")), this, IconPath, ButtonOrder);
+            new LocStrFormatted(Text(language => ModTexts.Get(language, ModTexts.Button))), this, IconPath, ButtonOrder);
         Log.Info("FactoryPlannerExport: ボタンを足しました（ToolbarHud.AddToolButton）．");
     }
 
@@ -385,23 +385,10 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         if (result.Path != null)
         {
             Log.Info($"FactoryPlannerExport: 範囲を書き出しました（機械 {result.Machines}・箱 {result.Boxes}・線 {result.Links}）: {result.Path}");
-            string english = $"Exported to Factory Planner (machines: {result.Machines}, links: {result.Links})";
-            string japanese = $"機械 {result.Machines} 台・線 {result.Links} 本を書き出しました";
 
-            // 欠けがあるときは，成功の文のあとに足す
-            if (failures > 0)
-            {
-                english += ". Some buildings could not be read";
-                japanese += "．一部の建物を読めませんでした";
-            }
-
-            if (truncated)
-            {
-                english += ". Reading stopped at the limit";
-                japanese += "．上限で打ち切りました";
-            }
-
-            Notify(toasts => toasts.ShowSuccess(new LocStrFormatted(Text(english, japanese))));
+            // 欠けがあるときは，成功の文のあとに足す（組み立ては表の側）
+            Notify(toasts => toasts.ShowSuccess(new LocStrFormatted(Text(language =>
+                ModTexts.ExportedNotice(language, result.Machines, result.Links, failures > 0, truncated)))));
         }
         else if (failures > 0)
         {
@@ -411,8 +398,8 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         else
         {
             Log.Info("FactoryPlannerExport: 箱にできる機械がありません（箱 0・線 0）．ファイルは書きません．");
-            Notify(toasts => toasts.ShowGeneral(new LocStrFormatted(Text(
-                "No machine with a recipe in the selected area", "箱にできる機械がありません"))));
+            Notify(toasts => toasts.ShowGeneral(new LocStrFormatted(
+                Text(language => ModTexts.Get(language, ModTexts.NoMachines)))));
         }
     }
 
@@ -423,9 +410,8 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
     }
 
     private void NotifyFailed() =>
-        Notify(toasts => toasts.ShowFailure(new LocStrFormatted(Text(
-            "Export to Factory Planner failed. See the game log.",
-            "Factory Planner への書き出しに失敗しました．ゲームのログを見てください．"))));
+        Notify(toasts => toasts.ShowFailure(new LocStrFormatted(
+            Text(language => ModTexts.Get(language, ModTexts.Failed)))));
 
     // ゲームの画面に短い知らせを出す．出せなくても，ログには結果が残っている
     private void Notify(Action<ToastNotificationProvider> show)
@@ -450,22 +436,21 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         }
     }
 
-    // ゲームの言語が日本語なら日本語，ほかは英語
-    private static string Text(string english, string japanese)
+    // ゲームの画面に出す文を，ゲームの言語で作る（文言は ModTexts の表）．失敗すれば英語
+    private static string Text(Func<string?, string> compose)
     {
         try
         {
-            return IsJapanese() ? japanese : english;
+            return compose(GameLanguage());
         }
         catch (Exception)
         {
-            return english;
+            return compose(null);
         }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool IsJapanese() =>
-        (LocalizationManager.CurrentLangInfo.CultureInfoId ?? "").StartsWith("ja", StringComparison.OrdinalIgnoreCase);
+    private static string? GameLanguage() => LocalizationManager.CurrentLangInfo.CultureInfoId;
 
     private void LogOnce(Exception exception, string message)
     {
