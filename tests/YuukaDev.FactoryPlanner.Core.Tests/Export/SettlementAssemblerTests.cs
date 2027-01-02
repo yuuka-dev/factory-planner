@@ -461,6 +461,20 @@ public class SettlementAssemblerTests
         Assert.Null(AssembleSettlement(raw).Settlement.LandfillPerPopPerMonth);
     }
 
+    // 人口は，0 以上ならそのまま写し，無いか負なら書かない
+    [Theory]
+    [InlineData(1234L, 1234L)]
+    [InlineData(0L, 0L)]
+    [InlineData(null, null)]
+    [InlineData(-1L, null)]
+    public void CurrentPopulation_IsCopied_WhenNotNegative(long? raw, long? expected)
+    {
+        var settlement = BaseSettlement();
+        settlement.CurrentPopulation = raw;
+
+        Assert.Equal(expected, AssembleSettlement(settlement).Settlement.CurrentPopulation);
+    }
+
     // 集落で使う製品は，名前を付けて products に入れる．レシピと重なっても 1 つ
     [Fact]
     public void SettlementProducts_AreIncluded()

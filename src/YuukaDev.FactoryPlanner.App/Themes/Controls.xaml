@@ -231,6 +231,58 @@
         </Style.Triggers>
     </Style>
 
+    <!--
+      数字の欄の右に縦に並べる，上下の小さいボタン（SpinUpButton と SpinDownButton）．押し続けると，続けて効く．
+      押しても，欄のフォーカスと打ちかけの扱いを変えないように，フォーカスは取らない（TextBoxCommit.CompanionOf と組で使う）．
+    -->
+    <Geometry x:Key="SpinUpShape">M 0,4 L 3.5,0 L 7,4 Z</Geometry>
+    <Geometry x:Key="SpinDownShape">M 0,0 L 3.5,4 L 7,0 Z</Geometry>
+
+    <Style x:Key="SpinButton" TargetType="RepeatButton">
+        <Setter Property="Width" Value="13" />
+        <Setter Property="Height" Value="11" />
+        <Setter Property="Delay" Value="400" />
+        <Setter Property="Interval" Value="80" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1" CornerRadius="3" SnapsToDevicePixels="True">
+                        <Path Data="{TemplateBinding Content}" Fill="{TemplateBinding Foreground}" HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Card2Brush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                <Setter Property="Opacity" Value="0.6" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="SpinUpButton" TargetType="RepeatButton" BasedOn="{StaticResource SpinButton}">
+        <Setter Property="Content" Value="{StaticResource SpinUpShape}" />
+    </Style>
+
+    <Style x:Key="SpinDownButton" TargetType="RepeatButton" BasedOn="{StaticResource SpinButton}">
+        <Setter Property="Content" Value="{StaticResource SpinDownShape}" />
+    </Style>
+
     <!-- チェック -->
     <Style TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

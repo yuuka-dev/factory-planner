@@ -390,6 +390,95 @@ public sealed class EditorEditingTests
         Assert.Equal("3", node.CountText);
     }
 
+    // ----- 台数の上下のボタン -----
+
+    // 上下は 1 ずつで，1 回押すごとに履歴が 1 つ．
+    [Fact]
+    public void CountStep_ChangesByOne_WithOneHistoryEntry()
+    {
+        var (state, editor) = TwoSmelters();
+        state.Apply(PlanEdits.SetCount(state.Plan, "n1", 3));
+        var before = state.Plan;
+        var node = Node(editor, "n1");
+
+        node.IncreaseCountCommand.Execute(null);
+
+        Assert.Equal(4, Assert.IsType<MachineNode>(state.Plan.FindNode("n1")).Count);
+        Assert.Equal("4", node.CountText);
+        state.History.Undo();
+        Assert.Same(before, state.Plan);
+
+        node.DecreaseCountCommand.Execute(null);
+
+        Assert.Equal(2, Assert.IsType<MachineNode>(state.Plan.FindNode("n1")).Count);
+        Assert.Equal("2", node.CountText);
+        state.History.Undo();
+        Assert.Same(before, state.Plan);
+    }
+
+    // 下限（1）と上限では，計画も履歴も変えない．
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(AmountText.MaxCount, true)]
+    public void CountStep_AtTheLimit_KeepsPlan(int count, bool up)
+    {
+        var (state, editor) = TwoSmelters();
+        state.Apply(PlanEdits.SetCount(state.Plan, "n1", count));
+        var node = Node(editor, "n1");
+
+        AssertUnchanged(state, () => (up ? node.IncreaseCountCommand : node.DecreaseCountCommand).Execute(null));
+
+        Assert.Equal(count.ToString(CultureInfo.InvariantCulture), node.CountText);
+    }
+
+    // もとにするのは，打ちかけが読めればその値，読めなければ計画の値．結果が計画と同じなら，欄だけを戻す．
+    [Theory]
+    [InlineData("7", 1, 8)]
+    [InlineData("７", -1, 6)]
+    [InlineData("abc", 1, 3)]
+    [InlineData("0", 1, 3)]
+    [InlineData("", -1, 1)]
+    [InlineData("1", 1, 2)]
+    public void CountStep_UsesTheTypedValue(string typed, int direction, int expected)
+    {
+        var (state, editor) = TwoSmelters();   // n1 は 2 台
+        var node = Node(editor, "n1");
+        node.CountText = typed;
+
+        (direction > 0 ? node.IncreaseCountCommand : node.DecreaseCountCommand).Execute(null);
+
+        Assert.Equal(expected, Assert.IsType<MachineNode>(state.Plan.FindNode("n1")).Count);
+        Assert.Equal(expected.ToString(CultureInfo.InvariantCulture), node.CountText);
+    }
+
+    // 台数を変えられない箱（データに無い箱・手入力の箱）では押せない．
+    [Fact]
+    public void CountStep_NotEditable_CannotExecute()
+    {
+        var state = CreateState();
+        var missing = Add(state, "Nope", "NopeRecipe", 3);
+        var (plan, manual) = Plans.Manual(state.Plan, "鉱山", outputs: "Sample_Ore:30");
+        state.Apply(plan);
+        var editor = new EditorViewModel(state);
+
+        foreach (var node in new[] { Node(editor, missing), Node(editor, manual) })
+        {
+            Assert.False(node.IncreaseCountCommand.CanExecute(null));
+            Assert.False(node.DecreaseCountCommand.CanExecute(null));
+            AssertUnchanged(state, () => node.IncreaseCountCommand.Execute(null));
+        }
+    }
+
+    // 打ち替えられる箱では押せる（下限でも押せる．押しても何も変わらないだけ）．
+    [Fact]
+    public void CountStep_Editable_CanExecute()
+    {
+        var (_, editor) = TwoSmelters();
+
+        Assert.True(Node(editor, "n1").IncreaseCountCommand.CanExecute(null));
+        Assert.True(Node(editor, "n1").DecreaseCountCommand.CanExecute(null));
+    }
+
     // 1 台の箱を，見えている範囲のまん中に足して選ぶ．
     [Fact]
     public void AddMachine_PlacesAtViewportCentre_AndSelects()

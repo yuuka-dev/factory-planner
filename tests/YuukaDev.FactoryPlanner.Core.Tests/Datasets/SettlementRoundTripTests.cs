@@ -11,7 +11,10 @@ public class SettlementRoundTripTests
 
     private static RawSettlement MakeSettlement()
     {
-        var settlement = new RawSettlement { LandfillProductId = "Sample_Trash", LandfillPerPopPerMonth = 0.03m };
+        var settlement = new RawSettlement
+        {
+            LandfillProductId = "Sample_Trash", LandfillPerPopPerMonth = 0.03m, CurrentPopulation = 1234,
+        };
         settlement.Needs.Add(new RawPopNeed
         {
             Id = "Sample_FoodNeed", Name = "見本の食事", EnglishName = "Sample food", Kind = "food",
@@ -125,6 +128,7 @@ public class SettlementRoundTripTests
 
         Assert.Equal("Sample_Trash", data.LandfillProductId);
         Assert.Equal(R(0.03m), data.LandfillPerPopPerMonth);
+        Assert.Equal(1234L, data.CurrentPopulation);
     }
 
     // icon は，項目が無くても null でも，アイコン無しとして読む

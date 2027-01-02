@@ -1,5 +1,19 @@
 # Changelog / 変更履歴
 
+## Unreleased
+
+Both the app and the export mod changed. Install the new mod and load your save again to get the population into the data.
+
+- Settlement page: the population now starts at the population your game had at export time (the total of all settlements). It is only a default: opening the page does not change the plan, and it is stored in the plan when you change any settlement input.
+- Up and down buttons: on the machine count of each node (1 per press) and on the settlement population (to the next multiple of 10). Hold to repeat. Each press is one undo step.
+
+---
+
+アプリと書き出し MOD の両方が変わりました．新しい MOD を入れてセーブを読み込み直すと，人口がデータに入ります．
+
+- 「集落」のページ: 人口の欄のはじめの値が，書き出したときのゲームの人口（全集落の合計）になりました．既定の値なので，ページを開いただけでは計画は変わりません．集落の入力を何か変えたときに，人口も計画に入ります．
+- 上下のボタン: 箱の台数の欄（1 ずつ）と，集落の人口の欄（次の 10 の倍数へ）に付けました．押し続けると続けて動きます．1 回押すごとに，元に戻すの 1 回分です．
+
 ## 1.3.0
 
 App only. The export mod is unchanged.

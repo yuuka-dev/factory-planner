@@ -162,8 +162,10 @@ public partial class EditorView : UserControl
         }
 
         // 入力欄の外を押したら，打ちかけの欄と，編集面の外（左の検索欄など）に残ったフォーカスを編集面へ移す．
-        // 欄は，フォーカスが外れると確定する．そのままだと，Delete が箱ではなく欄の文字を消してしまう
-        if (!IsInTextBox(source) && (!IsKeyboardFocusWithin || Keyboard.FocusedElement is TextBox))
+        // 欄は，フォーカスが外れると確定する．そのままだと，Delete が箱ではなく欄の文字を消してしまう．
+        // 打っている欄の上下のボタンは，欄の続きとして扱う（移すと，打ちかけを先に確定して，履歴が 2 つになる）
+        if (!IsInTextBox(source) && (!IsKeyboardFocusWithin || Keyboard.FocusedElement is TextBox)
+            && !(Keyboard.FocusedElement is TextBox typing && TextBoxCommit.IsInCompanion(source, typing)))
         {
             Editor.Focus();
         }

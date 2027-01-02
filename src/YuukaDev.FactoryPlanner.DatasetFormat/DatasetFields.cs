@@ -77,6 +77,7 @@ public static class DatasetFields
     public const string Percent = "percent";
     public const string LandfillProduct = "landfillProduct";
     public const string LandfillPerPopPerMonth = "landfillPerPopPerMonth";
+    public const string CurrentPopulation = "currentPopulation";
 
     // 項目の名前: 農場・作物・肥料・畜産（ほかと同じ名前の項目は，上の定数を使う）
     public const string Farming = "farming";

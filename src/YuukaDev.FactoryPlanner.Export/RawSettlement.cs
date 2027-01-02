@@ -31,6 +31,9 @@ public sealed class RawSettlement
 
     /// <summary>1 人あたり月あたりの，基本のごみの量．読めなければ null．</summary>
     public decimal? LandfillPerPopPerMonth { get; set; }
+
+    /// <summary>書き出したときの人口（全集落の合計）．読めなければ null．</summary>
+    public long? CurrentPopulation { get; set; }
 }
 
 /// <summary>需要の 1 つ．</summary>

@@ -170,6 +170,7 @@ internal sealed record SettlementResultGroup(SettlementResultKind Kind, string T
 
 /// <summary>
 /// 「集落」のページの裏側．入力は計画（<see cref="Plan.Settlement"/>）にあり，変えるたびに計画を差し替える．
+/// 計画の入力が空の間は，書き出したときの人口を入れた「使う入力」（<see cref="SettlementDefaults"/>）を画面で使う．
 /// 画面の部品を作り直さないように，行と選ぶ欄の項目は，データが変わるまで同じものを使う（言語を変えたら，文字だけを書き換える）．
 /// </summary>
 internal sealed class SettlementViewModel : ObservableObject
@@ -205,10 +206,10 @@ internal sealed class SettlementViewModel : ObservableObject
     private ChainInput _chainAfterReplace = ChainInput.Empty;
     private SettlementInput _inputAfterReplace = SettlementInput.Empty;
 
-    // 欄に書いた，計画の人口．これが変わったときだけ欄を書き直す（打ちかけを消さない）
+    // 欄に書いた，使う入力の人口．これが変わったときだけ欄を書き直す（打ちかけを消さない）
     private long? _shownPopulation;
 
-    // 画面に映した集落の入力．同じ間は，ほかの編集（箱の移動など）で作り直さない
+    // 画面に映した，使う入力．同じ間は，ほかの編集（箱の移動など）で作り直さない
     private SettlementInput? _shownInput;
 
     /// <summary>いまの計画の集落の入力を写して作る．</summary>
@@ -217,6 +218,8 @@ internal sealed class SettlementViewModel : ObservableObject
         _state = state;
         CommitPopulationCommand = new RelayCommand(CommitPopulation);
         RevertPopulationCommand = new RelayCommand(ShowPopulation);
+        IncreasePopulationCommand = new RelayCommand(() => StepPopulation(1));
+        DecreasePopulationCommand = new RelayCommand(() => StepPopulation(-1));
         _replaceFarm = new RelayCommand(ReplaceFarm, () => _canReplace);
         Chain = new ChainResultViewModel(state, Goals, "settlement.chain.empty", showsMissingRecipes: false);
         Sync();
@@ -236,8 +239,14 @@ internal sealed class SettlementViewModel : ObservableObject
     /// <summary>人口の欄を確定する．読めない値は，元に戻す．</summary>
     public ICommand CommitPopulationCommand { get; }
 
-    /// <summary>人口の欄を，計画の値に戻す．</summary>
+    /// <summary>人口の欄を，使う入力の値に戻す．</summary>
     public ICommand RevertPopulationCommand { get; }
+
+    /// <summary>人口を，次に大きい 10 の倍数にして確定する．</summary>
+    public ICommand IncreasePopulationCommand { get; }
+
+    /// <summary>人口を，次に小さい 10 の倍数にして確定する．</summary>
+    public ICommand DecreasePopulationCommand { get; }
 
     /// <summary>住宅の選ぶ欄の項目．先頭は「なし」．</summary>
     public ObservableCollection<SettlementChoice> HousingChoices { get; } = [];
@@ -379,7 +388,8 @@ internal sealed class SettlementViewModel : ObservableObject
 
     private SettlementData? Data => _state.Dataset.Settlement;
 
-    private SettlementInput Input => _state.Plan.Settlement;
+    // 使う入力．表示・計算・操作は，計画の値ではなく，こちらを使う（計画の値そのものを見るのは，「替える」の知らせの見張りだけ）
+    private SettlementInput Input => SettlementDefaults.Effective(_state.Plan.Settlement, Data?.CurrentPopulation);
 
     private void OnRefreshed(RefreshReason reason)
     {
@@ -497,7 +507,22 @@ internal sealed class SettlementViewModel : ObservableObject
         ShowPopulation();
     }
 
-    private void Apply(SettlementInput input) => _state.Apply(PlanEdits.SetSettlement(_state.Plan, input));
+    // 人口の上下のボタン．欄の打ちかけが読めればその値，読めなければ使う入力の値から動かし，欄の確定と同じ道を通す
+    private void StepPopulation(int direction)
+    {
+        var current = AmountText.TryParsePopulation(PopulationText, out var typed) ? typed : Input.Population;
+        PopulationText = SpinStep.Population(current, direction).ToString(CultureInfo.InvariantCulture);
+        CommitPopulation();
+    }
+
+    // 使う入力と同じなら何もしない（既定の人口の欄を出入りして確定しただけで，計画に入れない）
+    private void Apply(SettlementInput input)
+    {
+        if (!input.Equals(Input))
+        {
+            _state.Apply(PlanEdits.SetSettlement(_state.Plan, input));
+        }
+    }
 
     // ----- 住宅・食料・需要・医療 -----
 

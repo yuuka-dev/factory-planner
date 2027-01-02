@@ -196,7 +196,7 @@
                                 <ContentControl Style="{StaticResource IconBox}" Content="{Binding IconPath}" Width="34" Height="34" />
                                 <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
                                     <TextBlock x:Name="Title" Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock x:Name="Subtitle" Text="{Binding Subtitle}" FontSize="11" MaxWidth="105"
+                                    <TextBlock x:Name="Subtitle" Text="{Binding Subtitle}" FontSize="11" MaxWidth="98"
                                                HorizontalAlignment="Left" Foreground="{DynamicResource MutedBrush}"
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
@@ -204,12 +204,20 @@
                                             VerticalAlignment="Center">
                                     <TextBlock Text="×" Margin="0,0,2,0" VerticalAlignment="Center"
                                                Foreground="{DynamicResource MutedBrush}" />
-                                    <TextBox MinWidth="44" MaxWidth="72" Padding="1" TextAlignment="Center" FontWeight="SemiBold"
+                                    <TextBox x:Name="CountBox" MinWidth="36" MaxWidth="72" Padding="1" TextAlignment="Center"
+                                             FontWeight="SemiBold"
                                              Text="{Binding CountText, UpdateSourceTrigger=PropertyChanged}"
                                              IsEnabled="{Binding IsCountEditable}" ToolTip="{l:Text node.count}"
                                              v:TextBoxCommit.CommitCommand="{Binding CommitCountCommand}"
                                              v:TextBoxCommit.RevertCommand="{Binding RevertCountCommand}"
                                              v:TextBoxCommit.SelectAllOnFocus="True" />
+                                    <StackPanel Margin="2,0,0,0" VerticalAlignment="Center"
+                                                v:TextBoxCommit.CompanionOf="{Binding ElementName=CountBox}">
+                                        <RepeatButton x:Name="CountUp" Style="{StaticResource SpinUpButton}"
+                                                      Command="{Binding IncreaseCountCommand}" ToolTip="{l:Text spin.up}" />
+                                        <RepeatButton x:Name="CountDown" Style="{StaticResource SpinDownButton}"
+                                                      Command="{Binding DecreaseCountCommand}" ToolTip="{l:Text spin.down}" />
+                                    </StackPanel>
                                 </StackPanel>
                                 <Button x:Name="Edit" Grid.Column="2" Style="{StaticResource BarButton}" Content="✎" Padding="6,0"
                                         FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center" Command="{Binding EditCommand}"

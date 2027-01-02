@@ -25,6 +25,13 @@ public static class TextBoxCommit
     public static readonly DependencyProperty SelectAllOnFocusProperty = DependencyProperty.RegisterAttached(
         "SelectAllOnFocus", typeof(bool), typeof(TextBoxCommit), new PropertyMetadata(false, OnSelectAllChanged));
 
+    /// <summary>
+    /// 指定の欄の値を自分で使う部品（上下のボタン）に付ける．その欄に打ちかけたまま押しても，欄の外を押した扱いにしない
+    /// （先に確定すると，1 回の操作で履歴が 2 つになる）．
+    /// </summary>
+    public static readonly DependencyProperty CompanionOfProperty = DependencyProperty.RegisterAttached(
+        "CompanionOf", typeof(TextBox), typeof(TextBoxCommit), new PropertyMetadata(null));
+
     // 次にフォーカスが外れたときは確定しない（Enter で確定した直後と，Esc で取り消した直後）
     private static readonly DependencyProperty SkipNextCommitProperty = DependencyProperty.RegisterAttached(
         "SkipNextCommit", typeof(bool), typeof(TextBoxCommit), new PropertyMetadata(false));
@@ -46,6 +53,26 @@ public static class TextBoxCommit
 
     /// <summary><see cref="SelectAllOnFocusProperty"/> を書く．</summary>
     public static void SetSelectAllOnFocus(TextBox box, bool value) => box.SetValue(SelectAllOnFocusProperty, value);
+
+    /// <summary><see cref="CompanionOfProperty"/> を読む．</summary>
+    public static TextBox? GetCompanionOf(DependencyObject part) => (TextBox?)part.GetValue(CompanionOfProperty);
+
+    /// <summary><see cref="CompanionOfProperty"/> を書く．</summary>
+    public static void SetCompanionOf(DependencyObject part, TextBox? value) => part.SetValue(CompanionOfProperty, value);
+
+    /// <summary>押した所（<paramref name="source"/>）が，<paramref name="box"/> の値を使う部品の中か．</summary>
+    public static bool IsInCompanion(DependencyObject? source, TextBox box)
+    {
+        for (var node = source; node is not null; node = VisualParent(node) ?? LogicalTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(GetCompanionOf(node), box))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// 欄に打ちかけがあれば，確定する（フォーカスはそのまま．ファイルの操作や，窓を閉じる前に呼ぶ）．

@@ -26,12 +26,12 @@ Target game version: Captain of Industry v0.8.9 (Update 4).
 ### Features
 
 - **Nodes and lines**: pick a recipe from the list on the left to place a machine node. Drag from an output port to an input port to connect them; each line shows its flow.
-- **Machine counts**: set the number of machines per node. Each port shows its surplus or shortage.
+- **Machine counts**: set the number of machines per node (type it, or use the up and down buttons; 1 per press). Each port shows its surplus or shortage.
 - **Suggestions**: click a port to see the recipes that make or use that product, and add a node with the required machine count.
 - **Product and building lists**: the "Products" and "Buildings" tabs on the left show, per product, how many recipes make it and use it, and per building, how many recipes it has. Click a row to narrow the recipe list to that product or building.
 - **Construction cost**: the panel on the right totals the materials needed to build the machines in the plan, and the "Buildings" tab shows the cost per building. This needs data exported by the updated mod.
 - **Build a line from a target**: on the "Line" page, enter a product and an amount per month, and the app works out the machines needed back to raw materials. Choose per product whether to make it or bring it in, switch between alternative recipes, and send the result to the plan as nodes.
-- **Settlement needs**: on the "Settlement" page, enter the population, housing, foods and services, and see what the settlement uses per month, what it gives back (waste water, waste), an estimate of Unity, and the production line that supplies it.
+- **Settlement needs**: on the "Settlement" page, enter the population (it starts at the population your game had at export time; the up and down buttons move it in steps of 10), housing, foods and services, and see what the settlement uses per month, what it gives back (waste water, waste), an estimate of Unity, and the production line that supplies it.
 - **Farms and crops**: farms and animal farms are part of the line, with yield, water and fertilizer per field. The app also suggests a crop rotation for the fields.
 - **Manual nodes**: place nodes with a fixed amount, such as "brought in from outside" or "sent elsewhere".
 - **Plan tabs**: keep several independent plans in one file, as tabs under the top bar (for example iron, food, building materials). Each tab has its own nodes and lines, Line and Settlement inputs, balance and view. Add a tab with `+`, rename it by double-clicking, delete it with `×`, and switch with a click or Ctrl+Tab.
@@ -149,12 +149,12 @@ Without the game or any data, click "Try the sample data" in the guide shown aft
 ### 主な機能
 
 - **箱と線**: 左の一覧からレシピを選ぶと，機械の箱が置かれます．出口の丸から入口の丸へ引くと線になり，線ごとに流量が出ます．
-- **台数**: 箱ごとに台数を指定できます．入口・出口ごとに，余りと不足が出ます．
+- **台数**: 箱ごとに台数を指定できます（打ち込むか，上下のボタンで 1 ずつ）．入口・出口ごとに，余りと不足が出ます．
 - **候補**: 丸を押すと，その製品を作るレシピ・使うレシピの候補が出て，必要な台数つきで箱を足せます．
 - **素材と建物の一覧**: 左の欄の「素材」「建物」のタブで，素材ごとの「作るレシピの数・使うレシピの数」と，建物ごとのレシピの数を見られます．行を押すと，その素材を作る・使うレシピ（その建物のレシピ）だけに絞れます．
 - **建設コスト**: 右の欄に，計画の機械を建てるのに要る資材の合計が出ます．「建物」のタブには 1 台あたりが出ます．新しい MOD で書き出したデータが要ります．
 - **目標から自動で組む**: 「ライン」のページで，製品と月あたりの量を入れると，原料までさかのぼって，要る機械と台数を出します．製品ごとに「作る／外から持ってくる」を選び，別のレシピに替え，結果を計画に箱として入れられます．
-- **集落の必要量**: 「集落」のページで，人口・住宅・食料・施設を入れると，集落が月あたりに使う量，出てくる物（下水・ごみ），Unity の目安，それをまかなう生産ラインが出ます．
+- **集落の必要量**: 「集落」のページで，人口（はじめは，書き出したときのゲームの人口．上下のボタンで 10 単位）・住宅・食料・施設を入れると，集落が月あたりに使う量，出てくる物（下水・ごみ），Unity の目安，それをまかなう生産ラインが出ます．
 - **農場と作物**: 農場と畜産もラインに入ります（1 面あたりの収量・水・肥料）．畑の作付け（輪作）の一例も出します．
 - **手入力の箱**: 「外から持ってくる」「ほかへ出す」のように，量を手で決める箱を置けます．
 - **計画のタブ**: 1 つのファイルの中に，独立した計画をタブでいくつも持てます（鉄，食料，建材のように）．タブは上の帯のすぐ下に並び，タブごとに，箱と線・ラインと集落の入力・収支・見え方が別々です．`+` で足し，ダブルクリックで名前を変え，`×` で消し，押すか Ctrl+Tab で切り替えます．
