@@ -21,6 +21,7 @@ namespace YuukaDev.FactoryPlanner.ExportMod;
 /// <summary>
 /// 左下の道具の並びのボタンと，範囲を選ぶモード．左ボタンを押した所から離した所までの四角の工場を書き出す．
 /// 右クリックか Esc でやめる．離したときは四角を覚えるだけにして，建物は次の同期の段（シミュレーションが止まっている間）に読む．
+/// 同期の段が来なければ（一時停止中など），少し待って入力の段で読む．
 /// ゲームの値を読むのはメインスレッドだけで，まとめと書き込みは裏の係に任せる．
 /// </summary>
 /// <remarks>ゲームから呼ばれる入口は，どれも例外を外へ出さない．ゲームの状態は変えず，セーブにも何も残さない．</remarks>
@@ -51,8 +52,10 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
     private Tile2i? _dragOrigin;
     private Tile2i _dragEnd;
 
-    // 離した四角と，書き出し先．次の同期の段で読むまで持つ（どちらの段もメインスレッドなので，lock は要らない）
-    private (SelectionArea Area, string Folder)? _pending;
+    // 離した四角と，書き出し先．読むまで持つ．入力の段も同期の段もメインスレッドで呼ばれる（本体の説明による）ので，
+    // lock は要らない
+    private readonly DeferredRead<(SelectionArea Area, string Folder)> _pending =
+        new DeferredRead<(SelectionArea Area, string Folder)>();
 
     public SelectionTool(DependencyResolver resolver, IBackgroundWorker worker)
     {
@@ -160,7 +163,7 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
     public void Dispose()
     {
         _disposed = true;
-        _pending = null;
+        _pending.Cancel();
         try
         {
             _loop?.InputUpdate.RemoveNonSaveable(this, OnInputUpdate);
@@ -275,7 +278,7 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
             // データの書き出し（ExportPump）と同じフォルダにする
             string folder = ExportNames.DatasetFolderFor(
                 ExportNames.DefaultDatasetsRoot(), GameReader.GameNameOf(_resolver) ?? "");
-            _pending = (area, folder);
+            _pending.Request((area, folder));
         }
         catch (Exception ex)
         {
@@ -288,16 +291,11 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
     {
         try
         {
-            if (_disposed || !_pending.HasValue)
+            if (!_disposed && _pending.TryTakeOnSync(out (SelectionArea Area, string Folder) request))
             {
-                return;
+                Log.Info("FactoryPlannerExport: 同期の段で読みます．");
+                Export(request.Area, request.Folder);
             }
-
-            (SelectionArea area, string folder) = _pending.Value;
-
-            // 失敗しても次の回にやり直さないように，先に取り下げる
-            _pending = null;
-            Export(area, folder);
         }
         catch (Exception ex)
         {
@@ -334,9 +332,22 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         }
     }
 
-    // 裏の仕事の知らせを実行する．毎フレーム，メインスレッドで呼ばれる
+    // 同期の段が来ないときの読み取りと，裏の仕事の知らせ．毎フレーム，メインスレッドで呼ばれる
     private void OnInputUpdate(GameTime time)
     {
+        try
+        {
+            if (!_disposed && _pending.TryTakeOnFrame(out (SelectionArea Area, string Folder) request))
+            {
+                Log.Info("FactoryPlannerExport: 同期の段が来ないので，入力の段で読みます．");
+                Export(request.Area, request.Folder);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Exception(ex, "FactoryPlannerExport: 入力の段で，範囲を読めませんでした．");
+        }
+
         try
         {
             while (_notices.TryDequeue(out Action notice))
