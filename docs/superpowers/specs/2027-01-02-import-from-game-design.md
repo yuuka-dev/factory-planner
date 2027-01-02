@@ -167,6 +167,25 @@ SelectionTool（ボタン・範囲）             datasets\<ゲーム名>\import
 この版のゲームで動いている別の MOD が使っている組み合わせ（カーソルと押し・離し）にした（2027-01-02，Claude の判断）．
 4 がだめなら，製品は「出力と入力の両方にあるもの」だけで決める．5 がだめなら，ログだけにする．
 
+### 作った結果（2027-01-02．ビルドだけで確かめた．ゲームでは動かしていない）
+
+- ボタン: `ToolbarHud.AddToolButton`（順は 900．キーの割り当てとチュートリアルは無し）．絵は `Assets.Unity.UserInterface.Toolbox.SelectArea_svg`．
+- 四角: `NewInstanceOf<TerrainCursor>` の `Tile2iClampedToLimits` を，左ボタンを押したとき（`ShortcutsManager.IsPrimaryActionDown`．画面の部品の上は除く）と離したとき（`IsPrimaryActionUp`）に取り，両端を含む四角にする．表示は `NewInstanceOf<TerrainAreaOutlineRenderer>` の `SetArea`．右クリック（`IsSecondaryActionUp`）か Esc でやめる．
+- 四角の中かどうか: 占めるタイル（`CenterTile` からの相対の `OccupiedTiles`）が 1 つでも入っていれば中．読めなければ中心のタイル．
+- 出口から出る製品: 取れる見込み．機械の型のレシピの割り当て（`MachineRecipeBinding.OutputPorts`．`RecipeProto.AllOutputs` と同じ順）の口の名前を，`IoPort.Name` と突き合わせる．対応が合わないときは絞らない．
+- 知らせ: `UiRoot.ToastNotifProvider` の `ShowSuccess`・`ShowGeneral`・`ShowFailure`．ログにも同じ結果を出す．
+- 言語: `LocalizationManager.CurrentLangInfo.CultureInfoId` が `ja` で始まれば日本語．
+
+ビルドでしか確かめていない API（作者がゲームで見る所）:
+
+1. `UiContext`・`ToolbarHud`・`NewInstanceOf<TerrainCursor>`・`NewInstanceOf<TerrainAreaOutlineRenderer>` を，MOD の `Initialize` で `DependencyResolver.TryResolve` して取れるか．
+2. `ToolbarHud.AddToolButton` で，左下にボタンが出るか．押すと `Activate`・`InputUpdate` が呼ばれるか．
+3. `TerrainCursor`・`ShortcutsManager`・`TerrainAreaOutlineRenderer` で，四角が取れて表示されるか．`EventSystem.current.IsPointerOverGameObject` で，画面の部品の上を見分けられるか．右クリックと Esc でやめられるか．
+4. `IEntitiesManager.Entities`・`IStaticEntity.OccupiedTiles`・`CenterTile` で，四角の中の建物が拾えるか．
+5. `IoPort.ConnectedPort`・`OwnerEntity`・`IsConnectedAsInput`・`IsConnectedAsOutput` で，向きが読めるか．分岐どうしが直接つながる所（どちらの型も「入口でも出口でも」の口）で，向きがどうなるかは分からない．ログの「向きが分からない」「入口と出口の両方」の数で見る．
+6. `Machine.RecipesAssigned` と `MachineRecipeBinding.OutputPorts` で，レシピと出口の製品が読めるか．ログの「出る製品なし」の数が不自然に多ければ，対応がずれている．
+7. `UiRoot.ToastNotifProvider` で，知らせが出るか．
+
 ## テストと確認
 
 重いもの（テストを先に書く）:
