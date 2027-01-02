@@ -994,6 +994,55 @@ public class DatasetReaderTests
         Assert.Single(dataset.Warnings);
     }
 
+    // 人口の項目が無いか null（古い書き出し）なら，警告なしで null
+    [Theory]
+    [InlineData("")]
+    [InlineData(""" , "currentPopulation": null """)]
+    public void Parse_NoCurrentPopulation_IsNullWithoutWarning(string property)
+    {
+        var dataset = ParseSettlement($$"""
+            "landfillProduct": "Water"{{property}}
+            """);
+
+        Assert.Null(dataset.Settlement!.CurrentPopulation);
+        Assert.Empty(dataset.Warnings);
+    }
+
+    // 0 以上の整数は，そのまま読む．上限を超える値は，上限にする
+    [Theory]
+    [InlineData("0", 0L)]
+    [InlineData("1234", 1234L)]
+    [InlineData("1000000000", 1_000_000_000L)]
+    [InlineData("1000000001", 1_000_000_000L)]
+    [InlineData("99999999999999999999", 1_000_000_000L)]
+    public void Parse_CurrentPopulation(string value, long expected)
+    {
+        var dataset = ParseSettlement($$"""
+            "currentPopulation": {{value}}
+            """);
+
+        Assert.Equal(expected, dataset.Settlement!.CurrentPopulation);
+        Assert.Empty(dataset.Warnings);
+    }
+
+    // 負・小数・数でない値・数として読めない桁外れは，null にして警告を 1 つ．ほかは読み続ける
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("12.5")]
+    [InlineData("\"12\"")]
+    [InlineData("true")]
+    [InlineData("1e400")]
+    public void Parse_BadCurrentPopulation_IsNullWithWarning(string value)
+    {
+        var dataset = ParseSettlement($$"""
+            "currentPopulation": {{value}}, "landfillProduct": "Water"
+            """);
+
+        Assert.Null(dataset.Settlement!.CurrentPopulation);
+        Assert.Equal("Water", dataset.Settlement.LandfillProductId);
+        Assert.Single(dataset.Warnings);
+    }
+
     private static void AssertProduct(ProductDto expected, ProductKind expectedKind, Product actual)
     {
         Assert.Equal(expected.Id, actual.Id);

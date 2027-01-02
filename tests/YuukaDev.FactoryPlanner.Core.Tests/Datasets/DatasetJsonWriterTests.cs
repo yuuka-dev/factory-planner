@@ -260,7 +260,10 @@ public class DatasetJsonWriterTests
     [Fact]
     public void Write_Settlement_WholeShape()
     {
-        var settlement = new SettlementDto { LandfillProduct = "Sample_Trash", LandfillPerPopPerMonth = 0.030m };
+        var settlement = new SettlementDto
+        {
+            LandfillProduct = "Sample_Trash", LandfillPerPopPerMonth = 0.030m, CurrentPopulation = 1234,
+        };
         var need = new PopNeedDto { Id = "N", Kind = "food", Unity = 1.50m, ConsumptionMultiplier = 1.2m, UnityMultiplier = 1.0m };
         need.Names["ja-JP"] = "需要";
         settlement.Needs.Add(need);
@@ -377,7 +380,8 @@ public class DatasetJsonWriterTests
                   }
                 ],
                 "landfillProduct": "Sample_Trash",
-                "landfillPerPopPerMonth": 0.03
+                "landfillPerPopPerMonth": 0.03,
+                "currentPopulation": 1234
               }
             }
             """.ReplaceLineEndings("\n");

@@ -36,7 +36,8 @@ public static partial class DatasetReader
             ReadHospitals(settlement, productIds, needIds, warnings),
             ReadHousing(settlement, needIds, warnings),
             ReadLandfillProduct(settlement, productIds, warnings),
-            ReadLandfillAmount(settlement, warnings));
+            ReadLandfillAmount(settlement, warnings),
+            ReadCurrentPopulation(settlement, warnings));
     }
 
     private static ImmutableArray<PopNeed> ReadPopNeeds(JsonElement settlement, List<string> warnings)
@@ -358,6 +359,24 @@ public static partial class DatasetReader
         }
 
         return amount;
+    }
+
+    // 書き出したときの人口．0 以上の整数だけを受け，上限を超えたら上限にする．ほかは，null にして警告する
+    private static long? ReadCurrentPopulation(JsonElement settlement, List<string> warnings)
+    {
+        if (!HasValue(settlement, DatasetFields.CurrentPopulation, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number)
+            && number >= 0 && decimal.Truncate(number) == number)
+        {
+            return (long)Math.Min(number, SettlementData.MaxPopulation);
+        }
+
+        warnings.Add("書き出したときの人口がおかしいので，使いません．");
+        return null;
     }
 
     // 要素の ID（key の項目）を読む．無いか，すでに使った ID なら，警告して null．
