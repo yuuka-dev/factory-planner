@@ -403,7 +403,7 @@ public static class DatasetJsonWriter
         json.EndObject();
     }
 
-    private static void WriteArray<T>(JsonText json, string name, List<T> items, Action<JsonText, T> writeItem)
+    internal static void WriteArray<T>(JsonText json, string name, List<T> items, Action<JsonText, T> writeItem)
     {
         json.BeginArray(name);
         foreach (var item in items)
@@ -415,10 +415,10 @@ public static class DatasetJsonWriter
     }
 
     /// <summary>
-    /// この書き手だけが使う，小さな JSON の組み立て役．字下げと区切りのカンマを受け持つ．
+    /// 書き手（これと <see cref="FactoryImportJsonWriter"/>）だけが使う，小さな JSON の組み立て役．字下げと区切りのカンマを受け持つ．
     /// （書き出し MOD は <c>net48</c> なので，<c>System.Text.Json</c> は使えない．）
     /// </summary>
-    private sealed class JsonText
+    internal sealed class JsonText
     {
         // 指数を使わず，末尾の余分な 0 を付けない書き方（decimal の小数は，多くても 28 桁）
         private const string DecimalFormat = "0.############################";
