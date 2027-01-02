@@ -175,6 +175,7 @@ SelectionTool（ボタン・範囲）             datasets\<ゲーム名>\import
 - 出口から出る製品: 取れる見込み．機械の型のレシピの割り当て（`MachineRecipeBinding.OutputPorts`．`RecipeProto.AllOutputs` と同じ順）の口の名前を，`IoPort.Name` と突き合わせる．対応が合わないときは絞らない．
 - 知らせ: `UiRoot.ToastNotifProvider` の `ShowSuccess`・`ShowGeneral`・`ShowFailure`．ログにも同じ結果を出す．
 - 言語: `LocalizationManager.CurrentLangInfo.CultureInfoId` が `ja` で始まれば日本語．
+- 建物を読む段: 左ボタンを離したとき（`InputUpdate`）は四角を覚えるだけにして，次の `IGameLoopEvents.SyncUpdate`（シミュレーションが止まり，メインスレッドと揃っている段）で読む．`InputUpdate` は，シミュレーションが動いている間に呼ばれるため（「制約」の「入力の更新の中で読む」を，こう改めた）．まとめと書き込みは，裏のスレッド．
 
 ビルドでしか確かめていない API（作者がゲームで見る所）:
 
@@ -185,6 +186,7 @@ SelectionTool（ボタン・範囲）             datasets\<ゲーム名>\import
 5. `IoPort.ConnectedPort`・`OwnerEntity`・`IsConnectedAsInput`・`IsConnectedAsOutput` で，向きが読めるか．分岐どうしが直接つながる所（どちらの型も「入口でも出口でも」の口）で，向きがどうなるかは分からない．ログの「向きが分からない」「入口と出口の両方」の数で見る．
 6. `Machine.RecipesAssigned` と `MachineRecipeBinding.OutputPorts` で，レシピと出口の製品が読めるか．ログの「出る製品なし」の数が不自然に多ければ，対応がずれている．
 7. `UiRoot.ToastNotifProvider` で，知らせが出るか．
+8. `IGameLoopEvents.SyncUpdate` が呼ばれて，建物が読めるか（一時停止中も含む）．ログの「四角を取りました」の次に「建物を読みました」が出なければ，呼ばれていない．本体の説明では，この段は軽い処理のためのものなので，大きな工場で引っ掛かりが出ないかも見る．
 
 ## テストと確認
 

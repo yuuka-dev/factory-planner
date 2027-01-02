@@ -20,7 +20,8 @@ namespace YuukaDev.FactoryPlanner.ExportMod;
 
 /// <summary>
 /// 左下の道具の並びのボタンと，範囲を選ぶモード．左ボタンを押した所から離した所までの四角の工場を書き出す．
-/// 右クリックか Esc でやめる．ゲームの値を読むのはメインスレッドだけで，まとめと書き込みは裏の係に任せる．
+/// 右クリックか Esc でやめる．離したときは四角を覚えるだけにして，建物は次の同期の段（シミュレーションが止まっている間）に読む．
+/// ゲームの値を読むのはメインスレッドだけで，まとめと書き込みは裏の係に任せる．
 /// </summary>
 /// <remarks>ゲームから呼ばれる入口は，どれも例外を外へ出さない．ゲームの状態は変えず，セーブにも何も残さない．</remarks>
 internal sealed class SelectionTool : IToolbarItemController, IDisposable
@@ -49,6 +50,9 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
     private bool _failureLogged;
     private Tile2i? _dragOrigin;
     private Tile2i _dragEnd;
+
+    // 離した四角と，書き出し先．次の同期の段で読むまで持つ（どちらの段もメインスレッドなので，lock は要らない）
+    private (SelectionArea Area, string Folder)? _pending;
 
     public SelectionTool(DependencyResolver resolver, IBackgroundWorker worker)
     {
@@ -82,6 +86,7 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         // セーブに残らない形で受ける
         _loop = _resolver.Resolve<IGameLoopEvents>();
         _loop.InputUpdate.AddNonSaveable(this, OnInputUpdate);
+        _loop.SyncUpdate.AddNonSaveable(this, OnSyncUpdate);
 
         toolbar.AddToolButton(
             new LocStrFormatted(Text("Export to Factory Planner", "Factory Planner へ書き出す")), this, IconPath, ButtonOrder);
@@ -155,6 +160,7 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        _pending = null;
         try
         {
             _loop?.InputUpdate.RemoveNonSaveable(this, OnInputUpdate);
@@ -162,6 +168,15 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         catch (Exception)
         {
             // 終了の途中の後始末なので，捨てる
+        }
+
+        try
+        {
+            _loop?.SyncUpdate.RemoveNonSaveable(this, OnSyncUpdate);
+        }
+        catch (Exception)
+        {
+            // 同上
         }
 
         Leave();
@@ -219,7 +234,7 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         {
             SelectionArea area = AreaOf(_dragOrigin.Value, _dragEnd);
             Leave();
-            Export(area);
+            Request(area);
         }
 
         return true;
@@ -250,19 +265,54 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         }
     }
 
-    // 建物はここ（メインスレッド）で読み切る．まとめと書き込みは，ゲームの型に触らないので，裏の係に任せる
-    private void Export(SelectionArea area)
+    // 入力の更新の中では，読む範囲と書き出し先を覚えるだけにする（この段では，シミュレーションが動いていることがある）
+    private void Request(SelectionArea area)
     {
         try
         {
             Log.Info($"FactoryPlannerExport: 四角を取りました（{area.MinX}, {area.MinY}）〜（{area.MaxX}, {area.MaxY}）");
-            SelectionReader reader = _reader!;
-            RawSelection selection = reader.Read(area.MinX, area.MinY, area.MaxX, area.MaxY);
-            int failures = reader.Failures;
 
             // データの書き出し（ExportPump）と同じフォルダにする
             string folder = ExportNames.DatasetFolderFor(
                 ExportNames.DefaultDatasetsRoot(), GameReader.GameNameOf(_resolver) ?? "");
+            _pending = (area, folder);
+        }
+        catch (Exception ex)
+        {
+            ReportFailure(ex);
+        }
+    }
+
+    // 同期の段（シミュレーションが止まっていて，メインスレッドと揃っている間）に，毎回呼ばれる．頼まれていれば，建物を読む
+    private void OnSyncUpdate(GameTime time)
+    {
+        try
+        {
+            if (_disposed || !_pending.HasValue)
+            {
+                return;
+            }
+
+            (SelectionArea area, string folder) = _pending.Value;
+
+            // 失敗しても次の回にやり直さないように，先に取り下げる
+            _pending = null;
+            Export(area, folder);
+        }
+        catch (Exception ex)
+        {
+            Log.Exception(ex, "FactoryPlannerExport: 同期の段で，範囲を読めませんでした．");
+        }
+    }
+
+    // 建物はここで読み切る．まとめと書き込みは，ゲームの型に触らないので，裏の係に任せる
+    private void Export(SelectionArea area, string folder)
+    {
+        try
+        {
+            SelectionReader reader = _reader!;
+            RawSelection selection = reader.Read(area.MinX, area.MinY, area.MaxX, area.MaxY);
+            int failures = reader.Failures;
             DateTime utcNow = DateTime.UtcNow;
             _worker.Post(() =>
             {
@@ -279,7 +329,8 @@ internal sealed class SelectionTool : IToolbarItemController, IDisposable
         }
         catch (Exception ex)
         {
-            ReportFailure(ex);
+            // 同期の段では画面に触らず，次の入力の更新で知らせる
+            _notices.Enqueue(() => ReportFailure(ex));
         }
     }
 
